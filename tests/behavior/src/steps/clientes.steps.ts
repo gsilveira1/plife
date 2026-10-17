@@ -13,11 +13,13 @@ import {
   body,
   clientsState,
   createClient,
+  createClientLink,
   listActiveClients,
   refreshClient,
   requireClient,
   setStatus,
   uniqueName,
+  unlockLink,
 } from '../support/clients.js';
 import type { ApiWorld } from '../support/world.js';
 
@@ -73,9 +75,7 @@ Then('o erro aponta o campo {string}', function (this: ApiWorld, field: string) 
   );
 });
 
-Then('o código do erro é {string}', function (this: ApiWorld, code: string) {
-  assert.equal(body<ProblemDetails>(this).code, code);
-});
+// `o código do erro é {string}` is defined in common.steps.ts.
 
 // --- lista ----------------------------------------------------------------
 
@@ -223,3 +223,72 @@ Then(
     assert.ok(Array.isArray(exported.consents));
   },
 );
+
+// --- PIN e exclusão LGPD ----------------------------------------------------
+
+Given(
+  'que existe o cliente {string} na modalidade {string} com o PIN {string}',
+  async function (this: ApiWorld, name: string, modality: ClientModality, pin: string) {
+    await createClient(this, name, modality, { pin });
+  },
+);
+
+Given(
+  'que o cliente {string} tem um link de cliente',
+  async function (this: ApiWorld, name: string) {
+    await createClientLink(this, name);
+  },
+);
+
+Then('o cliente {string} tem PIN', async function (this: ApiWorld, name: string) {
+  const client = await refreshClient(this, name);
+  assert.equal(client.hasPin, true);
+  assert.equal(client.pinLockedUntil, null);
+});
+
+When(
+  'troco o PIN do cliente {string} para {string}',
+  async function (this: ApiWorld, name: string, pin: string) {
+    const client = requireClient(this, name);
+    await this.request('PUT', `/v1/clients/${client.id}/pin`, { pin });
+  },
+);
+
+Then(
+  'o link do cliente {string} abre com o PIN {string}',
+  async function (this: ApiWorld, name: string, pin: string) {
+    await unlockLink(this, name, pin);
+    this.expectStatus(200);
+    assert.equal(typeof body<{ sessionToken?: unknown }>(this).sessionToken, 'string');
+  },
+);
+
+Then(
+  'o link do cliente {string} recusa o PIN {string}',
+  async function (this: ApiWorld, name: string, pin: string) {
+    await unlockLink(this, name, pin);
+    this.expectStatus(401);
+    assert.equal(body<ProblemDetails>(this).code, 'PIN_INVALID');
+  },
+);
+
+When('excluo o cliente {string}', async function (this: ApiWorld, name: string) {
+  const client = requireClient(this, name);
+  await this.request('DELETE', `/v1/clients/${client.id}`);
+});
+
+Then('o cliente {string} não é encontrado', async function (this: ApiWorld, name: string) {
+  const client = requireClient(this, name);
+  await this.request('GET', `/v1/clients/${client.id}`);
+  this.expectStatus(404);
+  assert.equal(body<ProblemDetails>(this).code, 'NOT_FOUND');
+  const list = await this.request('GET', `/v1/clients?q=${encodeURIComponent(client.name)}`);
+  this.expectStatus(200);
+  assert.ok(!(list.body as ClientPage).items.some((item) => item.id === client.id));
+});
+
+Then('o link do cliente {string} está revogado', async function (this: ApiWorld, name: string) {
+  await unlockLink(this, name, '123456');
+  this.expectStatus(410);
+  assert.equal(body<ProblemDetails>(this).code, 'LINK_REVOKED');
+});

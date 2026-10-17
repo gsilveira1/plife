@@ -1,0 +1,106 @@
+# PersonalLife: Implementation Plan
+
+Source of truth for the product: `docs/arquitetura-crm-personal.md` (architecture v1.0, approved 2026-10-17, written in pt-BR).
+This file records how the swarm builds that architecture. Write all code, comments, commits, and documents in STE English. Product text that the end user sees (UI, e-mails) is in pt-BR.
+
+## 1. Stack and versions (frozen)
+
+| Area | Choice |
+| --- | --- |
+| Runtime | Node 24, pnpm 10, Turborepo 2 |
+| Language | TypeScript 5.9, ESM (`"type": "module"`) in packages; NestJS app compiles to CommonJS |
+| API | NestJS 11, `nestjs-zod` for DTOs, `@nestjs/swagger` 11 |
+| Database | PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg`, migrations in SQL, RLS |
+| Web | Astro 7 (`output: 'static'`), React 19 islands, TanStack Router + TanStack Query, Zustand 5, Tailwind 4 (HSL tokens), Dexie 4, `@vite-pwa/astro` |
+| Validation | Zod 4 in `@personallife/contracts` (single source for API and web) |
+| Auth | argon2id, JWT (access 15 min, link session 30 days), opaque rotating refresh cookie, TOTP MFA |
+| Telemetry | OpenTelemetry (node + web), OTLP, pino JSON logs |
+| Tests | Vitest 4, Supertest, Testcontainers (PostgreSQL), Cucumber.js (pt), Playwright, k6, Schemathesis |
+| Infra | Docker Compose (local), Fly.io (`gru`), PgBouncer, WAL-G backups, OTel Collector, GitHub Actions |
+
+Do not upgrade a major version without a note in this file.
+
+## 2. Package map and ownership
+
+| Path | Package | Content |
+| --- | --- | --- |
+| `packages/config` | `@personallife/config` | Shared tsconfig and ESLint flat config |
+| `packages/contracts` | `@personallife/contracts` | Zod schemas, enums, DTO types. **Frozen.** Change only with an additive edit and a note in the PR. |
+| `packages/authz` | `@personallife/authz` | Permission catalogue, system roles, link scopes. **Frozen.** |
+| `packages/assessments` | `@personallife/assessments` | Pure calculation functions (JP7 + Siri), reference tests |
+| `packages/telemetry` | `@personallife/telemetry` | OpenTelemetry setup for node and browser, attribute scrubber |
+| `packages/api-client` | `@personallife/api-client` | Typed HTTP client generated from the OpenAPI document |
+| `prisma/` | (root) | `schema.prisma`, `prisma.config.ts`, migrations (SQL with RLS and partial indexes), seeds |
+| `apps/api` | `@personallife/api` | NestJS modular monolith (section 7) |
+| `apps/web` | `@personallife/web` | Astro PWA with three React islands: `/app`, `/admin`, `/l/:token` |
+| `tests/behavior` | `@personallife/tests-behavior` | Gherkin features (`# language: pt`) and steps against the API |
+| `tests/e2e` | `@personallife/tests-e2e` | Playwright |
+| `tests/load` | `@personallife/tests-load` | k6 scenarios |
+| `tests/exploratory` | (docs) | Charters and session reports |
+| `infra/` | (root) | Docker Compose, Dockerfiles, Fly configs, OTel Collector config, backup scripts |
+| `.github/workflows` | (root) | CI pipeline (section 11.2) |
+
+## 3. Conventions
+
+- **Imports between workspace packages** use the package name (`@personallife/contracts`). Build packages before the apps (`turbo` does this).
+- **Errors**: every API error is RFC 9457 Problem Details with a `code` from `ErrorCode` in contracts. Never swallow an error. Log the technical detail, continue with reduced function, and emit a telemetry event.
+- **Authorization**: every route has `@RequirePermission(...)` or `@RequireLinkScope(...)` or `@Public()`. A route without one is denied by the global guard. Ownership checks live in a policy class for each resource.
+- **Tenancy**: every tenant table has `tenantId`. The Prisma extension in `apps/api/src/tenancy` sets `app.tenant_id` inside a transaction. Integration tests prove the RLS isolation on every table.
+- **Idempotency**: `POST /v1/link/sessions`, `POST /v1/link/sessions/:id/sets`, and `POST /v1/clients/:id/sessions` accept `Idempotency-Key`. Client-generated UUIDs make the writes idempotent.
+- **Prisma models** use `@@map` snake_case table names. Column names stay camelCase (the RLS SQL in the plan uses `"tenantId"`).
+- **Colors** in the web app are HSL design tokens in `apps/web/src/styles/tokens.css`. New components change only the hue.
+- **i18n**: all user-facing strings in `apps/web/src/i18n/pt-BR.ts`. No hardcoded UI strings.
+- **Tests**: Vitest everywhere. Integration tests start PostgreSQL with Testcontainers; they never use a fixed port. Each test file gets its own database created from a template.
+- **Commits**: Conventional Commits in STE English. One feature, one commit. Branch names: `feature/<slice>`.
+- **No personal data in logs or telemetry** (RC05): no name, phone, e-mail, PIN, token, or answers.
+
+## 4. Build waves
+
+Each wave runs its agents in parallel, each in its own git worktree under `/home/gsilveira/projects/personal-crm-wt/<branch>` on a `feature/*` branch cut from `develop`. The orchestrator merges each branch into `develop` with `--no-ff`, runs the gate, and merges `develop` into `main` with a tag at the end of the MVP.
+
+### Wave 0 (done by the orchestrator)
+
+Monorepo root, `@personallife/config`, `@personallife/contracts`, `@personallife/authz`, this plan.
+
+### Wave 1: foundation (phase 0 of the roadmap)
+
+| Branch | Scope |
+| --- | --- |
+| `feature/assessments-package` | `packages/assessments` (JP7 + Siri with the reference test of section 8.1, property tests), `packages/telemetry` (node + web SDK setup, scrubber), `packages/api-client` (generator script from OpenAPI + hand-written fetch wrapper with `traceparent` and `Idempotency-Key`) |
+| `feature/api-foundation` | `prisma/` (full schema of section 8, SQL migrations with RLS on every tenant table, partial unique indexes, seeds: system roles, platform admin, platform config, anamnesis template, posture checklist, exercise import script), `apps/api` core: `common` (Problem Details filter, Zod pipe, idempotency interceptor, health), `tenancy`, `auth` (register, login, refresh, logout, MFA, password reset), `authz` (guards, policies, permission matrix test), `users`, `audit`, `magic-links` core (create, revoke, unlock with PIN lock, consent, link session guard, manifest), telemetry interceptor, Swagger, integration test harness |
+| `feature/web-foundation` | `apps/web` shell: Astro config, PWA, Tailwind tokens, three islands with routers, `authStore`, `linkSessionStore`, `syncStore`, `uiStore`, outbox in Dexie, TanStack Query client, login page, MFA page, link unlock page, consent page, layout and navigation, i18n dictionary, Web Vitals and fetch telemetry |
+| `feature/infra-ci` | `infra/` (Docker Compose with Postgres 16, PgBouncer, OTel Collector, Redis optional; Dockerfiles; `fly.*.toml` for api, db, collector; WAL-G backup and restore-test scripts; `postgres_exporter`), `.github/workflows` (lint, typecheck, unit, integration, BDD, build, preview, e2e, k6, nightly fuzzing, CodeQL, gitleaks, OpenAPI diff), `tests/behavior`, `tests/e2e`, `tests/load`, `tests/exploratory` harnesses with one smoke scenario each, root `README.md` |
+
+### Wave 2: features (phases 1 to 5)
+
+| Branch | Scope |
+| --- | --- |
+| `feature/clients` | API module `clients` (CRUD, modality history, PIN, entitlements, plan limit RN36/37, LGPD export and delete) + web `/app/clients` pages + tests + BDD features |
+| `feature/anamnesis` | API module `anamnesis` (templates versioned, request + link, envelope encryption of answers, audit on read, RN38 alert, expiry job) + web trainer pages + client form on `/l/:token` + tests |
+| `feature/assessments` | API modules `entitlements` guard, `assessments` (skinfold with `@personallife/assessments`, posture, evolution), `media` (pre-signed upload, S3-compatible) + web trainer pages with live preview + client "Avaliações" tab + tests |
+| `feature/exercises-sheets` | API modules `exercises` (library + tenant, import seed run), `workout-sheets` (CRUD, activate with archive in one transaction, duplicate, history) + web sheet builder + tests |
+| `feature/client-page` | API module `training-logs` (sessions, sets, next workout, modality validation RN25, progress, dashboard) + `GET /link/sheet`, `/link/history`, `/link/sessions*` + web client page (workout of the day, set controls, rest timer, offline outbox sync, install prompt, history) + trainer in-person session form + trainer dashboard + tests |
+| `feature/admin-console` | API module `admin` (tenants, plan change, access with reason, platform users, config, exercise library manage, audit query) + web `/admin` pages + tests |
+
+Rules for wave 2 agents:
+- Do not edit `apps/api/src/app.module.ts` or the web route index files. Export your module and your route tree; the orchestrator wires them. Put your module registration instructions in your final report.
+- `prisma/schema.prisma` is complete after wave 1. If you need a column, add it with an additive migration named `<timestamp>_<slice>_<change>` and say so in your report.
+- Use the contracts as they are. If a contract is wrong, fix it additively and say so in your report.
+
+### Wave 3: integration, review, release
+
+Orchestrator wires modules and routes, runs the full gate, runs the adversarial review (architecture, security, accessibility), fixes findings, updates docs, merges `develop` into `main`, and tags `v0.1.0`.
+
+## 5. Quality gate
+
+```
+pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:int && pnpm test:bdd
+```
+
+E2E and load tests run in CI against the preview or staging environment.
+
+## 6. Decisions made during implementation
+
+- 2026-10-17: Prisma schema and migrations live at the repository root (`prisma/`), as the architecture says. `apps/api` owns the generated client (`apps/api/src/generated/prisma`) and the tenancy extension.
+- 2026-10-17: The exercise taxonomy (muscles, equipment, category, level, force, mechanic) uses fixed enums in contracts, mapped from the CC0 base during import.
+- 2026-10-17: Plan limits live in a `PlatformConfig` row (`key = 'default'`, JSON value) and are editable by the admin (RN37).

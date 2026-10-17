@@ -1,0 +1,31 @@
+{
+  "name": "personallife",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PersonalLife: CRM for personal trainers (monorepo)",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:int": "turbo run test:int",
+    "test:bdd": "pnpm --filter @personallife/tests-behavior test",
+    "test:e2e": "pnpm --filter @personallife/tests-e2e test",
+    "test:load": "pnpm --filter @personallife/tests-load test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:migrate": "pnpm --filter @personallife/api db:migrate",
+    "db:seed": "pnpm --filter @personallife/api db:seed",
+    "gate": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@personallife/config": "workspace:*",
+    "prettier": "^3.9.10",
+    "turbo": "^2.11.9",
+    "typescript": "^5.9.3"
+  }
+}

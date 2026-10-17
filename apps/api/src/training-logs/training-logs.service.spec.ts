@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PolicyService } from '../authz/policies';
-import type { LinkPrincipal } from '../authz/principal';
+import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { Clock } from '../common/clock';
+import { ForbiddenError } from '../common/errors/domain-error';
 import type { PlatformConfigService } from '../common/platform-config.service';
 import type { PrismaService, TenantPrisma } from '../tenancy/prisma.service';
 import { strictTenantDb } from '../__tests__/strict-tenant-db';
@@ -79,5 +80,39 @@ describe('TrainingLogsService.linkSheet (A4)', () => {
     expect(result.entitlements).toEqual({ POSTURE_ASSESSMENT: true, SKINFOLD_ASSESSMENT: false });
     expect(tx.trainingSession.findFirst).toHaveBeenCalledTimes(2);
     expect(tx.trainingSession.findMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TrainingLogsService.startFromTrainer (S8)', () => {
+  const clientRow = { id: CLIENT, tenantId: TENANT, trainerId: TRAINER, deletedAt: null };
+  const input = {
+    id: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f30',
+    sheetId: SHEET,
+    workoutId: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f31',
+    startedAt: NOW.toISOString(),
+    sets: [],
+  };
+
+  it('uses the write policy: tenant-wide read without client:write cannot record a session', async () => {
+    const reader: UserPrincipal = {
+      kind: 'user',
+      userId: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f09',
+      tenantId: TENANT,
+      roleIds: [],
+      roleKeys: ['AUDITOR'],
+      permissions: new Set(['client:read:tenant', 'training-log:write']),
+      isPlatform: false,
+    };
+    const findSession = vi.fn();
+    const db = {
+      tenantId: TENANT,
+      client: { findUnique: vi.fn(async () => clientRow) },
+      trainingSession: { findUnique: findSession },
+    } as unknown as TenantPrisma;
+
+    await expect(service(db).startFromTrainer(reader, CLIENT, input)).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    expect(findSession).not.toHaveBeenCalled();
   });
 });

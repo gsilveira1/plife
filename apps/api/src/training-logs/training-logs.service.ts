@@ -196,7 +196,8 @@ export class TrainingLogsService {
   ): Promise<StartResult> {
     const db = this.prisma.forTenant(this.requireTenant(user));
     const client = await this.requireClient(db, clientId);
-    this.policies.requireClientRead(user, client);
+    // S8: a new session is a write on the client. Thus the write policy applies.
+    this.policies.requireClientWrite(user, client);
     return this.startSession(db, {
       clientId,
       input,

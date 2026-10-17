@@ -1,0 +1,33 @@
+# Production overlay. Start the collector with both files:
+#   otelcol-contrib --config /etc/otelcol/collector.yaml --config /etc/otelcol/collector.grafana.yaml
+# The second file replaces the exporters of each pipeline with the OTLP exporter
+# to Grafana Cloud. The receivers and the processors stay as in collector.yaml.
+#
+# Secrets (set them with `fly secrets set` on the collector app):
+#   GRAFANA_OTLP_ENDPOINT  for example https://otlp-gateway-prod-sa-east-1.grafana.net/otlp
+#   GRAFANA_OTLP_AUTH      base64 of "<instance id>:<Grafana Cloud API token>"
+
+exporters:
+  otlphttp/grafana:
+    endpoint: ${env:GRAFANA_OTLP_ENDPOINT}
+    headers:
+      Authorization: Basic ${env:GRAFANA_OTLP_AUTH}
+    compression: gzip
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 60s
+      max_elapsed_time: 600s
+    sending_queue:
+      enabled: true
+      num_consumers: 4
+      queue_size: 2000
+
+service:
+  pipelines:
+    traces:
+      exporters: [otlphttp/grafana]
+    metrics:
+      exporters: [otlphttp/grafana]
+    logs:
+      exporters: [otlphttp/grafana]

@@ -1,0 +1,137 @@
+# OpenTelemetry Collector: base configuration (local and production).
+# Production adds infra/otel/collector.grafana.yaml as a second --config file.
+#
+# Section 10 of the architecture:
+# - receives OTLP (gRPC and HTTP) from the API and the PWA,
+# - deletes forbidden attributes (second barrier of RC05),
+# - keeps 100 % of the traces with errors and 10 % of the other traces,
+# - exports to the debug exporter locally.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+        cors:
+          allowed_origins:
+            - ${env:OTEL_CORS_ALLOWED_ORIGINS}
+          allowed_headers:
+            - '*'
+          max_age: 7200
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+
+  # RC05: personal data must never reach the telemetry backend. The SDK scrubber
+  # in @personallife/telemetry is the first barrier. This processor is the second.
+  attributes/scrub:
+    actions:
+      - key: name
+        action: delete
+      - key: phone
+        action: delete
+      - key: email
+        action: delete
+      - key: pin
+        action: delete
+      - key: token
+        action: delete
+      - key: password
+        action: delete
+      - key: answers
+        action: delete
+      - key: authorization
+        action: delete
+      - key: cookie
+        action: delete
+      - key: user.name
+        action: delete
+      - key: client.name
+        action: delete
+      - key: http.request.header.authorization
+        action: delete
+      - key: http.request.header.cookie
+        action: delete
+      - key: http.response.header.set-cookie
+        action: delete
+      # The link token is a path segment (/l/<token>). Keep only the route.
+      - key: url.full
+        action: delete
+      - key: url.path
+        pattern: ^(?P<url_route>/l/)[A-Za-z0-9_-]+
+        action: extract
+      - key: url.path
+        action: delete
+
+  # Resource attributes get the same treatment.
+  resource/scrub:
+    attributes:
+      - key: name
+        action: delete
+      - key: phone
+        action: delete
+      - key: email
+        action: delete
+      - key: user.name
+        action: delete
+      - key: client.name
+        action: delete
+
+  resource/environment:
+    attributes:
+      - key: deployment.environment
+        value: ${env:DEPLOYMENT_ENVIRONMENT}
+        action: upsert
+
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 50000
+    policies:
+      - name: keep-all-errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: keep-slow-requests
+        type: latency
+        latency:
+          threshold_ms: 1000
+      - name: sample-the-rest
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: 10
+
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+
+exporters:
+  debug:
+    verbosity: basic
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: info
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/scrub, resource/environment, attributes/scrub, tail_sampling, batch]
+      exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/scrub, resource/environment, attributes/scrub, batch]
+      exporters: [debug]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/scrub, resource/environment, attributes/scrub, batch]
+      exporters: [debug]

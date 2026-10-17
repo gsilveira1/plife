@@ -58,6 +58,10 @@ case "$cmd" in
     export_db_urls
     (cd "$ROOT_DIR" && pnpm --filter @personallife/api db:seed "$@")
     ;;
+  generate)
+    export_db_urls
+    (cd "$ROOT_DIR" && pnpm --filter @personallife/api db:generate "$@")
+    ;;
   psql)
     compose exec db psql -U postgres -d "${POSTGRES_DB:-personallife}" "$@"
     ;;

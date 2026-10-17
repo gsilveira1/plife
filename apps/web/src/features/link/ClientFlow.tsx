@@ -68,6 +68,7 @@ export function ClientFlow({ container, token }: ClientFlowProps) {
     );
   }
 
-  if (session.linkType === 'ANAMNESIS') return <AnamnesisShell />;
+  if (session.linkType === 'ANAMNESIS')
+    return <AnamnesisShell container={container} token={token} />;
   return <ClientShell container={container} token={token} />;
 }

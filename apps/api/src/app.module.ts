@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { NextFunction, Request, Response } from 'express';
 import { AdminModule } from './admin/admin.module';
+import { AnamnesisModule } from './anamnesis/anamnesis.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthzModule } from './authz/authz.module';
@@ -44,6 +45,7 @@ import { UsersModule } from './users/users.module';
     AuthzModule,
     UsersModule,
     AdminModule,
+    AnamnesisModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

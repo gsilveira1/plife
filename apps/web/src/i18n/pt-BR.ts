@@ -3,9 +3,11 @@
  * Keys use dot notation by area. Interpolation: `{name}`.
  */
 import { adminConsole } from './admin-console.ts';
+import { anamnesis } from './anamnesis.ts';
 
 export const ptBR = {
   ...adminConsole,
+  ...anamnesis,
   app: {
     name: 'PersonalLife',
     tagline: 'O CRM do personal trainer, no celular e sem complicação.',

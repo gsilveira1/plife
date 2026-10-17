@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CreateUploadRequest, UploadTarget } from '@personallife/contracts';
 import type { UserPrincipal } from '../authz/principal';
-import { ForbiddenError } from '../common/errors/domain-error';
+import { ForbiddenError, ValidationError } from '../common/errors/domain-error';
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { getLogger } from '../telemetry/logger';
-import { buildObjectKey } from './media-keys';
+import { buildObjectKey, uploadRefusal } from './media-keys';
 import { ObjectStoragePort } from './object-storage.port';
 
 /** Pre-signed uploads (section 7.1, module `media`). Keys: `tenants/<tenantId>/<purpose>/<uuid>.<ext>`. */
@@ -24,6 +24,8 @@ export class MediaService {
 
   async createUpload(user: UserPrincipal, input: CreateUploadRequest): Promise<UploadTarget> {
     if (!user.tenantId) throw new ForbiddenError('No active tenant');
+    const refusal = uploadRefusal(input.purpose, input.contentType);
+    if (refusal) throw new ValidationError(refusal.message, [refusal]);
     const key = buildObjectKey(user.tenantId, input.purpose, input.contentType);
     const upload = await this.storage.presignUpload({
       key,

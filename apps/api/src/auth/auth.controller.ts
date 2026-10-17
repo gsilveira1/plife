@@ -99,6 +99,7 @@ export class AuthController {
   }
 
   @Authenticated({ allowMfaSetupToken: true })
+  @Throttle({ default: AUTH_THROTTLE })
   @ApiBearerAuth()
   @Post('mfa/setup')
   @HttpCode(200)
@@ -108,6 +109,7 @@ export class AuthController {
   }
 
   @Authenticated({ allowMfaSetupToken: true })
+  @Throttle({ default: AUTH_THROTTLE })
   @ApiBearerAuth()
   @Post('mfa/enable')
   @HttpCode(200)

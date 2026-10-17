@@ -1,10 +1,16 @@
-import { generate } from 'otplib';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';
 import { MAIL_PORT } from '../../src/auth/mail.port';
+import { Clock } from '../../src/common/clock';
 import type { MailMessage } from '../../src/auth/mail.port';
-import { cookieFrom, createTestApp, createTestDatabase, registerTrainer } from './harness';
+import {
+  OffsetClock,
+  cookieFrom,
+  createTestApp,
+  createTestDatabase,
+  registerTrainer,
+} from './harness';
 import type { TestApp, TestDatabase } from './harness';
 
 const sent: MailMessage[] = [];
@@ -12,12 +18,15 @@ const sent: MailMessage[] = [];
 describe('auth flows', () => {
   let db: TestDatabase;
   let app: TestApp;
+  const clock = new OffsetClock();
 
   beforeAll(async () => {
     db = await createTestDatabase();
     app = await createTestApp(db, {
       override: (builder) =>
         builder
+          .overrideProvider(Clock)
+          .useValue(clock)
           .overrideProvider(MAIL_PORT)
           .useValue({ send: async (message: MailMessage) => void sent.push(message) }),
     });
@@ -173,9 +182,11 @@ describe('auth flows', () => {
     const enabled = await request(app.http)
       .post('/v1/auth/mfa/enable')
       .set('Authorization', `Bearer ${session.accessToken}`)
-      .send({ code: await generate({ secret }) })
+      .send({ code: await clock.totp(secret) })
       .expect(200);
     expect(enabled.body.user.mfaEnabled).toBe(true);
+    // The code of the enable step is spent (replay protection), so the login uses the next step.
+    clock.nextTotpStep();
 
     const login = await request(app.http)
       .post('/v1/auth/login')
@@ -190,7 +201,7 @@ describe('auth flows', () => {
     expect([401, 200]).toContain(bad.status);
     const verified = await request(app.http)
       .post('/v1/auth/mfa/verify')
-      .send({ mfaToken: login.body.mfaToken, code: await generate({ secret }) })
+      .send({ mfaToken: login.body.mfaToken, code: await clock.totp(secret) })
       .expect(200);
     expect(verified.body.accessToken).toBeTypeOf('string');
     expect(cookieFrom(verified, 'pl_refresh')).toMatch(/^pl_refresh=/);
@@ -227,7 +238,7 @@ describe('auth flows', () => {
     const enabled = await request(app.http)
       .post('/v1/auth/mfa/enable')
       .set('Authorization', `Bearer ${mfaToken}`)
-      .send({ code: await generate({ secret: setup.body.secret }) })
+      .send({ code: await clock.totp(setup.body.secret) })
       .expect(200);
     expect(enabled.body.user.tenantId).toBeNull();
     expect(enabled.body.user.permissions).toContain('platform:tenants:read');

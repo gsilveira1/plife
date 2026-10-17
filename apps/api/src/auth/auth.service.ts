@@ -14,7 +14,7 @@ import type {
 import type { Response } from 'express';
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
-import { LOGIN_LOCK_POLICY, isLocked, retryAfterSeconds } from '../common/attempt-lock';
+import { LOGIN_LOCK_POLICY, isLocked } from '../common/attempt-lock';
 import { Clock } from '../common/clock';
 import {
   ConflictError,
@@ -31,8 +31,10 @@ import type { User } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { getLogger } from '../telemetry/logger';
+import { accountLockedError } from './account-locked';
 import { MAIL_PORT } from './mail.port';
 import type { MailPort } from './mail.port';
+import { MfaChallengeService } from './mfa-challenge.service';
 import { MfaService } from './mfa.service';
 import { RefreshTokenService } from './refresh-token.service';
 import { TokenService } from './token.service';
@@ -72,6 +74,7 @@ export class AuthService {
     private readonly tenancy: TenancyService,
     private readonly audit: AuditService,
     private readonly mfa: MfaService,
+    private readonly mfaChallenge: MfaChallengeService,
     private readonly clock: Clock,
     @Inject(MAIL_PORT) private readonly mail: MailPort,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -118,12 +121,12 @@ export class AuthService {
       throw new UnauthenticatedError('Invalid credentials', 'CREDENTIALS_INVALID');
     }
     if (isLocked({ failedAttempts: user.failedLoginAttempts, lockedUntil: user.lockedUntil }, now))
-      throw this.lockedError(user, now);
+      throw accountLockedError(user.lockedUntil, now);
 
     const reserved = await this.reserveLoginAttempt(user.id, now);
     if (!reserved) {
       const fresh = await this.prisma.base.user.findUniqueOrThrow({ where: { id: user.id } });
-      throw this.lockedError(fresh, now);
+      throw accountLockedError(fresh.lockedUntil, now);
     }
 
     const valid = await this.passwords.verify(user.passwordHash, input.password);
@@ -136,7 +139,7 @@ export class AuthService {
           action: 'auth.login_locked',
         });
         this.logger.warn({ userId: user.id }, 'login locked after repeated failures');
-        throw this.lockedError(reserved, now);
+        throw accountLockedError(reserved.lockedUntil, now);
       }
       throw new UnauthenticatedError('Invalid credentials', 'CREDENTIALS_INVALID');
     }
@@ -158,16 +161,6 @@ export class AuthService {
     }
     const session = await this.issueSession(user, response, shape);
     return { mfaRequired: false, ...session };
-  }
-
-  private lockedError(
-    state: { failedAttempts?: number; failedLoginAttempts?: number; lockedUntil: Date | null },
-    now: Date,
-  ): DomainError {
-    const retry = retryAfterSeconds({ failedAttempts: 0, lockedUntil: state.lockedUntil }, now);
-    return new DomainError('ACCOUNT_LOCKED', 429, 'Account locked after repeated failures', {
-      retryAfterSeconds: retry,
-    });
   }
 
   /** Atomic reserve: increments the counter and locks at the limit. Returns null when the account is locked. */
@@ -208,16 +201,7 @@ export class AuthService {
     const user = await this.prisma.base.user.findUnique({ where: { id: claims.sub } });
     if (!user || !user.mfaEnabled || !user.mfaSecretCiphertext)
       throw new UnauthenticatedError('MFA is not enabled', 'MFA_INVALID');
-    const secret = this.mfa.decryptSecret(user.id, user.mfaSecretCiphertext);
-    if (!(await this.mfa.verifyCode(secret, code))) {
-      await this.audit.record({
-        tenantId: null,
-        actorType: 'USER',
-        actorId: user.id,
-        action: 'auth.mfa_failed',
-      });
-      throw new UnauthenticatedError('Invalid MFA code', 'MFA_INVALID');
-    }
+    await this.mfaChallenge.check(user, code);
     return this.issueSession(user, response);
   }
 
@@ -242,9 +226,7 @@ export class AuthService {
     if (user.mfaEnabled) throw new ConflictError('MFA is already enabled');
     if (!user.mfaSecretCiphertext)
       throw new DomainError('MFA_INVALID', 409, 'Run the MFA setup first');
-    const secret = this.mfa.decryptSecret(user.id, user.mfaSecretCiphertext);
-    if (!(await this.mfa.verifyCode(secret, code)))
-      throw new UnauthenticatedError('Invalid MFA code', 'MFA_INVALID');
+    await this.mfaChallenge.check(user, code);
     const updated = await this.prisma.base.user.update({
       where: { id: user.id },
       data: { mfaEnabled: true },

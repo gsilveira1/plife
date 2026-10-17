@@ -3,10 +3,16 @@ import path from 'node:path';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer } from '@nestjs/core';
-import { generate } from 'otplib';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { createTestApp, createTestDatabase, insertClient, registerTrainer } from './harness';
+import { Clock } from '../../src/common/clock';
+import {
+  OffsetClock,
+  createTestApp,
+  createTestDatabase,
+  insertClient,
+  registerTrainer,
+} from './harness';
 import type { TestApp, TestDatabase } from './harness';
 
 const SAMPLE_EXERCISES = path.resolve(
@@ -61,6 +67,9 @@ interface PlatformSession {
 }
 
 /** Logs a platform user in. The first login runs the MFA setup (403 MFA_REQUIRED), the next ones verify the code. */
+/** The API refuses a second use of one TOTP step (review S4). The second login moves to the next step. */
+const clock = new OffsetClock();
+
 async function loginPlatform(
   http: TestApp['http'],
   email: string,
@@ -77,7 +86,7 @@ async function loginPlatform(
     const enabled = await request(http)
       .post('/v1/auth/mfa/enable')
       .set('Authorization', `Bearer ${login.body.mfaToken}`)
-      .send({ code: await generate({ secret: setup.body.secret }) })
+      .send({ code: await clock.totp(setup.body.secret) })
       .expect(200);
     return {
       accessToken: enabled.body.accessToken,
@@ -88,9 +97,10 @@ async function loginPlatform(
   expect(login.status).toBe(200);
   expect(login.body.mfaRequired).toBe(true);
   if (!secret) throw new Error('secret is required for a second login');
+  clock.nextTotpStep();
   const verified = await request(http)
     .post('/v1/auth/mfa/verify')
-    .send({ mfaToken: login.body.mfaToken, code: await generate({ secret }) })
+    .send({ mfaToken: login.body.mfaToken, code: await clock.totp(secret) })
     .expect(200);
   return { accessToken: verified.body.accessToken, userId: verified.body.user.id, secret };
 }
@@ -105,7 +115,10 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
-    app = await createTestApp(db, { env: { SEED_EXERCISES_FILE: SAMPLE_EXERCISES } });
+    app = await createTestApp(db, {
+      env: { SEED_EXERCISES_FILE: SAMPLE_EXERCISES },
+      override: (builder) => builder.overrideProvider(Clock).useValue(clock),
+    });
     const ctx = inject('pgTest');
     admin = await loginPlatform(app.http, ctx.adminEmail, ctx.adminPassword);
     const trainer = await registerTrainer(app.http, 'admin-console');

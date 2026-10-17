@@ -7,6 +7,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthenticator } from './jwt-authenticator';
 import { LoggingMailAdapter, MAIL_PORT } from './mail.port';
+import { MfaChallengeService } from './mfa-challenge.service';
 import { MfaService } from './mfa.service';
 import { RefreshTokenService } from './refresh-token.service';
 import { TokenService } from './token.service';
@@ -18,6 +19,7 @@ import { TokenService } from './token.service';
     TokenService,
     RefreshTokenService,
     MfaService,
+    MfaChallengeService,
     JwtAuthenticator,
     AuthService,
     {

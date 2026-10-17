@@ -69,6 +69,10 @@ export const AnamnesisTemplate = z.object({
 });
 export type AnamnesisTemplate = z.infer<typeof AnamnesisTemplate>;
 
+/** Additive (wave 2, anamnesis): response of `GET /anamnesis-templates`, the latest version of each name. */
+export const AnamnesisTemplateList = z.object({ items: z.array(AnamnesisTemplate) });
+export type AnamnesisTemplateList = z.infer<typeof AnamnesisTemplateList>;
+
 /** A tenant copies the platform template, or saves a new version of its own template. */
 export const SaveTemplateRequest = z.object({
   name: z.string().trim().min(2).max(120),
@@ -133,6 +137,8 @@ export type AnamnesisPage = z.infer<typeof AnamnesisPage>;
 export const LinkAnamnesisView = z.object({
   id: uuid,
   status: AnamnesisStatus,
+  /** Additive (wave 2, anamnesis): the client keys its local draft by link and template version. */
+  templateVersion: z.number().int(),
   modality: ClientModality,
   expiresAt: isoDateTime,
   submittedAt: isoDateTime.nullable(),

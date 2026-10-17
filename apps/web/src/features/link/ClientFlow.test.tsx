@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientFlow } from './ClientFlow.tsx';
+import { createAnamnesisDraftStore } from '../../stores/anamnesisDraftStore.ts';
 import { createLinkSessionStore } from '../../stores/linkSessionStore.ts';
 import { createSyncStore } from '../../stores/syncStore.ts';
 import { createUiStore } from '../../stores/uiStore.ts';
@@ -52,6 +53,7 @@ beforeEach(() => {
     }),
     syncStore: createSyncStore(),
     uiStore: createUiStore(undefined),
+    anamnesisDraftStore: createAnamnesisDraftStore(),
   } as unknown as Container;
   setContainer(container);
 });
@@ -148,6 +150,24 @@ describe('ClientFlow', () => {
   });
 
   it('opens the anamnesis shell for an ANAMNESIS link', async () => {
+    get.mockResolvedValue({
+      id: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f70',
+      status: 'EXPIRED',
+      templateVersion: 1,
+      modality: 'CONSULTORIA',
+      expiresAt: new Date().toISOString(),
+      submittedAt: null,
+      schema: {
+        sections: [
+          {
+            id: 's',
+            title: 'S',
+            questions: [{ id: 'q', label: 'Q', type: 'TEXT', required: false, medicalFlag: false }],
+          },
+        ],
+      },
+      answers: null,
+    });
     container.linkSessionStore.getState().selectToken(TOKEN);
     container.linkSessionStore.getState().setSession(TOKEN, {
       ...unlock,
@@ -156,6 +176,7 @@ describe('ClientFlow', () => {
       consentRequired: false,
     } as never);
     renderFlow(TOKEN);
-    expect(await screen.findByText('Anamnese')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Anamnese' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Este pedido expirou' })).toBeInTheDocument();
   });
 });

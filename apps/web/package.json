@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@astrojs/react": "^7.1.0",
+    "@personallife/assessments": "workspace:*",
     "@personallife/authz": "workspace:*",
     "@personallife/contracts": "workspace:*",
     "@tanstack/react-query": "^5.104.3",

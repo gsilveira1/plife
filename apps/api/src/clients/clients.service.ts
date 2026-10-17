@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { metrics } from '@opentelemetry/api';
 import type {
   ChangeModalityRequest,
   Client as ClientDto,
@@ -25,10 +26,12 @@ import {
 import { PasswordService } from '../crypto/password.service';
 import type { Prisma } from '../generated/prisma/client';
 import { MagicLinksService } from '../magic-links/magic-links.service';
+import { ObjectStoragePort } from '../media/object-storage.port';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { ClientExportRegistry } from './client-export';
+import { ClientPurgeRegistry } from './client-purge';
 import {
   fromIsoDate,
   toClientDto,
@@ -49,6 +52,26 @@ export const DEFAULT_RETENTION_DAYS = 30;
 
 const ENTITLEMENT_FEATURES = ['POSTURE_ASSESSMENT', 'SKINFOLD_ASSESSMENT'] as const;
 
+/** Actor of the audit rows that the retention job writes. */
+const ANONYMIZE_ACTOR = 'anonymize-deleted-clients';
+
+const meter = metrics.getMeter('personallife-api');
+const anonymizeFailureCounter = meter.createCounter('personallife.client_anonymize.failures', {
+  description: 'Client anonymizations that stopped before the commit',
+});
+const mediaDeleteFailureCounter = meter.createCounter(
+  'personallife.client_anonymize.media_delete_failures',
+  { description: 'Posture photos that the anonymization could not delete after the commit' },
+);
+
+/** Thrown when a module has no purger. Nothing changes, so the job can try again after the fix. */
+export class ClientPurgeIncompleteError extends Error {
+  constructor(readonly missingSections: readonly string[]) {
+    super(`No client data purger for: ${missingSections.join(', ')}`);
+    this.name = 'ClientPurgeIncompleteError';
+  }
+}
+
 /** Clients module (phase 1, RN23 to RN30, RN36, RN37, section 9). */
 @Injectable()
 export class ClientsService {
@@ -63,6 +86,8 @@ export class ClientsService {
     private readonly clock: Clock,
     private readonly links: MagicLinksService,
     private readonly exports: ClientExportRegistry,
+    private readonly purgers: ClientPurgeRegistry,
+    private readonly storage: ObjectStoragePort,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -389,20 +414,40 @@ export class ClientsService {
   }
 
   /**
-   * Replaces the personal data of a soft-deleted client with placeholders (name, phone, birth date, sex,
-   * goal, PIN). Returns false when the client was anonymized before. Throws when the client is not deleted.
+   * LGPD anonymization of a soft-deleted client (section 9, A1/S1). In one transaction it replaces the
+   * personal data of the client row with placeholders, runs the purger of each module (anamnesis answers,
+   * assessment details and notes, sheet texts, session effort), removes the IP hash and the link id of the
+   * consents, and deletes the idempotency rows of the links of the client. The consent rows stay as the
+   * proof of the legal basis (LGPD art. 16). After the commit, it deletes the posture photos.
+   * Returns false when the client was anonymized before. Throws when the client is not deleted, and
+   * `ClientPurgeIncompleteError` (no change) when a module has no purger.
    */
   async anonymizeClient(tenantId: string, clientId: string): Promise<boolean> {
+    const missing = this.purgers.missingSections();
+    if (missing.length > 0) {
+      anonymizeFailureCounter.add(1, { reason: 'no-purger' });
+      this.logger.error(
+        { tenantId, clientId, missingSections: missing },
+        'client anonymization refused: a module has no purger',
+      );
+      throw new ClientPurgeIncompleteError(missing);
+    }
     const db = this.prisma.forTenant(tenantId);
     const now = this.clock.now();
-    return db.$transaction(async (tx) => {
+    const outcome = await db.$transaction(async (tx) => {
       const client = await tx.client.findUnique({
         where: { id: clientId },
         select: { deletedAt: true, anonymizedAt: true },
       });
       if (!client) throw new NotFoundError('Client not found');
       if (!client.deletedAt) throw new ConflictError('Only a deleted client can be anonymized');
-      if (client.anonymizedAt) return false;
+      if (client.anonymizedAt) return { anonymized: false, mediaKeys: [] as string[] };
+      const mediaKeys: string[] = [];
+      for (const purger of this.purgers.all()) {
+        const result = await purger.purge(tx, tenantId, clientId);
+        mediaKeys.push(...(result.mediaKeys ?? []));
+      }
+      await this.purgeOwnRows(tx, clientId);
       await tx.client.update({
         where: { id: clientId },
         data: {
@@ -414,6 +459,7 @@ export class ClientsService {
           pinHash: null,
           pinFailedAttempts: 0,
           pinLockedUntil: null,
+          medicalClearanceAlert: false,
           anonymizedAt: now,
           version: { increment: 1 },
         },
@@ -422,14 +468,56 @@ export class ClientsService {
         {
           tenantId,
           actorType: 'SYSTEM',
-          actorId: 'anonymize-deleted-clients',
+          actorId: ANONYMIZE_ACTOR,
           action: 'client.anonymize',
           targetId: clientId,
         },
         tx,
       );
-      return true;
+      return { anonymized: true, mediaKeys };
     });
+    if (outcome.mediaKeys.length > 0) await this.deleteMedia(tenantId, clientId, outcome.mediaKeys);
+    return outcome.anonymized;
+  }
+
+  /** Rows of the clients module: consents (keep the proof, drop the IP hash) and link idempotency rows. */
+  private async purgeOwnRows(tx: TenantTx, clientId: string): Promise<void> {
+    await tx.consent.updateMany({
+      where: { clientId },
+      data: { ipHash: null, linkId: null },
+    });
+    const links = await tx.magicLink.findMany({ where: { clientId }, select: { id: true } });
+    if (links.length > 0) {
+      await tx.idempotencyKey.deleteMany({
+        where: { scope: { in: links.map((link) => `link:${link.id}`) } },
+      });
+    }
+  }
+
+  /**
+   * Deletes the posture photos after the commit. The rows that held the keys are gone, so a failure is
+   * logged with the keys (not personal data) and counted, so that an operator can delete them by hand.
+   */
+  private async deleteMedia(tenantId: string, clientId: string, keys: string[]): Promise<void> {
+    const failedKeys: string[] = [];
+    for (const key of keys) {
+      try {
+        await this.storage.deleteObject(key);
+      } catch (error) {
+        failedKeys.push(key);
+        this.logger.error(
+          { err: error, tenantId, clientId, key },
+          'anonymization could not delete a media object',
+        );
+      }
+    }
+    if (failedKeys.length > 0) {
+      mediaDeleteFailureCounter.add(failedKeys.length);
+      this.logger.error(
+        { tenantId, clientId, failedKeys, total: keys.length },
+        'anonymization left media objects in the storage',
+      );
+    }
   }
 
   /** Batch of the retention script: every tenant, every client deleted more than `retentionDays` ago. */

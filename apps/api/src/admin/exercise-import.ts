@@ -3,6 +3,9 @@ import { mapExercise } from '@personallife/contracts';
 import type { ExerciseImportResult, RawExercise } from '@personallife/contracts';
 import type { PrismaClient } from '../generated/prisma/client';
 
+/** The full base is about 1 MB; a larger body is not the base. */
+export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
+
 export interface ImportLogger {
   warn(data: Record<string, unknown>, message: string): void;
 }
@@ -18,8 +21,11 @@ export async function loadExerciseRows(
   } else {
     const response = await fetchImpl(source.url);
     if (!response.ok) throw new Error(`Download failed: HTTP ${response.status}`);
+    const declared = Number(response.headers.get('content-length') ?? '0');
+    if (declared > MAX_IMPORT_BYTES) throw new Error('Download refused: the file is too large');
     text = await response.text();
   }
+  if (text.length > MAX_IMPORT_BYTES) throw new Error('Import refused: the file is too large');
   const parsed: unknown = JSON.parse(text);
   if (!Array.isArray(parsed)) throw new Error('The exercises file must contain a JSON array');
   return parsed as RawExercise[];

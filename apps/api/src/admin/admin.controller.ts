@@ -19,6 +19,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type {
   AdminTenantDetail,
   AdminUserDetail,
@@ -37,6 +38,7 @@ import { Audited } from '../audit/audited.decorator';
 import { RequirePermission } from '../authz/decorators';
 import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
+import { AUTH_THROTTLE } from '../common/throttle';
 import { AuditQueryService } from './audit-query.service';
 import { ConfigService } from './config.service';
 import {
@@ -128,6 +130,7 @@ export class AdminTenantsController {
   }
 
   @RequirePermission('platform:tenants:impersonate')
+  @Throttle({ default: AUTH_THROTTLE })
   @Post('tenants/:id/access')
   @HttpCode(201)
   @ApiOperation({
@@ -160,6 +163,7 @@ export class AdminUsersController {
   }
 
   @RequirePermission('platform:users:manage')
+  @Throttle({ default: AUTH_THROTTLE })
   @Post()
   @HttpCode(201)
   @ApiOperation({
@@ -239,6 +243,7 @@ export class AdminExerciseLibraryController {
 
   @RequirePermission('platform:exercise-library:manage')
   @Audited('admin.exercise.import')
+  @Throttle({ default: AUTH_THROTTLE })
   @Post('import')
   @HttpCode(200)
   @ApiOperation({

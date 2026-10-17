@@ -1268,6 +1268,51 @@
         "tags": ["clients"]
       }
     },
+    "/v1/media/uploads": {
+      "post": {
+        "operationId": "MediaController_createUpload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadTargetDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issues a pre-signed PUT URL for one file. The browser uploads directly to the object storage.",
+        "tags": ["media"]
+      }
+    },
     "/v1/admin/stats": {
       "get": {
         "operationId": "AdminTenantsController_stats",
@@ -1879,6 +1924,7 @@
             "bearer": []
           }
         ],
+        "summary": "Creates a platform exercise. Audit `admin.exercise.create`.",
         "tags": ["admin"]
       }
     },
@@ -1913,7 +1959,7 @@
             "bearer": []
           }
         ],
-        "summary": "Runs the seed import (SEED_EXERCISES_FILE or the download) and returns the counts.",
+        "summary": "Runs the seed import (SEED_EXERCISES_FILE or the download) and returns the counts. Audit `admin.exercise.import`.",
         "tags": ["admin"]
       }
     },
@@ -1967,6 +2013,7 @@
             "bearer": []
           }
         ],
+        "summary": "Saves a platform exercise. Audit `admin.exercise.save`.",
         "tags": ["admin"]
       }
     },
@@ -2928,51 +2975,6 @@
         ],
         "summary": "Evolution of fat percentage and weight for the client (RN35)",
         "tags": ["link"]
-      }
-    },
-    "/v1/media/uploads": {
-      "post": {
-        "operationId": "MediaController_createUpload",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateUploadDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UploadTargetDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (RFC 9457 Problem Details)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Issues a pre-signed PUT URL for one file. The browser uploads directly to the object storage.",
-        "tags": ["media"]
       }
     },
     "/v1/exercises": {
@@ -5654,6 +5656,48 @@
           "sheets",
           "sessions"
         ]
+      },
+      "CreateUploadDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": ["POSTURE_PHOTO", "EXERCISE_MEDIA"]
+          },
+          "contentType": {
+            "type": "string",
+            "enum": ["image/jpeg", "image/png", "image/webp", "video/mp4"]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 26214400
+          }
+        },
+        "required": ["purpose", "contentType", "sizeBytes"]
+      },
+      "UploadTargetDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": ["key", "uploadUrl", "headers", "expiresAt"]
       },
       "PlatformStatsDto": {
         "type": "object",
@@ -9552,48 +9596,6 @@
           }
         },
         "required": ["assessments"]
-      },
-      "CreateUploadDto": {
-        "type": "object",
-        "properties": {
-          "purpose": {
-            "type": "string",
-            "enum": ["POSTURE_PHOTO", "EXERCISE_MEDIA"]
-          },
-          "contentType": {
-            "type": "string",
-            "enum": ["image/jpeg", "image/png", "image/webp", "video/mp4"]
-          },
-          "sizeBytes": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 26214400
-          }
-        },
-        "required": ["purpose", "contentType", "sizeBytes"]
-      },
-      "UploadTargetDto": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string"
-          },
-          "uploadUrl": {
-            "type": "string"
-          },
-          "headers": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-          }
-        },
-        "required": ["key", "uploadUrl", "headers", "expiresAt"]
       },
       "CreateSheetDto": {
         "type": "object",

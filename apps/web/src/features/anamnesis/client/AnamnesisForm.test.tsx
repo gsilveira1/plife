@@ -67,8 +67,11 @@ describe('AnamnesisForm', () => {
     await expectNoA11yViolations(el);
 
     await userEvent.click(screen.getByRole('button', { name: 'Próxima seção' }));
-    expect(await screen.findAllByRole('alert')).not.toHaveLength(0);
+    // One error summary only; the field error is reached through the focus move and `aria-describedby`.
+    expect(await screen.findAllByRole('alert')).toHaveLength(1);
     expect(screen.getByText('Responda esta pergunta para continuar.')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Sim' })).toHaveFocus();
+    expect(screen.getByRole('radiogroup')).toHaveAttribute('aria-invalid', 'true');
 
     // A "sim" shows the follow-up question of the PAR-Q+.
     await userEvent.click(screen.getByRole('radio', { name: 'Sim' }));
@@ -76,7 +79,7 @@ describe('AnamnesisForm', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Não' }));
     expect(screen.queryByText('Detalhes')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Próxima seção' }));
-    expect(await screen.findByRole('heading', { name: 'Objetivos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Objetivos' })).toHaveFocus();
     expect(container.anamnesisDraftStore.getState().answers).toEqual({ 'parq.heart': false });
     expect(container.anamnesisDraftStore.getState().sectionIndex).toBe(1);
   });
@@ -109,9 +112,7 @@ describe('AnamnesisForm', () => {
     expect(screen.getByText('Equipamentos')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Revisar respostas' }));
 
-    expect(
-      await screen.findByRole('heading', { name: 'Revise suas respostas' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Revise suas respostas' })).toHaveFocus();
     const goals = screen.getByRole('region', { name: 'Objetivos' });
     expect(within(goals).getByText('Emagrecer')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Enviar anamnese' }));

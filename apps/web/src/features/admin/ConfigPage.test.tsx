@@ -49,7 +49,9 @@ describe('ConfigPage', () => {
     await userEvent.clear(free);
     await userEvent.type(free, '-3');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('maior ou igual a zero');
+    // The focus moves to the invalid field; its error is its description, not a live region.
+    await vi.waitFor(() => expect(free).toHaveFocus());
+    expect(free).toHaveAccessibleDescription(/maior ou igual a zero/);
     expect(container.put).not.toHaveBeenCalled();
     await userEvent.clear(free);
     await userEvent.type(free, '7');

@@ -55,7 +55,9 @@ describe('UsersPage', () => {
     await userEvent.type(within(dialog).getByLabelText(/^E-mail/), 'not-an-email');
     await userEvent.type(within(dialog).getByLabelText(/^Senha inicial/), 'Password-12345');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar', hidden: true }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Informe um e-mail válido.');
+    const email = within(dialog).getByLabelText(/^E-mail/);
+    await vi.waitFor(() => expect(email).toHaveFocus());
+    expect(email).toHaveAccessibleDescription('Informe um e-mail válido.');
     expect(container.post).not.toHaveBeenCalled();
     await userEvent.clear(within(dialog).getByLabelText(/^E-mail/));
     await userEvent.type(within(dialog).getByLabelText(/^E-mail/), 'novo@example.com');

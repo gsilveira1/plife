@@ -5,6 +5,7 @@ import type { AnamnesisAnswers, LinkAnamnesisView } from '@personallife/contract
 import type { AnswerValue } from '../../../stores/anamnesisDraftStore.ts';
 import { Button } from '../../../components/Button.tsx';
 import { EmptyState } from '../../../components/EmptyState.tsx';
+import { focusFirstInvalid, focusProgrammatically } from '../../../components/focus.ts';
 import { Modal } from '../../../components/Modal.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
 import { t, tError } from '../../../i18n/index.ts';
@@ -61,6 +62,19 @@ export function AnamnesisForm({ container, token, now = () => Date.now() }: Anam
   const [confirming, setConfirming] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState<LinkAnamnesisView | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** Focus move that the next render must do: the view swap removes the focused button. */
+  const focusRequest = useRef<'heading' | 'invalid' | null>(null);
+
+  // Runs after each render. It does nothing unless a navigation or a validation asked for a focus move.
+  useEffect(() => {
+    const request = focusRequest.current;
+    if (!request) return;
+    focusRequest.current = null;
+    if (request === 'invalid' && focusFirstInvalid(formRef.current)) return;
+    focusProgrammatically(headingRef.current);
+  });
 
   const view = useQuery({
     queryKey: linkAnamnesisQueryKey,
@@ -119,6 +133,7 @@ export function AnamnesisForm({ container, token, now = () => Date.now() }: Anam
           draft.getState().setSectionIndex(index);
           draft.getState().setReviewed(false);
         }
+        focusRequest.current = 'invalid';
         setFormError(t('anamnesis.templateInvalid'));
         return;
       }
@@ -218,6 +233,7 @@ export function AnamnesisForm({ container, token, now = () => Date.now() }: Anam
     const issues = allIssues.filter((i) => ids.has(i.questionId));
     setErrors(issuesToErrors(issues));
     if (issues.length > 0) {
+      focusRequest.current = 'invalid';
       setFormError(t('anamnesis.pendingIssues', { count: issues.length }));
       return false;
     }
@@ -230,6 +246,7 @@ export function AnamnesisForm({ container, token, now = () => Date.now() }: Anam
     draft.getState().setReviewed(false);
     setErrors({});
     setFormError(null);
+    focusRequest.current = 'heading';
     scrollTop();
   }
 
@@ -238,6 +255,7 @@ export function AnamnesisForm({ container, token, now = () => Date.now() }: Anam
     if (currentIndex + 1 < sections.length) goTo(currentIndex + 1);
     else {
       draft.getState().setReviewed(true);
+      focusRequest.current = 'heading';
       scrollTop();
     }
   }
@@ -248,6 +266,7 @@ export function AnamnesisForm({ container, token, now = () => Date.now() }: Anam
       const first = allIssues[0]!;
       const index = sections.findIndex((s) => s.questions.some((q) => q.id === first.questionId));
       goTo(Math.max(0, index));
+      focusRequest.current = 'invalid';
       setErrors(issuesToErrors(allIssues));
       setFormError(t('anamnesis.pendingIssues', { count: allIssues.length }));
       return;
@@ -264,7 +283,9 @@ export function AnamnesisForm({ container, token, now = () => Date.now() }: Anam
     return (
       <div ref={topRef} className="flex flex-col gap-4">
         <div>
-          <h2 className="text-xl font-bold text-text">{t('anamnesis.reviewTitle')}</h2>
+          <h2 ref={headingRef} className="text-xl font-bold text-text">
+            {t('anamnesis.reviewTitle')}
+          </h2>
           <p className="text-sm text-text-muted">{t('anamnesis.reviewBody')}</p>
         </div>
         <AnswerSummary
@@ -335,13 +356,16 @@ export function AnamnesisForm({ container, token, now = () => Date.now() }: Anam
           max={sections.length}
           className="h-2 w-full accent-primary"
         />
-        <h2 className="mt-2 text-xl font-bold text-text">{section.title}</h2>
+        <h2 ref={headingRef} className="mt-2 text-xl font-bold text-text">
+          {section.title}
+        </h2>
         {section.description && <p className="text-sm text-text-muted">{section.description}</p>}
         <p className="text-xs text-text-muted">
           {t('anamnesis.questionsAnswered', { answered: answeredCount, total: questions.length })}
         </p>
       </div>
       <form
+        ref={formRef}
         noValidate
         className="flex flex-col gap-4"
         onSubmit={(e) => {

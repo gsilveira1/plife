@@ -121,7 +121,8 @@ describe('ExerciseForm', () => {
       await screen.findByRole('heading', { level: 1, name: 'Novo exercício' }),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Salvar exercício' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('pelo menos 2 letras');
+    expect(screen.getByLabelText(/^Nome/)).toHaveFocus();
+    expect(screen.getByLabelText(/^Nome/)).toHaveAccessibleDescription(/pelo menos 2 letras/);
     expect(http.post).not.toHaveBeenCalled();
     await userEvent.type(screen.getByLabelText(/^Nome/), 'Agachamento na caixa');
     await userEvent.selectOptions(screen.getByLabelText('Equipamento'), 'BODY_ONLY');

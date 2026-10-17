@@ -12,6 +12,9 @@ export interface QuestionFieldProps {
 
 const OPTION_CLASS =
   'flex min-h-14 cursor-pointer items-center gap-3 rounded-card border bg-surface-raised px-4 text-base text-text has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:text-primary-soft-fg';
+/** The yes/no radio is `sr-only`, so its label must show the focus ring of the radio (WCAG 2.4.7). */
+const SR_ONLY_FOCUS_CLASS =
+  'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus';
 const INPUT_CLASS =
   'min-h-14 w-full rounded-card border bg-surface-raised px-4 text-base text-text placeholder:text-text-muted';
 
@@ -23,16 +26,22 @@ export function QuestionField({ question, value, onChange, error }: QuestionFiel
   const describedBy =
     [question.help ? helpId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
   const borderClass = error ? 'border-danger' : 'border-border-strong';
+  const invalid = error ? true : undefined;
 
   const control = (() => {
     switch (question.type) {
       case 'BOOLEAN':
         return (
-          <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-describedby={describedBy}>
+          <div
+            className="grid grid-cols-2 gap-3"
+            role="radiogroup"
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+          >
             {[true, false].map((option) => (
               <label
                 key={String(option)}
-                className={cn(OPTION_CLASS, borderClass, 'justify-center')}
+                className={cn(OPTION_CLASS, borderClass, SR_ONLY_FOCUS_CLASS, 'justify-center')}
               >
                 <input
                   type="radio"
@@ -50,7 +59,12 @@ export function QuestionField({ question, value, onChange, error }: QuestionFiel
         );
       case 'CHOICE':
         return (
-          <div className="flex flex-col gap-2" role="radiogroup" aria-describedby={describedBy}>
+          <div
+            className="flex flex-col gap-2"
+            role="radiogroup"
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+          >
             {(question.options ?? []).map((option) => (
               <label key={option.value} className={cn(OPTION_CLASS, borderClass)}>
                 <input
@@ -73,6 +87,7 @@ export function QuestionField({ question, value, onChange, error }: QuestionFiel
               <label key={option.value} className={cn(OPTION_CLASS, borderClass)}>
                 <input
                   type="checkbox"
+                  aria-invalid={invalid}
                   className="size-5 accent-primary"
                   checked={selected.includes(option.value)}
                   onChange={(e) =>
@@ -179,7 +194,7 @@ export function QuestionField({ question, value, onChange, error }: QuestionFiel
         </fieldset>
       )}
       {error && (
-        <p id={errorId} role="alert" className="text-sm text-danger">
+        <p id={errorId} className="text-sm text-danger">
           {error}
         </p>
       )}

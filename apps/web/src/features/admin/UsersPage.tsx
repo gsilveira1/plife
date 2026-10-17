@@ -18,6 +18,7 @@ import { useSubmit } from '../auth/useSubmit.ts';
 import { formValues, validate } from '../auth/validation.ts';
 import { adminApi } from './api.ts';
 import { FormError, LoadError, Select } from './fields.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 const roleOptions = () => [
   { value: 'PLATFORM_ADMIN', label: t('adminConsole.rolePlatformAdmin') },
@@ -28,6 +29,7 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
   const container = getContainer();
   const api = adminApi(container.http);
   const submit = useSubmit(container.telemetry, 'admin.user.create');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,7 +51,7 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
 
   return (
     <Modal open title={t('adminConsole.newUserTitle')} onClose={onClose}>
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <Input
           name="name"
           label={t('adminConsole.userName')}

@@ -21,6 +21,7 @@ import type { Container } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
 import { createSkinfold } from './api.ts';
 import { dateInputToIso, formatNumber, parseDecimal, todayInputValue } from './format.ts';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 export const FOLD_KEYS = [
   'chest',
@@ -118,6 +119,7 @@ export function SkinfoldForm({ container, client, onCreated }: SkinfoldFormProps
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const formRef = useFocusFirstInvalid(fieldErrors);
   const idempotencyKey = useRef(crypto.randomUUID());
 
   const ageFromBirthDate = useMemo(
@@ -209,7 +211,12 @@ export function SkinfoldForm({ container, client, onCreated }: SkinfoldFormProps
   );
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6" noValidate>
+    <form
+      ref={formRef}
+      onSubmit={(event) => void submit(event)}
+      className="flex flex-col gap-6"
+      noValidate
+    >
       {!sex && (
         <p role="alert" className="rounded-card bg-warning p-3 text-sm text-warning-fg">
           {t('assessments.skinfold.sexMissing')}

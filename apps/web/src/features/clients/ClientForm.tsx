@@ -2,6 +2,7 @@ import type { Client, CreateClientRequest, UpdateClientRequest } from '@personal
 import type { FormEvent } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 import { t } from '../../i18n/index.ts';
 import type { Telemetry } from '../../services/telemetry.ts';
 import { isHttpError } from '../../services/http.ts';
@@ -63,7 +64,7 @@ function SelectField({
         defaultValue={defaultValue ?? ''}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`min-h-12 rounded-card border bg-surface-raised px-3 text-base text-text ${error ? 'border-danger' : 'border-border'}`}
+        className={`min-h-12 rounded-card border bg-surface-raised px-3 text-base text-text ${error ? 'border-danger' : 'border-border-strong'}`}
       >
         {children}
       </select>
@@ -73,7 +74,7 @@ function SelectField({
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-sm text-danger">
+        <p id={`${id}-error`} className="text-sm text-danger">
           {error}
         </p>
       )}
@@ -88,6 +89,7 @@ function SelectField({
 export function ClientForm(props: ClientFormProps) {
   const hydrated = useHydrated();
   const submit = useFormSubmit(props.telemetry, `ClientForm:${props.mode}`);
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
   const client = props.mode === 'edit' ? props.client : null;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -115,7 +117,7 @@ export function ClientForm(props: ClientFormProps) {
   const planLimit = isHttpError(submit.problem, 'PLAN_LIMIT_REACHED') ? submit.problem : null;
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="flex max-w-xl flex-col gap-4">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex max-w-xl flex-col gap-4">
       <Input
         name="name"
         label={t('clients.form.name')}

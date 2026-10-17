@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { TotpCode } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 import { Input } from '../../components/Input.tsx';
 import { t } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
@@ -20,6 +21,21 @@ export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
   const [step, setStep] = useState<'credentials' | 'mfa'>('credentials');
   const submit = useSubmit(container.telemetry, 'login');
   const auth = container.authStore;
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const stepChanged = useRef(false);
+
+  // The step swap removes the focused button. Move the focus to the first field of the new step.
+  useEffect(() => {
+    if (!stepChanged.current) return;
+    (step === 'mfa' ? codeRef : emailRef).current?.focus();
+  }, [step]);
+
+  function changeStep(next: 'credentials' | 'mfa') {
+    stepChanged.current = true;
+    setStep(next);
+  }
 
   async function handleCredentials(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,7 +50,7 @@ export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
       outcome.value = await auth.getState().login(data.email, data.password);
     });
     if (!ok) return;
-    if (outcome.value === 'mfa') setStep('mfa');
+    if (outcome.value === 'mfa') changeStep('mfa');
     else onSuccess();
   }
 
@@ -52,8 +68,9 @@ export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
   if (step === 'mfa') {
     return (
       <AuthCard title={t('auth.mfaTitle')} subtitle={t('auth.mfaSubtitle')}>
-        <form onSubmit={handleMfa} noValidate className="flex flex-col gap-4">
+        <form ref={formRef} onSubmit={handleMfa} noValidate className="flex flex-col gap-4">
           <Input
+            ref={codeRef}
             name="code"
             label={t('auth.mfaCode')}
             inputMode="numeric"
@@ -77,7 +94,7 @@ export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
             block
             onClick={() => {
               auth.getState().setMfaToken(null);
-              setStep('credentials');
+              changeStep('credentials');
             }}
           >
             {t('auth.mfaBack')}
@@ -105,8 +122,9 @@ export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
           {notice}
         </p>
       )}
-      <form onSubmit={handleCredentials} noValidate className="flex flex-col gap-4">
+      <form ref={formRef} onSubmit={handleCredentials} noValidate className="flex flex-col gap-4">
         <Input
+          ref={emailRef}
           name="email"
           label={t('form.email')}
           type="email"

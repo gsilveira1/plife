@@ -23,6 +23,7 @@ import { useSubmit } from '../auth/useSubmit.ts';
 import type { FieldErrors } from '../auth/validation.ts';
 import { adminApi } from './api.ts';
 import { Checkbox, FormError, LoadError, Select, TextArea } from './fields.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 const enumOptions = (values: readonly string[]) => values.map((v) => ({ value: v, label: v }));
 
@@ -128,6 +129,7 @@ function ExerciseModal({
   const container = getContainer();
   const api = adminApi(container.http);
   const submit = useSubmit(container.telemetry, 'admin.exercise');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
   const [draft, setDraft] = useState<ExerciseDraft>(() => toDraft(exercise));
   const patch = (next: Partial<ExerciseDraft>) => setDraft({ ...draft, ...next });
 
@@ -156,7 +158,7 @@ function ExerciseModal({
       title={exercise ? t('adminConsole.editExercise') : t('adminConsole.newExercise')}
       onClose={onClose}
     >
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <Input
           name="name"
           label={t('adminConsole.exerciseName')}

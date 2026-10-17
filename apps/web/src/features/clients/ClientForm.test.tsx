@@ -27,14 +27,17 @@ describe('ClientForm', () => {
     );
     await userEvent.type(screen.getByLabelText('PIN inicial (6 dígitos)'), '123');
     await userEvent.click(screen.getByRole('button', { name: 'Cadastrar cliente' }));
-    const alerts = await screen.findAllByRole('alert');
-    expect(alerts.map((a) => a.textContent)).toEqual(
-      expect.arrayContaining([
-        'Informe o nome (mínimo 2 letras).',
-        'Escolha a modalidade.',
-        'O PIN deve ter 6 dígitos.',
-      ]),
+    // The focus moves to the first invalid field. Field errors are descriptions, not live regions.
+    const name = screen.getByLabelText('Nome');
+    await vi.waitFor(() => expect(name).toHaveFocus());
+    expect(name).toHaveAccessibleDescription('Informe o nome (mínimo 2 letras).');
+    expect(screen.getByLabelText('Modalidade')).toHaveAccessibleDescription(
+      'Escolha a modalidade.',
     );
+    expect(screen.getByLabelText('PIN inicial (6 dígitos)')).toHaveAccessibleDescription(
+      'O PIN deve ter 6 dígitos.',
+    );
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
     expect(onSubmit).not.toHaveBeenCalled();
     await expectNoA11yViolations(container);
   });

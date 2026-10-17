@@ -10,6 +10,7 @@ import { getContainer } from '../../services/container.ts';
 import { useSubmit } from '../auth/useSubmit.ts';
 import { adminApi } from './api.ts';
 import { FormError, LoadError, TextArea } from './fields.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 export type TemplateCheck =
   | { ok: true; schema: TemplateSchema }
@@ -39,6 +40,7 @@ function TemplateForm({ initial }: { initial: AnamnesisTemplate }) {
   const [name, setName] = useState(initial.name);
   const [check, setCheck] = useState<TemplateCheck | null>(null);
   const submit = useSubmit(container.telemetry, 'admin.template');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
 
   function onChange(value: string) {
     setText(value);
@@ -66,7 +68,7 @@ function TemplateForm({ initial }: { initial: AnamnesisTemplate }) {
 
   const errorText = check && !check.ok ? check.messages : null;
   return (
-    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       <p className="text-sm text-text-muted">{t('adminConsole.templateHelp')}</p>
       <Input
         name="name"

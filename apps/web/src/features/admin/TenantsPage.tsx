@@ -20,6 +20,7 @@ import { useSubmit } from '../auth/useSubmit.ts';
 import type { FieldErrors } from '../auth/validation.ts';
 import { adminApi, formatDateTime } from './api.ts';
 import { FormError, LoadError, Select, TextArea } from './fields.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 const PLAN_OPTIONS = Plan.options.map((p) => ({ value: p, label: p }));
 
@@ -52,6 +53,7 @@ function ChangePlanModal({
   const container = getContainer();
   const api = adminApi(container.http);
   const submit = useSubmit(container.telemetry, 'admin.tenant.plan');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
   const [plan, setPlan] = useState<string>(tenant.plan);
   const [reason, setReason] = useState('');
 
@@ -78,7 +80,7 @@ function ChangePlanModal({
 
   return (
     <Modal open title={t('adminConsole.changePlanTitle', { name: tenant.name })} onClose={onClose}>
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <Select
           name="plan"
           label={t('adminConsole.plan')}
@@ -114,6 +116,7 @@ function AccessModal({ tenant, onClose }: { tenant: AdminTenant; onClose: () => 
   const container = getContainer();
   const api = adminApi(container.http);
   const submit = useSubmit(container.telemetry, 'admin.tenant.access');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
   const [reason, setReason] = useState('');
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -139,7 +142,7 @@ function AccessModal({ tenant, onClose }: { tenant: AdminTenant; onClose: () => 
 
   return (
     <Modal open title={t('adminConsole.accessTitle', { name: tenant.name })} onClose={onClose}>
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <p className="text-sm text-text-muted">{t('adminConsole.accessBody')}</p>
         <TextArea
           name="reason"

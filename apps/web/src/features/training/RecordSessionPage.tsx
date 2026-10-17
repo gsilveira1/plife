@@ -22,6 +22,7 @@ import {
   type SetDraft,
 } from './recordSessionForm.ts';
 import { useReportError } from './useReportError.ts';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 const EFFORT_VALUES = Array.from({ length: 10 }, (_, i) => String(i + 1));
 
@@ -102,6 +103,7 @@ function RecordSessionForm({ container, clientId, sheet, now, uuid }: RecordSess
   );
   const [draft, setDraft] = useState<RecordDraft>(() => initialDraft(workouts[0], now()));
   const [errors, setErrors] = useState<RecordErrors>({});
+  const formRef = useFocusFirstInvalid(errors);
   const assignIds = useRef(createIdAssigner(uuid));
   const workout = workouts.find((w) => w.id === draft.workoutId);
   const exerciseName = (exerciseId: string) =>
@@ -154,6 +156,7 @@ function RecordSessionForm({ container, clientId, sheet, now, uuid }: RecordSess
 
   return (
     <form
+      ref={formRef}
       noValidate
       aria-labelledby={`${formId}-title`}
       onSubmit={submit}

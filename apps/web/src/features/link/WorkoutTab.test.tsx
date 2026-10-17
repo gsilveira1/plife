@@ -173,9 +173,14 @@ describe('WorkoutTab', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
     expect(await screen.findByRole('timer')).toHaveTextContent('0:45');
     expect(container.workoutSessionStore.getState().sets).toHaveLength(1);
+    // The marked button unmounts: the focus moves to the next pending set, which describes its values.
+    const next = screen.getByRole('button', { name: 'Marcar série 2 como feita' });
+    expect(next).toHaveFocus();
+    expect(next).toHaveAccessibleDescription('8 rep. x 20 kg');
 
     // The second set is edited with the steppers before it is marked.
-    await userEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Editar série 2' }));
+    expect(screen.getByLabelText('Repetições')).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Aumentar Repetições' }));
     await userEvent.click(screen.getByRole('button', { name: 'Aumentar Carga (kg)' }));
     await userEvent.click(screen.getByRole('button', { name: 'Concluir série' }));

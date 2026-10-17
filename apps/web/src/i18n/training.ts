@@ -22,6 +22,7 @@ export const training = {
     setValuesNoLoad: '{reps} rep.',
     markDone: 'Marcar série {number} como feita',
     edit: 'Editar',
+    editSet: 'Editar série {number}',
     reps: 'Repetições',
     loadKg: 'Carga (kg)',
     decrease: 'Diminuir {label}',

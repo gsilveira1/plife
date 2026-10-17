@@ -1,0 +1,115 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+jobs:
+  staging:
+    name: Deploy staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_WEB_URL }}
+    outputs:
+      enabled: ${{ steps.fly.outputs.enabled }}
+    steps:
+      - name: Check the Fly token
+        id: fly
+        run: |
+          if [ -z "${FLY_API_TOKEN}" ]; then
+            echo "::notice title=Deploy skipped::the secret FLY_API_TOKEN is not set, so nothing is deployed."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.fly.outputs.enabled == 'true'
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
+        if: steps.fly.outputs.enabled == 'true'
+      - name: Deploy the API (the release command runs the migrations)
+        if: steps.fly.outputs.enabled == 'true'
+        run: |
+          flyctl deploy . --config infra/fly/fly.api.toml --dockerfile infra/docker/api.Dockerfile \
+            --app personallife-api-staging --remote-only --yes \
+            --env OTEL_RESOURCE_ATTRIBUTES=deployment.environment=staging \
+            --env "PUBLIC_WEB_URL=${{ vars.STAGING_WEB_URL }}" \
+            --env "CORS_ALLOWED_ORIGINS=${{ vars.STAGING_WEB_URL }}"
+      - name: Deploy the web
+        if: steps.fly.outputs.enabled == 'true'
+        run: |
+          flyctl deploy . --config infra/fly/fly.web.toml --dockerfile infra/docker/web.Dockerfile \
+            --app personallife-web-staging --remote-only --yes \
+            --env API_UPSTREAM=http://personallife-api-staging.internal:3000
+
+  verify-staging:
+    name: E2E full and k6 smoke on staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    needs: staging
+    if: needs.staging.outputs.enabled == 'true'
+    env:
+      E2E_BASE_URL: ${{ vars.STAGING_WEB_URL }}
+      API_URL: ${{ vars.STAGING_API_URL }}
+      LOGIN_EMAIL: ${{ secrets.K6_LOGIN_EMAIL }}
+      LOGIN_PASSWORD: ${{ secrets.K6_LOGIN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Install the Playwright browsers
+        run: pnpm --filter @personallife/tests-e2e install:browsers
+      - name: E2E full suite
+        run: pnpm test:e2e
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-staging-report
+          path: |
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: k6 smoke
+        run: pnpm test:load
+      - name: Upload the k6 summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-smoke-staging
+          path: tests/load/results/*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  production:
+    name: Deploy production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: verify-staging
+    # The environment "production" must have required reviewers in the repository settings.
+    # GitHub then waits for a manual approval before this job starts (section 11.2).
+    environment:
+      name: production
+      url: https://app.personallife.com.br
+    steps:
+      - uses: actions/checkout@v5
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
+      - name: Deploy the API (the release command runs the migrations)
+        run: |
+          flyctl deploy . --config infra/fly/fly.api.toml --dockerfile infra/docker/api.Dockerfile \
+            --remote-only --yes
+      - name: Deploy the web
+        run: |
+          flyctl deploy . --config infra/fly/fly.web.toml --dockerfile infra/docker/web.Dockerfile \
+            --remote-only --yes

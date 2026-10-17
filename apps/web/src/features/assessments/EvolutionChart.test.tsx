@@ -38,11 +38,28 @@ describe('EvolutionChart', () => {
     ).toBeInTheDocument();
     expect(container.querySelectorAll('[data-point="fatPct"]')).toHaveLength(3);
     expect(container.querySelectorAll('[data-point="weightKg"]')).toHaveLength(3);
-    expect(container.querySelectorAll('path')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-series] path')).toHaveLength(2);
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.getByText('6,59')).toBeInTheDocument();
     expect(screen.getByText('55,50')).toBeInTheDocument();
     await expectNoA11yViolations(container);
+  });
+
+  it('separates the series by line pattern and marker shape, not only by color', () => {
+    const { container } = render(<EvolutionChart points={points} />);
+    const fat = container.querySelector('[data-series="fatPct"]')!;
+    const weight = container.querySelector('[data-series="weightKg"]')!;
+    expect(fat.querySelector('path')).not.toHaveAttribute('stroke-dasharray');
+    expect(weight.querySelector('path')).toHaveAttribute('stroke-dasharray', '6 4');
+    expect(fat.querySelectorAll('circle')).toHaveLength(3);
+    expect(weight.querySelectorAll('rect')).toHaveLength(3);
+    // The legend repeats the same pattern and shape.
+    expect(container.querySelector('[data-legend="weightKg"] line')).toHaveAttribute(
+      'stroke-dasharray',
+      '6 4',
+    );
+    expect(container.querySelector('[data-legend="weightKg"] rect')).not.toBeNull();
+    expect(container.querySelector('[data-legend="fatPct"] circle')).not.toBeNull();
   });
 
   it('shows the empty hint with fewer than two points', () => {

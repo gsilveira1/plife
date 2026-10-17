@@ -13,6 +13,9 @@ interface Series {
   key: 'fatPct' | 'weightKg';
   label: string;
   className: string;
+  /** Line pattern and marker shape. The series differ by shape too, not only by color (WCAG 1.4.1). */
+  dash: string | undefined;
+  marker: 'circle' | 'square';
   values: number[];
 }
 
@@ -39,12 +42,16 @@ export function EvolutionChart({ points, width = 640, height = 240 }: EvolutionC
       key: 'fatPct',
       label: t('assessments.evolutionFat'),
       className: 'stroke-primary fill-primary',
+      dash: undefined,
+      marker: 'circle',
       values: points.map((p) => p.fatPct),
     },
     {
       key: 'weightKg',
       label: t('assessments.evolutionWeight'),
       className: 'stroke-success fill-success',
+      dash: '6 4',
+      marker: 'square',
       values: points.map((p) => p.weightKg),
     },
   ];
@@ -78,12 +85,34 @@ export function EvolutionChart({ points, width = 640, height = 240 }: EvolutionC
             .join(' ');
           return (
             <g key={s.key} data-series={s.key} className={s.className}>
-              <path d={path} fill="none" strokeWidth={2} />
-              {s.values.map((v, i) => (
-                <circle key={points[i]!.assessmentId} cx={xs[i]} cy={y(v)} r={4} data-point={s.key}>
+              <path d={path} fill="none" strokeWidth={2} strokeDasharray={s.dash} />
+              {s.values.map((v, i) => {
+                const title = (
                   <title>{`${s.label}: ${formatNumber(v)} (${formatDate(points[i]!.performedAt)})`}</title>
-                </circle>
-              ))}
+                );
+                return s.marker === 'circle' ? (
+                  <circle
+                    key={points[i]!.assessmentId}
+                    cx={xs[i]}
+                    cy={y(v)}
+                    r={4}
+                    data-point={s.key}
+                  >
+                    {title}
+                  </circle>
+                ) : (
+                  <rect
+                    key={points[i]!.assessmentId}
+                    x={xs[i]! - 4}
+                    y={y(v) - 4}
+                    width={8}
+                    height={8}
+                    data-point={s.key}
+                  >
+                    {title}
+                  </rect>
+                );
+              })}
             </g>
           );
         })}
@@ -102,9 +131,14 @@ export function EvolutionChart({ points, width = 640, height = 240 }: EvolutionC
       <ul className="flex flex-wrap gap-4 text-sm" aria-hidden="true">
         {series.map((s) => (
           <li key={s.key} className="flex items-center gap-2">
-            <span
-              className={`inline-block size-3 rounded-full ${s.key === 'fatPct' ? 'bg-primary' : 'bg-success'}`}
-            />
+            <svg viewBox="0 0 24 12" className={`h-3 w-6 ${s.className}`} data-legend={s.key}>
+              <line x1={0} x2={24} y1={6} y2={6} strokeWidth={2} strokeDasharray={s.dash} />
+              {s.marker === 'circle' ? (
+                <circle cx={12} cy={6} r={3.5} />
+              ) : (
+                <rect x={8.5} y={2.5} width={7} height={7} />
+              )}
+            </svg>
             {s.label}
           </li>
         ))}

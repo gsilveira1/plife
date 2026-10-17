@@ -6,6 +6,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthzModule } from './authz/authz.module';
+import { ClientsModule } from './clients/clients.module';
 import { PoliciesModule } from './authz/policies.module';
 import { CommonModule } from './common/common.module';
 import { APP_CONFIG } from './config/app-config';
@@ -42,6 +43,7 @@ import { UsersModule } from './users/users.module';
     MagicLinksModule,
     AuthzModule,
     UsersModule,
+    ClientsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

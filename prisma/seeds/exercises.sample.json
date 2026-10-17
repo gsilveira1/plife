@@ -1,0 +1,385 @@
+[
+  {
+    "name": "Abdominal 3/4",
+    "force": "pull",
+    "level": "iniciante",
+    "mechanic": "composto",
+    "equipment": "peso-do-corpo",
+    "primaryMuscles": ["abdominais"],
+    "secondaryMuscles": [],
+    "instructions": [
+      "Deite-se no chão e prenda os pés. As pernas devem estar flexionadas nos joelhos.",
+      "Coloque as mãos atrás ou ao lado da cabeça. Comece com as costas no chão. Esta é a posição inicial.",
+      "Flexione os quadris e a coluna para levantar o tronco em direção aos joelhos.",
+      "No topo da contração, o tronco deve estar perpendicular ao chão. Inverta o movimento, descendo apenas 3/4 do caminho.",
+      "Repita para a quantidade recomendada de repetições."
+    ],
+    "category": "forca",
+    "images": ["3_4_Sit-Up/0.jpg", "3_4_Sit-Up/1.jpg"],
+    "id": "3_4_Sit-Up"
+  },
+  {
+    "name": "Isquiotibiais 90/90",
+    "force": "push",
+    "level": "iniciante",
+    "mechanic": null,
+    "equipment": "peso-do-corpo",
+    "primaryMuscles": ["isquiotibiais"],
+    "secondaryMuscles": ["panturrilhas"],
+    "instructions": [
+      "Deite-se de costas, com uma perna estendida para fora.",
+      "Com a outra perna, flexione o quadril e o joelho a 90 graus. Você pode apoiar a perna com as mãos, se necessário. Esta é a posição inicial.",
+      "Estenda a perna reta para cima, parando brevemente no topo. Retorne a perna à posição inicial.",
+      "Repita por 10-20 repetições e depois troque para a outra perna."
+    ],
+    "category": "alongamento",
+    "images": ["90_90_Hamstring/0.jpg", "90_90_Hamstring/1.jpg"],
+    "id": "90_90_Hamstring"
+  },
+  {
+    "name": "Máquina de Abdominal",
+    "force": "pull",
+    "level": "intermediario",
+    "mechanic": "isolado",
+    "equipment": "maquina",
+    "primaryMuscles": ["abdominais"],
+    "secondaryMuscles": [],
+    "instructions": [
+      "Selecione uma resistência leve e sente-se na máquina, colocando os pés sob as almofadas e segurando as alças superiores. Os braços devem estar flexionados a 90 graus, com os tríceps apoiados nas almofadas. Esta é a posição inicial.",
+      "Ao mesmo tempo, comece a levantar as pernas enquanto faz um crunch com o tronco superior. Expire ao realizar este movimento. Dica: Use um movimento lento e controlado, concentrando-se nos abdominais.",
+      "Após uma pausa de um segundo, retorne lentamente à posição inicial enquanto inspira.",
+      "Repita o movimento para a quantidade prescrita de repetições."
+    ],
+    "category": "forca",
+    "images": ["Ab_Crunch_Machine/0.jpg", "Ab_Crunch_Machine/1.jpg"],
+    "id": "Ab_Crunch_Machine"
+  },
+  {
+    "name": "Roda Abdominal",
+    "force": "pull",
+    "level": "intermediario",
+    "mechanic": "composto",
+    "equipment": "outros",
+    "primaryMuscles": ["abdominais"],
+    "secondaryMuscles": ["ombros"],
+    "instructions": [
+      "Segure a roda abdominal com as duas mãos e ajoelhe-se no chão.",
+      "Coloque a roda no chão à sua frente, ficando na posição de quatro apoios (como em uma flexão de joelhos). Esta é a posição inicial.",
+      "Role a roda lentamente para frente, esticando o corpo em uma posição reta. Dica: Desça o máximo possível sem tocar o chão com o corpo. Inspire durante esta parte do movimento.",
+      "Após uma pausa na posição esticada, puxe-se de volta à posição inicial enquanto expira. Dica: Vá devagar e mantenha os abdominais contraídos o tempo todo."
+    ],
+    "category": "forca",
+    "images": ["Ab_Roller/0.jpg", "Ab_Roller/1.jpg"],
+    "id": "Ab_Roller"
+  },
+  {
+    "name": "Adutor com Rolo de Espuma",
+    "force": "static",
+    "level": "intermediario",
+    "mechanic": "isolado",
+    "equipment": "rolo-de-espuma",
+    "primaryMuscles": ["adutores"],
+    "secondaryMuscles": [],
+    "instructions": [
+      "Deite-se de bruços com uma perna sobre um rolo de espuma.",
+      "Gire a perna para que o rolo faça contato com a parte interna da coxa. Transfira o máximo de peso possível para o rolo.",
+      "Enquanto tenta relaxar os músculos da coxa interna, role sobre o rolo entre o quadril e o joelho, segurando pontos de tensão por 10-30 segundos. Repita com a outra perna."
+    ],
+    "category": "alongamento",
+    "images": ["Adductor/0.jpg", "Adductor/1.jpg"],
+    "id": "Adductor"
+  },
+  {
+    "name": "Adutor/Virilha com Parceiro",
+    "force": "static",
+    "level": "intermediario",
+    "mechanic": null,
+    "equipment": null,
+    "primaryMuscles": ["adutores"],
+    "secondaryMuscles": [],
+    "instructions": [
+      "Deite-se de costas com os pés elevados em direção ao teto.",
+      "Peça ao seu parceiro para segurar seus pés ou tornozelos. Abduza as pernas o máximo que puder. Esta é a posição inicial.",
+      "Tente apertar as pernas juntas por 10 segundos ou mais, enquanto seu parceiro impede o movimento.",
+      "Relaxe os músculos das pernas enquanto seu parceiro empurra os pés para fora, alongando até onde for confortável. Avise seu parceiro quando o alongamento for adequado para evitar lesões."
+    ],
+    "category": "alongamento",
+    "images": ["Adductor_Groin/0.jpg", "Adductor_Groin/1.jpg"],
+    "id": "Adductor_Groin"
+  },
+  {
+    "name": "Windmill Avançado com Kettlebell",
+    "force": "push",
+    "level": "intermediario",
+    "mechanic": "isolado",
+    "equipment": "kettlebell",
+    "primaryMuscles": ["abdominais"],
+    "secondaryMuscles": ["gluteos", "isquiotibiais", "ombros"],
+    "instructions": [
+      "Faça um clean e press com um kettlebell acima da cabeça com um braço.",
+      "Mantendo o kettlebell travado, empurre o glúteo na direção do kettlebell. Mantenha o braço não trabalhado atrás das costas e gire os pés a 45 graus do braço com o kettlebell.",
+      "Abaixe-se o máximo possível.",
+      "Pause por um segundo e retorne à posição inicial."
+    ],
+    "category": "forca",
+    "images": ["Advanced_Kettlebell_Windmill/0.jpg", "Advanced_Kettlebell_Windmill/1.jpg"],
+    "id": "Advanced_Kettlebell_Windmill"
+  },
+  {
+    "name": "Rosca Martelo Alternada",
+    "force": "pull",
+    "level": "iniciante",
+    "mechanic": "isolado",
+    "equipment": "halteres",
+    "primaryMuscles": ["biceps"],
+    "secondaryMuscles": ["antebracos"],
+    "instructions": [
+      "Fique em pé com o tronco ereto e um halter em cada mão, mantidos ao longo do corpo. Os cotovelos devem ficar próximos ao torso.",
+      "As palmas das mãos devem estar voltadas para o torso. Esta é a posição inicial.",
+      "Mantendo o braço superior parado, curve o peso direito para frente enquanto contrai o bíceps e expira. Continue até o bíceps estar totalmente contraído e o halter na altura do ombro. Segure a posição contraída por um segundo, apertando o bíceps. Dica: Apenas os antebraços devem se mover.",
+      "Lentamente, retorne o halter à posição inicial enquanto inspira.",
+      "Repita o movimento com a mão esquerda. Isso equivale a uma repetição.",
+      "Continue alternando para a quantidade recomendada de repetições."
+    ],
+    "category": "forca",
+    "images": ["Alternate_Hammer_Curl/0.jpg", "Alternate_Hammer_Curl/1.jpg"],
+    "id": "Alternate_Hammer_Curl"
+  },
+  {
+    "name": "Salto Diagonal Alternado com as Pernas",
+    "force": "push",
+    "level": "iniciante",
+    "mechanic": "composto",
+    "equipment": null,
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["abdutores", "adutores", "panturrilhas", "gluteos", "isquiotibiais"],
+    "instructions": [
+      "Fique em uma posição confortável, com um pé ligeiramente à frente do outro.",
+      "Comece empurrando com a perna da frente, levando o joelho oposto para frente e o mais alto possível antes de aterrissar. Tente cobrir a maior distância possível para cada lado com cada salto.",
+      "Pode ajudar usar uma linha no chão para medir a distância lateral.",
+      "Repita a sequência com a outra perna."
+    ],
+    "category": "pliometria",
+    "images": ["Alternate_Leg_Diagonal_Bound/0.jpg", "Alternate_Leg_Diagonal_Bound/1.jpg"],
+    "id": "Alternate_Leg_Diagonal_Bound"
+  },
+  {
+    "name": "Desenvolvimento Alternado com Cabos",
+    "force": "push",
+    "level": "iniciante",
+    "mechanic": "composto",
+    "equipment": "cabo",
+    "primaryMuscles": ["ombros"],
+    "secondaryMuscles": ["triceps"],
+    "instructions": [
+      "Ajuste os cabos para a parte inferior da torre e selecione um peso adequado.",
+      "Segure os cabos na altura dos ombros, com as palmas voltadas para frente. Esta é a posição inicial.",
+      "Mantendo a cabeça e o peito erguidos, estenda o cotovelo para pressionar um lado diretamente acima da cabeça.",
+      "Após uma pausa no topo, retorne à posição inicial e repita do lado oposto."
+    ],
+    "category": "forca",
+    "images": ["Alternating_Cable_Shoulder_Press/0.jpg", "Alternating_Cable_Shoulder_Press/1.jpg"],
+    "id": "Alternating_Cable_Shoulder_Press"
+  },
+  {
+    "name": "Liberação Miofascial do Tibial Anterior",
+    "force": "static",
+    "level": "intermediario",
+    "mechanic": null,
+    "equipment": "outros",
+    "primaryMuscles": ["panturrilhas"],
+    "secondaryMuscles": [],
+    "instructions": [
+      "Sente-se no chão com as pernas dobradas e os pés apoiados.",
+      "Use um rolo de espuma ou um rolo de massagem para aplicar pressão nos músculos da parte externa da canela. Trabalhe desde logo abaixo do joelho até acima do tornozelo, parando nos pontos de tensão por 10-30 segundos. Repita na outra perna."
+    ],
+    "category": "alongamento",
+    "images": ["Anterior_Tibialis-SMR/0.jpg", "Anterior_Tibialis-SMR/1.jpg"],
+    "id": "Anterior_Tibialis-SMR"
+  },
+  {
+    "name": "Press Anti-Gravidade",
+    "force": "push",
+    "level": "iniciante",
+    "mechanic": "composto",
+    "equipment": "barra",
+    "primaryMuscles": ["ombros"],
+    "secondaryMuscles": ["meio-das-costas", "trapezio", "triceps"],
+    "instructions": [
+      "Coloque uma barra no chão atrás da cabeça de um banco inclinado.",
+      "Deite-se de bruços no banco. Com uma pegada pronada, levante a barra do chão. Dobre os cotovelos, fazendo um curl reverso para trazer a barra perto do peito. Esta é a posição inicial.",
+      "Para começar, estenda os cotovelos para pressionar a barra para frente, mantendo os braços paralelos ao chão.",
+      "Volte à posição inicial e repita para completar a série."
+    ],
+    "category": "forca",
+    "images": ["Anti-Gravity_Press/0.jpg", "Anti-Gravity_Press/1.jpg"],
+    "id": "Anti-Gravity_Press"
+  },
+  {
+    "name": "Círculos com os Braços",
+    "force": "push",
+    "level": "iniciante",
+    "mechanic": "isolado",
+    "equipment": null,
+    "primaryMuscles": ["ombros"],
+    "secondaryMuscles": ["trapezio"],
+    "instructions": [
+      "Fique em pé e estenda os braços retos para os lados, paralelos ao chão e formando um ângulo de 90 graus com o torso. Esta é a posição inicial.",
+      "Comece a fazer círculos de cerca de 30 cm de diâmetro com cada braço estendido. Respire normalmente.",
+      "Continue o movimento circular por cerca de dez segundos. Depois, inverta a direção dos círculos."
+    ],
+    "category": "alongamento",
+    "images": ["Arm_Circles/0.jpg", "Arm_Circles/1.jpg"],
+    "id": "Arm_Circles"
+  },
+  {
+    "name": "Press Arnold com Halteres",
+    "force": "push",
+    "level": "intermediario",
+    "mechanic": "composto",
+    "equipment": "halteres",
+    "primaryMuscles": ["ombros"],
+    "secondaryMuscles": ["triceps"],
+    "instructions": [
+      "Sente-se em um banco com apoio para as costas e segure dois halteres na frente do corpo, na altura do peito, com as palmas voltadas para você e os cotovelos dobrados. Dica: Os braços devem ficar próximos ao torso, como na fase contraída de um curl com halteres.",
+      "Para executar o movimento, levante os halteres enquanto gira as palmas das mãos até ficarem voltadas para frente.",
+      "Continue levantando até estender os braços completamente acima da cabeça. Expire ao realizar esta parte.",
+      "Após uma pausa breve no topo, abaixe os halteres girando as palmas de volta para você. Dica: O braço esquerdo gira no sentido anti-horário e o direito no sentido horário. Inspire durante essa fase.",
+      "Repita para o número recomendado de repetições."
+    ],
+    "category": "forca",
+    "images": ["Arnold_Dumbbell_Press/0.jpg", "Arnold_Dumbbell_Press/1.jpg"],
+    "id": "Arnold_Dumbbell_Press"
+  },
+  {
+    "name": "Around The Worlds",
+    "force": "push",
+    "level": "intermediario",
+    "mechanic": "composto",
+    "equipment": "halteres",
+    "primaryMuscles": ["peito"],
+    "secondaryMuscles": ["ombros"],
+    "instructions": [
+      "Deite-se em um banco plano segurando um halter em cada mão, com as palmas voltadas para o teto. Dica: Os braços devem estar paralelos ao chão e próximos às coxas. Mantenha os cotovelos levemente dobrados para evitar lesões. Esta é a posição inicial.",
+      "Mova os halteres em um semicírculo, deslocando-os da posição inicial até acima da cabeça, mantendo os braços paralelos ao chão. Inspire durante essa fase.",
+      "Inverta o movimento para retornar os halteres à posição inicial, expirando."
+    ],
+    "category": "forca",
+    "images": ["Around_The_Worlds/0.jpg", "Around_The_Worlds/1.jpg"],
+    "id": "Around_The_Worlds"
+  },
+  {
+    "name": "Treinador para Pedras Atlas",
+    "force": "pull",
+    "level": "intermediario",
+    "mechanic": "composto",
+    "equipment": "outros",
+    "primaryMuscles": ["inferior-das-costas"],
+    "secondaryMuscles": ["biceps", "antebracos", "gluteos", "isquiotibiais", "quadriceps"],
+    "instructions": [
+      "Este equipamento é eficaz para desenvolver força para pedras Atlas, útil para quem não tem acesso a pedras reais, geralmente feito com extremidades de barra ou tubos pesados.",
+      "Comece colocando o peso desejado na barra. Fique de pé sobre a barra, abraçando o implemento com os braços e dobrando os quadris.",
+      "Puxe o peso para cima, passando pelos joelhos, e estenda os quadris. Quando o peso ultrapassar os joelhos, você pode apoiá-lo nas coxas, sentando-se para trás e abraçando-o firmemente ao peito.",
+      "Termine o movimento estendendo quadris e joelhos para levantar o peso o mais alto possível. O peso pode ser baixado para as coxas ou ao chão para repetições sucessivas."
+    ],
+    "category": "strongman",
+    "images": ["Atlas_Stone_Trainer/0.jpg", "Atlas_Stone_Trainer/1.jpg"],
+    "id": "Atlas_Stone_Trainer"
+  },
+  {
+    "name": "Pedras Atlas",
+    "force": "pull",
+    "level": "avancado",
+    "mechanic": "composto",
+    "equipment": "outros",
+    "primaryMuscles": ["inferior-das-costas"],
+    "secondaryMuscles": [
+      "abdominais",
+      "adutores",
+      "biceps",
+      "panturrilhas",
+      "antebracos",
+      "gluteos",
+      "isquiotibiais",
+      "meio-das-costas",
+      "quadriceps",
+      "trapezio"
+    ],
+    "instructions": [
+      "Comece com a pedra Atlas entre os pés. Dobre os quadris para envolver a pedra verticalmente com os braços, tentando colocar os dedos sob a pedra. Muitas pedras têm uma parte plana na base para facilitar a pegada.",
+      "Puxando a pedra para o torso, empurre com a parte posterior dos pés para levantá-la do chão.",
+      "Quando a pedra passar os joelhos, sente-se para trás e apoie-a sobre as coxas.",
+      "Abaixe-se, trazendo a pedra alto no peito e mudando a pegada para sobre a pedra. Levante-se, empurrando com os quadris. Aproxime-se da plataforma de carga, incline-se para trás e estenda os quadris para elevar a pedra o máximo possível."
+    ],
+    "category": "strongman",
+    "images": ["Atlas_Stones/0.jpg", "Atlas_Stones/1.jpg"],
+    "id": "Atlas_Stones"
+  },
+  {
+    "name": "Levantamento Terra com Eixo",
+    "force": "pull",
+    "level": "intermediario",
+    "mechanic": "composto",
+    "equipment": "outros",
+    "primaryMuscles": ["inferior-das-costas"],
+    "secondaryMuscles": [
+      "antebracos",
+      "gluteos",
+      "isquiotibiais",
+      "meio-das-costas",
+      "quadriceps",
+      "trapezio"
+    ],
+    "instructions": [
+      "Posicione-se com a barra centralizada sobre os pés, que devem estar na largura dos quadris. Dobre os quadris para agarrar a barra na largura dos ombros, com as escápulas protraídas. Use geralmente uma pegada mista (uma mão pronada e outra supinada).",
+      "Com os pés e a pegada firmes, respire fundo, abaixe os quadris e flexione os joelhos até as canelas tocarem a barra. Olhe para frente, mantenha o peito para cima e as costas arqueadas, e comece a levantar o peso empurrando com os calcanhares.",
+      "Após a barra passar os joelhos, puxe-a agressivamente para trás, juntando as escápulas e levando os quadris para frente contra a barra.",
+      "Abaixe a barra dobrando os quadris e guiando-a ao chão."
+    ],
+    "category": "strongman",
+    "images": ["Axle_Deadlift/0.jpg", "Axle_Deadlift/1.jpg"],
+    "id": "Axle_Deadlift"
+  },
+  {
+    "name": "Crucifixo Invertido com Banda",
+    "force": "pull",
+    "level": "iniciante",
+    "mechanic": "composto",
+    "equipment": "faixas",
+    "primaryMuscles": ["ombros"],
+    "secondaryMuscles": ["meio-das-costas", "triceps"],
+    "instructions": [
+      "Prenda uma banda em um poste fixo, como o de um rack de agachamento.",
+      "Segure as alças da banda e afaste-se para criar tensão.",
+      "Estenda e levante os braços à sua frente, retos e paralelos ao chão, com os pés afastados na largura dos ombros. Esta é a posição inicial.",
+      "Ao expirar, mova os braços para os lados e para trás, mantendo-os estendidos e paralelos ao chão, até que estejam abertos.",
+      "Após uma pausa, retorne à posição inicial enquanto inspira.",
+      "Repita para o número recomendado de repetições."
+    ],
+    "category": "forca",
+    "images": ["Back_Flyes_-_With_Bands/0.jpg", "Back_Flyes_-_With_Bands/1.jpg"],
+    "id": "Back_Flyes_-_With_Bands"
+  },
+  {
+    "name": "Arrasto para Trás",
+    "force": "pull",
+    "level": "iniciante",
+    "mechanic": "composto",
+    "equipment": "outros",
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": [
+      "panturrilhas",
+      "antebracos",
+      "gluteos",
+      "isquiotibiais",
+      "inferior-das-costas"
+    ],
+    "instructions": [
+      "Carregue um trenó com o peso desejado, preso a uma corda ou alças que você segura.",
+      "Comece o exercício movendo-se para trás por uma distância determinada, inclinando o corpo e dando passos curtos e rápidos com as pernas."
+    ],
+    "category": "strongman",
+    "images": ["Backward_Drag/0.jpg", "Backward_Drag/1.jpg"],
+    "id": "Backward_Drag"
+  }
+]

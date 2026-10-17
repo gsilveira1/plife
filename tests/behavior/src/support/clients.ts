@@ -2,7 +2,7 @@
  * Helpers of the clients features. They extend the World without a change of `world.ts`:
  * the steps keep the created clients by name in `clientsByName` on the World instance.
  */
-import type { Client, ClientModality, ClientPage } from '@personallife/contracts';
+import type { Client, ClientModality, ClientPage, ClientSummary } from '@personallife/contracts';
 import type { ApiWorld } from './world.js';
 
 export interface ClientsState {
@@ -58,24 +58,28 @@ export async function refreshClient(world: ApiWorld, name: string): Promise<Clie
 }
 
 /** Every active client of the trainer, through the cursor pages. */
-export async function listActiveClients(world: ApiWorld): Promise<Client[]> {
-  const items: Client[] = [];
+export async function listActiveClients(world: ApiWorld): Promise<ClientSummary[]> {
+  const items: ClientSummary[] = [];
   let cursor: string | null = null;
   do {
     const query: string = `/v1/clients?status=ACTIVE&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const response = await world.request('GET', query);
     world.expectStatus(200);
     const page = response.body as ClientPage;
-    items.push(...(page.items as unknown as Client[]));
+    items.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor);
   return items;
 }
 
+/** Changes the status with the current `version` of the client (optimistic concurrency). */
 export async function setStatus(
   world: ApiWorld,
-  client: Pick<Client, 'id' | 'version'>,
+  client: Pick<Client, 'id'>,
   status: 'ACTIVE' | 'INACTIVE',
 ): Promise<void> {
-  await world.request('PUT', `/v1/clients/${client.id}`, { status, version: client.version });
+  const current = await world.request('GET', `/v1/clients/${client.id}`);
+  world.expectStatus(200);
+  const { version } = current.body as Client;
+  await world.request('PUT', `/v1/clients/${client.id}`, { status, version });
 }

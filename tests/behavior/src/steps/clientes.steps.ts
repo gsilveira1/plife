@@ -62,9 +62,7 @@ Then('o cliente aparece na lista de clientes', async function (this: ApiWorld) {
   );
 });
 
-Then('a resposta tem o status {int}', function (this: ApiWorld, status: number) {
-  this.expectStatus(status);
-});
+// `a resposta tem o status {int}` is defined in health.steps.ts.
 
 Then('o erro aponta o campo {string}', function (this: ApiWorld, field: string) {
   const problem = body<ProblemDetails>(this);

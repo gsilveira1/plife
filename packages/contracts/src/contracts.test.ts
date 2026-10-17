@@ -6,6 +6,7 @@ import {
   SkinfoldInput,
   UnlockRequest,
   POSTURE_CHECKLIST,
+  SaveExerciseRequest,
 } from './index.js';
 
 describe('contracts', () => {
@@ -55,5 +56,20 @@ describe('contracts', () => {
       'LATERAL_R',
       'LATERAL_L',
     ]);
+  });
+
+  it('S5: accepts only an http or https mediaUrl', () => {
+    const exercise = (mediaUrl: unknown) =>
+      SaveExerciseRequest.safeParse({ name: 'Supino reto', mediaUrl }).success;
+    expect(exercise('https://cdn.example.com/supino.mp4')).toBe(true);
+    expect(exercise('http://localhost:3000/media/supino.jpg')).toBe(true);
+    expect(exercise(null)).toBe(true);
+    expect(exercise(undefined)).toBe(true);
+    expect(exercise('javascript:alert(1)')).toBe(false);
+    expect(exercise('JAVASCRIPT:alert(1)')).toBe(false);
+    expect(exercise('data:text/html;base64,PHNjcmlwdD4=')).toBe(false);
+    expect(exercise('vbscript:msgbox(1)')).toBe(false);
+    expect(exercise('file:///etc/passwd')).toBe(false);
+    expect(exercise('ftp://example.com/a.mp4')).toBe(false);
   });
 });

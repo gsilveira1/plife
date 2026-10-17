@@ -41,7 +41,11 @@ export const SaveExerciseRequest = z.object({
   primaryMuscles: z.array(MuscleGroup).max(10).default([]),
   secondaryMuscles: z.array(MuscleGroup).max(10).default([]),
   instructions: z.array(z.string().max(1000)).max(30).default([]),
-  mediaUrl: z.url().nullable().optional(),
+  /** Review S5: http and https only. A `javascript:` or `data:` URL in a link is a stored XSS. */
+  mediaUrl: z
+    .url({ protocol: /^https?$/ })
+    .nullable()
+    .optional(),
   active: z.boolean().optional(),
 });
 export type SaveExerciseRequest = z.infer<typeof SaveExerciseRequest>;

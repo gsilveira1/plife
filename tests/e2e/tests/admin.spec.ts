@@ -27,9 +27,11 @@ test.describe('admin console', () => {
     await expect(page).toHaveURL(/\/admin/);
     await page.goto('/admin/tenants');
     await expect(page.getByRole('heading', { level: 1, name: 'Tenants' })).toBeVisible();
-    const firstTenant = page.getByRole('button', { name: 'Acessar com motivo' }).first();
-    await expect(firstTenant).toBeVisible();
-    await firstTenant.click();
+    // The access with reason is an action of the tenant detail dialog.
+    await page.getByRole('button', { name: 'Detalhes' }).first().click();
+    const access = page.getByRole('dialog').getByRole('button', { name: 'Acessar com motivo' });
+    await expect(access).toBeVisible();
+    await access.click();
     await page
       .getByLabel('Motivo')
       .fill('E2E: verificar a lista de clientes do tenant de demonstração');

@@ -1,27 +1,32 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import {
+  apiUrl,
+  createClient,
+  TRAINER_EMAIL,
+  TRAINER_PASSWORD,
+  trainerHeaders,
+} from './support/api.js';
 
 /**
- * Main flow of the assessments slice against the dev seed (`prisma/seeds/seed-dev.ts`):
+ * Main flow of the assessments slice against the dev seed (`prisma/seeds/seed-dev.ts`).
+ * The test creates a FEMALE client without a birth date:
  * the trainer switches the skinfold flag on, records the reference assessment of section 8.1,
  * and sees the results. No mocks: the API is reached through `E2E_API_URL`.
  */
-const apiUrl = (process.env.E2E_API_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
-const TRAINER_EMAIL = process.env.E2E_TRAINER_EMAIL ?? 'trainer@personallife.local';
-const TRAINER_PASSWORD = process.env.E2E_TRAINER_PASSWORD ?? 'Trainer123456!';
-/** "Ana Presencial" of the dev seed: FEMALE, without a birth date. */
-const CLIENT_ID = process.env.E2E_CLIENT_ID ?? '00000000-0000-4000-8000-000000000011';
-
-async function enableSkinfoldFlag(request: APIRequestContext): Promise<void> {
-  const login = await request.post(`${apiUrl}/v1/auth/login`, {
-    data: { email: TRAINER_EMAIL, password: TRAINER_PASSWORD },
+/** Creates the client and switches its skinfold flag on. Returns the id of the client. */
+async function prepareClient(request: APIRequestContext): Promise<string> {
+  const headers = await trainerHeaders(request);
+  const { id } = await createClient(request, headers, {
+    name: 'Dobras E2E',
+    sex: 'FEMALE',
+    modality: 'PRESENCIAL',
   });
-  expect(login.ok(), `login answered ${login.status()}`).toBe(true);
-  const { accessToken } = (await login.json()) as { accessToken: string };
-  const update = await request.put(`${apiUrl}/v1/clients/${CLIENT_ID}/entitlements`, {
-    headers: { authorization: `Bearer ${accessToken}` },
+  const update = await request.put(`${apiUrl}/v1/clients/${id}/entitlements`, {
+    headers,
     data: { entitlements: { SKINFOLD_ASSESSMENT: true } },
   });
   expect(update.ok(), `entitlement update answered ${update.status()}`).toBe(true);
+  return id;
 }
 
 test.describe('assessments', () => {
@@ -29,7 +34,7 @@ test.describe('assessments', () => {
     page,
     request,
   }) => {
-    await enableSkinfoldFlag(request);
+    const CLIENT_ID = await prepareClient(request);
 
     await page.goto('/login');
     await page.locator('input[name="email"]').fill(TRAINER_EMAIL);

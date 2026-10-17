@@ -60,7 +60,9 @@ test.describe('clients', () => {
     await login(page);
     await page.goto('/app/clients/new');
     await page.getByRole('button', { name: 'Cadastrar cliente' }).click();
-    await expect(page.getByText('Informe o nome (mínimo 2 letras).')).toBeVisible();
-    await expect(page.getByText('Escolha a modalidade.')).toBeVisible();
+    // The placeholder option of the select has the same text, so read the field errors only.
+    const errors = page.getByRole('alert');
+    await expect(errors.filter({ hasText: 'Informe o nome (mínimo 2 letras).' })).toBeVisible();
+    await expect(errors.filter({ hasText: 'Escolha a modalidade.' })).toBeVisible();
   });
 });

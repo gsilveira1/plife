@@ -1,22 +1,25 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  CLIENT_PIN,
+  createClient,
+  TRAINER_EMAIL,
+  TRAINER_PASSWORD,
+  trainerHeaders,
+} from './support/api.js';
 
 /**
  * Anamnesis flow (RN13, RN19, RN20, RN38) against the real app and API, no mocks:
  * the trainer requests the anamnesis, the client opens the link with the PIN, accepts the consent,
  * answers every section, submits once, and the trainer sees the answered request.
  *
- * Needs the dev seed (`pnpm --filter @personallife/api db:seed:dev`) or these variables:
- * E2E_TRAINER_EMAIL, E2E_TRAINER_PASSWORD, E2E_CLIENT_ID (a client of that trainer), E2E_CLIENT_PIN.
+ * Needs the dev seed (`pnpm --filter @personallife/api db:seed:dev`) or E2E_TRAINER_EMAIL and
+ * E2E_TRAINER_PASSWORD. The test creates its own client.
  */
-const trainerEmail = process.env.E2E_TRAINER_EMAIL ?? 'trainer@personallife.local';
-const trainerPassword = process.env.E2E_TRAINER_PASSWORD ?? 'Trainer123456!';
-const clientId = process.env.E2E_CLIENT_ID ?? '00000000-0000-4000-8000-000000000011';
-const clientPin = process.env.E2E_CLIENT_PIN ?? '123456';
 
 async function loginAsTrainer(page: Page): Promise<void> {
   await page.goto('/login');
-  await page.locator('input[type="email"], input[name="email"]').first().fill(trainerEmail);
-  await page.locator('input[type="password"]').first().fill(trainerPassword);
+  await page.locator('input[type="email"], input[name="email"]').first().fill(TRAINER_EMAIL);
+  await page.locator('input[type="password"]').first().fill(TRAINER_PASSWORD);
   await page.locator('form button[type="submit"]').first().click();
   await page.waitForURL(/\/app/);
 }
@@ -27,9 +30,11 @@ async function answerSection(page: Page): Promise<void> {
   const count = await blocks.count();
   for (let i = 0; i < count; i += 1) {
     const block = blocks.nth(i);
-    const no = block.getByRole('radio', { name: 'Não' });
+    // The yes/no radios are visually hidden inside their labels: click the label, as a user does.
+    const no = block.getByRole('radio', { name: 'Não', exact: true });
     if (await no.count()) {
-      await no.check();
+      await block.getByText('Não', { exact: true }).click();
+      await expect(no).toBeChecked();
       continue;
     }
     const radios = block.getByRole('radio');
@@ -61,7 +66,13 @@ test.describe('anamnesis', () => {
   test('trainer requests, client answers once through the link, trainer reads', async ({
     page,
     browser,
+    request,
   }) => {
+    const { id: clientId } = await createClient(request, await trainerHeaders(request), {
+      name: 'Anamnese E2E',
+      sex: 'FEMALE',
+      modality: 'PRESENCIAL',
+    });
     await loginAsTrainer(page);
     await page.goto(`/app/clients/${clientId}/anamneses`);
     await expect(page.getByRole('heading', { level: 1, name: 'Anamneses' })).toBeVisible();
@@ -79,7 +90,7 @@ test.describe('anamnesis', () => {
     await client.goto(url);
     await expect(client.getByRole('heading', { name: 'Olá! Digite seu PIN' })).toBeVisible();
     await client.getByLabel('Dígito 1 de 6').click();
-    await client.keyboard.type(clientPin);
+    await client.keyboard.type(CLIENT_PIN);
     const consentTitle = client.getByRole('heading', { name: 'Antes de começar' });
     const formTitle = client.getByRole('heading', { name: 'Anamnese' });
     await expect(consentTitle.or(formTitle).first()).toBeVisible();

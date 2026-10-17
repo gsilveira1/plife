@@ -22,7 +22,7 @@ export function QuestionField({ question, value, onChange, error }: QuestionFiel
   const errorId = `${id}-error`;
   const describedBy =
     [question.help ? helpId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
-  const borderClass = error ? 'border-danger' : 'border-border';
+  const borderClass = error ? 'border-danger' : 'border-border-strong';
 
   const control = (() => {
     switch (question.type) {

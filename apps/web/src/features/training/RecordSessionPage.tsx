@@ -241,7 +241,7 @@ function RecordSessionForm({ container, clientId, sheet, now, uuid }: RecordSess
             id={`${formId}-effort`}
             value={draft.effort}
             onChange={(event) => update({ effort: event.target.value })}
-            className="min-h-12 rounded-card border border-border bg-surface-raised px-3 text-text"
+            className="min-h-12 rounded-card border border-border-strong bg-surface-raised px-3 text-text"
           >
             <option value="">{t('training.recordEffortNone')}</option>
             {EFFORT_VALUES.map((value) => (

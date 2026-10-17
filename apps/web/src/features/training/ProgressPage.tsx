@@ -103,7 +103,7 @@ export function ProgressPage({ container, clientId }: ProgressPageProps) {
             id={selectId}
             value={exerciseId}
             onChange={(event) => setExerciseId(event.target.value)}
-            className="min-h-12 rounded-card border border-border bg-surface-raised px-3 text-text"
+            className="min-h-12 rounded-card border border-border-strong bg-surface-raised px-3 text-text"
           >
             <option value="">{t('training.progressChooseExercise')}</option>
             {exercises.map((exercise) => (

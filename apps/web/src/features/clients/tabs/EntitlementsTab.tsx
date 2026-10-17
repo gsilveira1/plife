@@ -55,7 +55,7 @@ export function EntitlementsTab({ container, client }: EntitlementsTabProps) {
                 aria-labelledby={`ent-${feature.key}`}
                 disabled={update.isPending}
                 onClick={() => void toggle(feature.key, !enabled)}
-                className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-60 ${enabled ? 'bg-primary' : 'bg-surface-sunken border border-border'}`}
+                className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-60 ${enabled ? 'bg-primary' : 'bg-border-strong'}`}
               >
                 <span
                   aria-hidden="true"

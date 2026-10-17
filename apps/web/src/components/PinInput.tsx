@@ -105,7 +105,7 @@ export function PinInput({
             onFocus={(e) => e.target.select()}
             className={cn(
               'size-12 rounded-card border bg-surface-raised text-center text-2xl font-bold text-text',
-              error ? 'border-danger' : 'border-border',
+              error ? 'border-danger' : 'border-border-strong',
               'disabled:opacity-60',
             )}
           />

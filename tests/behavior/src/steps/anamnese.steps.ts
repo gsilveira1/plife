@@ -214,11 +214,6 @@ Then(
   },
 );
 
-Then('o código do erro é {string}', function (this: ApiWorld, code: string) {
-  const body = this.lastResponse?.body as { code?: string } | undefined;
-  if (body?.code !== code) throw new Error(`expected code ${code}, got ${JSON.stringify(body)}`);
-});
-
 When('o treinador lê a anamnese de {string}', async function (this: ApiWorld, _name: string) {
   await this.request('GET', `/v1/anamneses/${createdOf(this).anamnesis.id}`);
 });

@@ -2,7 +2,7 @@ name: Start the API
 description: >-
   Starts PostgreSQL in Docker with the PersonalLife roles, runs the migrations and the seed,
   builds and starts the API in the background, and waits for /health/live.
-  The BDD suite and the fuzzing use the API URL that this action outputs.
+  Then it runs the dev seed. The BDD suite and the fuzzing use the API URL that this action outputs.
 
 inputs:
   port:
@@ -55,6 +55,10 @@ runs:
           echo "SEED_ADMIN_EMAIL=admin@ci.personallife.test"
           echo "SEED_ADMIN_PASSWORD=Ci-admin-password-1"
           echo "OTEL_SDK_DISABLED=true"
+          # The BDD suite logs in once for each scenario. The default limit (10 for each minute) blocks it.
+          echo "THROTTLE_AUTH_LIMIT=1000"
+          # The BDD support reads the audit log and creates fixture rows directly in the database.
+          echo "BDD_DATABASE_URL=postgresql://personallife_admin:ci-admin@127.0.0.1:${PG_PORT}/personallife"
           echo "OTEL_EXPORTER_OTLP_ENDPOINT="
           echo "API_URL=http://127.0.0.1:${PORT}"
         } >> "$GITHUB_ENV"
@@ -102,6 +106,8 @@ runs:
         set -euo pipefail
         pnpm db:migrate
         pnpm db:seed
+        # Dev fixtures: the platform admin with a fixed TOTP secret that the admin BDD steps use.
+        pnpm --filter @personallife/api db:seed:dev
 
     - name: Start the API in the background
       shell: bash

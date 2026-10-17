@@ -116,12 +116,6 @@ Then('a prévia tem {float}% de gordura', function (this: ApiWorld, fatPct: numb
     throw new Error(`expected ${fatPct}% of fat in the preview, got ${String(actual)}`);
 });
 
-Then('o código do erro é {string}', function (this: ApiWorld, code: string) {
-  const body = this.lastResponse?.body as { code?: string } | undefined;
-  if (body?.code !== code)
-    throw new Error(`expected error code ${code}, got ${String(body?.code)}`);
-});
-
 Then(
   'a lista de avaliações do cliente tem {int} item(s)',
   async function (this: ApiWorld, count: number) {

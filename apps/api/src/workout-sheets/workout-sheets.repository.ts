@@ -194,6 +194,18 @@ export class WorkoutSheetsRepository {
     });
   }
 
+  /**
+   * Archives the sheet only when it is still ACTIVE (review finding A13: the status guard is in the write).
+   * Returns false when a concurrent request changed the status first.
+   */
+  async archiveIfActive(tx: TenantTx, sheetId: string, archivedAt: Date): Promise<boolean> {
+    const result = await tx.workoutSheet.updateMany({
+      where: { id: sheetId, status: 'ACTIVE' },
+      data: { status: 'ARCHIVED', archivedAt, version: { increment: 1 } },
+    });
+    return result.count === 1;
+  }
+
   delete(db: TenantTx, sheetId: string): Promise<{ id: string }> {
     return db.workoutSheet.delete({ where: { id: sheetId }, select: { id: true } });
   }

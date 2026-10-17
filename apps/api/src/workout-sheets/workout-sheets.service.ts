@@ -235,10 +235,11 @@ export class WorkoutSheetsService {
     if (sheet.status !== 'ACTIVE')
       throw new ConflictError('Only an active sheet can be archived', 'SHEET_NOT_ACTIVE');
     await db.$transaction(async (tx) => {
-      await this.repository.setStatus(tx, sheetId, {
-        status: 'ARCHIVED',
-        archivedAt: this.clock.now(),
-      });
+      const archived = await this.repository.archiveIfActive(tx, sheetId, this.clock.now());
+      if (!archived) {
+        this.logger.warn({ tenantId, sheetId }, 'concurrent status change refused the archive');
+        throw new ConflictError('Only an active sheet can be archived', 'SHEET_NOT_ACTIVE');
+      }
       await this.audit.record(
         {
           tenantId,

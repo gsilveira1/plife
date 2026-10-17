@@ -1,0 +1,40 @@
+# Fly.io configuration of the PersonalLife web app (static Astro build behind nginx).
+# The architecture recommends Cloudflare Pages for production. This app serves the
+# preview and staging environments, and production until a CDN is configured.
+# Deploy from the repository root:
+#   flyctl deploy . --config infra/fly/fly.web.toml --dockerfile infra/docker/web.Dockerfile
+
+app = "personallife-web"
+primary_region = "gru"
+kill_signal = "SIGQUIT"
+kill_timeout = "10s"
+
+[build]
+  dockerfile = "infra/docker/web.Dockerfile"
+  [build.args]
+    PUBLIC_API_URL = "/api"
+
+[env]
+  API_UPSTREAM = "http://personallife-api.internal:3000"
+  # Fly private DNS resolver.
+  NGINX_RESOLVER = "[fdaa::3]"
+  CSP_CONNECT_SRC = ""
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    grace_period = "5s"
+    interval = "15s"
+    method = "GET"
+    timeout = "3s"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

@@ -1,0 +1,68 @@
+# Fly.io configuration of the PersonalLife API (section 12.1 of the architecture).
+# Deploy from the repository root:
+#   flyctl deploy . --config infra/fly/fly.api.toml --dockerfile infra/docker/api.Dockerfile
+# Staging uses the same file with `--app personallife-api-staging`.
+#
+# Secrets (flyctl secrets set -a personallife-api ...):
+#   DATABASE_URL           postgresql://personallife_app:<pw>@personallife-pgbouncer.internal:5432/personallife
+#   DATABASE_URL_MIGRATE   postgresql://personallife_admin:<pw>@personallife-db.internal:5432/personallife
+#   DATABASE_URL_ADMIN     same role as DATABASE_URL_MIGRATE
+#   JWT_ACCESS_SECRET, JWT_LINK_SECRET, ENCRYPTION_MASTER_KEY
+#   SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD (only for the first seed)
+
+app = "personallife-api"
+primary_region = "gru"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
+[build]
+  dockerfile = "infra/docker/api.Dockerfile"
+
+[deploy]
+  # Runs in a temporary machine with the secrets of the app before the new version is released.
+  # The script must exist in the image: see infra/docker/api.Dockerfile.
+  release_command = "pnpm --filter @personallife/api db:migrate"
+  strategy = "rolling"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "3000"
+  PUBLIC_WEB_URL = "https://app.personallife.com.br"
+  CORS_ALLOWED_ORIGINS = "https://app.personallife.com.br"
+  OTEL_SERVICE_NAME = "personallife-api"
+  OTEL_EXPORTER_OTLP_ENDPOINT = "http://personallife-collector.internal:4318"
+  OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+  OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=production"
+  LOG_LEVEL = "info"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # Production keeps one machine always on to avoid cold starts (section 12.1).
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 100
+    hard_limit = 200
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "15s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health/live"
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health/ready"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

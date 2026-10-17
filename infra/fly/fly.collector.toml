@@ -1,0 +1,31 @@
+# OpenTelemetry Collector on Fly.io (section 10). The API and the web send OTLP to
+# personallife-collector.internal:4318 (HTTP) or :4317 (gRPC). The collector exports
+# to Grafana Cloud. Private network only: no public IP.
+# Deploy from the repository root:
+#   flyctl deploy . --config infra/fly/fly.collector.toml --dockerfile infra/fly/collector/Dockerfile --ha=false
+# Secrets: GRAFANA_OTLP_ENDPOINT, GRAFANA_OTLP_AUTH (see infra/otel/collector.grafana.yaml).
+
+app = "personallife-collector"
+primary_region = "gru"
+kill_signal = "SIGTERM"
+kill_timeout = "20s"
+
+[build]
+  dockerfile = "infra/fly/collector/Dockerfile"
+
+[env]
+  DEPLOYMENT_ENVIRONMENT = "production"
+  OTEL_CORS_ALLOWED_ORIGINS = "https://app.personallife.com.br"
+
+[checks]
+  [checks.health]
+    type = "http"
+    port = 13133
+    path = "/"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

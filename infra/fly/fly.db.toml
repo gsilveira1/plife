@@ -1,0 +1,62 @@
+# Fly.io configuration of the PersonalLife PostgreSQL (own container, section 12).
+# Deploy from the repository root:
+#   flyctl volumes create personallife_db_data --region gru --size 10 -a personallife-db
+#   flyctl deploy . --config infra/fly/fly.db.toml --dockerfile infra/fly/db/Dockerfile --ha=false
+#
+# No [http_service] and no [[services]]: the app gets no public IP. Other apps reach it
+# through personallife-db.internal on the private network.
+#
+# Secrets (flyctl secrets set -a personallife-db ...): see infra/fly/README.md, section "Secrets".
+
+app = "personallife-db"
+primary_region = "gru"
+kill_signal = "SIGINT"
+kill_timeout = "60s"
+
+[build]
+  dockerfile = "infra/fly/db/Dockerfile"
+
+[env]
+  PGDATA = "/var/lib/postgresql/data/pgdata"
+  POSTGRES_DB = "personallife"
+  POSTGRES_USER = "postgres"
+  TZ = "UTC"
+  # The entrypoint refuses to start without the WAL-G secrets.
+  BACKUPS_REQUIRED = "true"
+  WALG_COMPRESSION_METHOD = "brotli"
+  WALG_DELTA_MAX_STEPS = "6"
+  BACKUP_RETAIN_FULL = "7"
+  PG_SHARED_BUFFERS = "256MB"
+  PG_MAX_CONNECTIONS = "100"
+
+[mounts]
+  source = "personallife_db_data"
+  destination = "/var/lib/postgresql/data"
+  initial_size = "10gb"
+  auto_extend_size_threshold = 80
+  auto_extend_size_increment = "2GB"
+  auto_extend_size_limit = "50GB"
+
+[checks]
+  [checks.postgres]
+    type = "tcp"
+    port = 5432
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "30s"
+
+  [checks.exporter]
+    type = "http"
+    port = 9187
+    path = "/metrics"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+
+[metrics]
+  port = 9187
+  path = "/metrics"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "1gb"

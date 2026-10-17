@@ -1,0 +1,120 @@
+name: Start the API
+description: >-
+  Starts PostgreSQL in Docker with the PersonalLife roles, runs the migrations and the seed,
+  builds and starts the API in the background, and waits for /health/live.
+  The BDD suite and the fuzzing use the API URL that this action outputs.
+
+inputs:
+  port:
+    description: Port of the API.
+    required: false
+    default: '3000'
+  postgres-port:
+    description: Host port of PostgreSQL.
+    required: false
+    default: '55432'
+  postgres-image:
+    description: PostgreSQL image.
+    required: false
+    default: 'postgres:16.15-alpine'
+  build:
+    description: Build @personallife/api and its dependencies before the start.
+    required: false
+    default: 'true'
+
+outputs:
+  api-url:
+    description: Base URL of the API.
+    value: ${{ steps.config.outputs.api-url }}
+  log-file:
+    description: Path of the API log.
+    value: ${{ steps.config.outputs.log-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Export the environment of the API
+      id: config
+      shell: bash
+      env:
+        PORT: ${{ inputs.port }}
+        PG_PORT: ${{ inputs.postgres-port }}
+      run: |
+        set -euo pipefail
+        {
+          echo "PORT=${PORT}"
+          echo "NODE_ENV=test"
+          echo "DATABASE_URL=postgresql://personallife_app:ci-app@127.0.0.1:${PG_PORT}/personallife"
+          echo "DATABASE_URL_MIGRATE=postgresql://personallife_admin:ci-admin@127.0.0.1:${PG_PORT}/personallife"
+          echo "DATABASE_URL_ADMIN=postgresql://personallife_admin:ci-admin@127.0.0.1:${PG_PORT}/personallife"
+          echo "JWT_ACCESS_SECRET=ci-only-access-secret-0123456789abcdef0123456789"
+          echo "JWT_LINK_SECRET=ci-only-link-secret-0123456789abcdef0123456789ab"
+          echo "ENCRYPTION_MASTER_KEY=Y2ktb25seS1tYXN0ZXIta2V5LTAxMjM0NTY3ODlhYmNkZWY="
+          echo "PUBLIC_WEB_URL=http://127.0.0.1:4321"
+          echo "CORS_ALLOWED_ORIGINS=http://127.0.0.1:4321"
+          echo "SEED_ADMIN_EMAIL=admin@ci.personallife.test"
+          echo "SEED_ADMIN_PASSWORD=Ci-admin-password-1"
+          echo "OTEL_SDK_DISABLED=true"
+          echo "OTEL_EXPORTER_OTLP_ENDPOINT="
+          echo "API_URL=http://127.0.0.1:${PORT}"
+        } >> "$GITHUB_ENV"
+        echo "api-url=http://127.0.0.1:${PORT}" >> "$GITHUB_OUTPUT"
+        echo "log-file=${RUNNER_TEMP}/api.log" >> "$GITHUB_OUTPUT"
+
+    - name: Start PostgreSQL
+      shell: bash
+      env:
+        PG_IMAGE: ${{ inputs.postgres-image }}
+        PG_PORT: ${{ inputs.postgres-port }}
+      run: |
+        set -euo pipefail
+        docker run -d --name ci-postgres \
+          -e POSTGRES_PASSWORD=ci-postgres \
+          -e POSTGRES_DB=personallife \
+          -e APP_DB_PASSWORD=ci-app \
+          -e ADMIN_DB_PASSWORD=ci-admin \
+          -p "127.0.0.1:${PG_PORT}:5432" \
+          -v "${GITHUB_WORKSPACE}/infra/compose/db-init:/docker-entrypoint-initdb.d:ro" \
+          "$PG_IMAGE" \
+          postgres -c shared_preload_libraries=pg_stat_statements
+        for _ in $(seq 1 30); do
+          if docker exec ci-postgres pg_isready -q -U postgres -d personallife; then
+            # The init script runs after the first pg_isready; wait for the roles.
+            if docker exec ci-postgres psql -U postgres -d personallife -Atc "select 1 from pg_roles where rolname='personallife_app'" | grep -q 1; then
+              echo "start-api: PostgreSQL is ready on ${PG_PORT}"
+              exit 0
+            fi
+          fi
+          sleep 2
+        done
+        echo "start-api: PostgreSQL did not become ready" >&2
+        docker logs ci-postgres >&2
+        exit 1
+
+    - name: Build the API
+      if: inputs.build == 'true'
+      shell: bash
+      run: pnpm --filter "@personallife/api..." run build
+
+    - name: Run the migrations and the seed
+      shell: bash
+      run: |
+        set -euo pipefail
+        pnpm db:migrate
+        pnpm db:seed
+
+    - name: Start the API in the background
+      shell: bash
+      env:
+        LOG_FILE: ${{ steps.config.outputs.log-file }}
+        API_URL_TO_WAIT: ${{ steps.config.outputs.api-url }}
+      run: |
+        set -euo pipefail
+        nohup pnpm --filter @personallife/api start > "$LOG_FILE" 2>&1 &
+        echo $! > "${RUNNER_TEMP}/api.pid"
+        if ! pnpm dlx wait-on@9.5.1 --timeout 120000 --interval 1000 "http-get://${API_URL_TO_WAIT#http://}/health/live"; then
+          echo "start-api: the API did not answer on ${API_URL_TO_WAIT}/health/live" >&2
+          cat "$LOG_FILE" >&2
+          exit 1
+        fi
+        echo "start-api: API is up on ${API_URL_TO_WAIT}"

@@ -1,0 +1,18 @@
+{
+  "name": "@personallife/tests-load",
+  "version": "0.1.0",
+  "private": true,
+  "description": "k6 load scenarios (run through the grafana/k6 Docker image)",
+  "type": "module",
+  "scripts": {
+    "test": "node bin/require-env.mjs API_URL -- ./run.sh smoke.js",
+    "test:gym-peak": "node bin/require-env.mjs API_URL LINK_TOKEN LINK_PIN -- ./run.sh gym-peak.js",
+    "test:sync-burst": "node bin/require-env.mjs API_URL LINK_TOKEN LINK_PIN -- ./run.sh sync-burst.js",
+    "lint": "eslint bin",
+    "typecheck": "node --check smoke.js && node --check gym-peak.js && node --check sync-burst.js && node --check lib/link.js"
+  },
+  "devDependencies": {
+    "@personallife/config": "workspace:*",
+    "eslint": "^9.39.5"
+  }
+}

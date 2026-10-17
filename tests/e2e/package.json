@@ -1,0 +1,22 @@
+{
+  "name": "@personallife/tests-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Playwright end-to-end tests against a deployed web app (preview, staging)",
+  "type": "module",
+  "scripts": {
+    "test": "node bin/require-env.mjs E2E_BASE_URL -- pnpm exec playwright test",
+    "test:smoke": "node bin/require-env.mjs E2E_BASE_URL -- pnpm exec playwright test --grep @smoke",
+    "install:browsers": "playwright install --with-deps chromium webkit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint tests bin playwright.config.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@personallife/config": "workspace:*",
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^24.19.2",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3"
+  }
+}

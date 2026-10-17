@@ -1,0 +1,23 @@
+{
+  "name": "@personallife/tests-behavior",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Behavior tests (Gherkin in pt-BR) against a running API",
+  "type": "module",
+  "scripts": {
+    "test": "node bin/require-env.mjs API_URL -- pnpm run cucumber",
+    "test:wip": "node bin/require-env.mjs API_URL -- pnpm run cucumber --tags @wip",
+    "cucumber": "NODE_OPTIONS=--import=tsx cucumber-js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src bin"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
+    "@personallife/config": "workspace:*",
+    "@personallife/contracts": "workspace:*",
+    "@types/node": "^24.19.2",
+    "eslint": "^9.39.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

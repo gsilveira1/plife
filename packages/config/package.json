@@ -1,0 +1,21 @@
+{
+  "name": "@personallife/config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared tsconfig, eslint, and vitest configuration",
+  "type": "module",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.node.json": "./tsconfig.node.json",
+    "./tsconfig.browser.json": "./tsconfig.browser.json",
+    "./eslint": "./eslint.config.js"
+  },
+  "files": ["tsconfig.*.json", "eslint.config.js"],
+  "dependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^16.4.0",
+    "typescript-eslint": "^8.71.2"
+  }
+}

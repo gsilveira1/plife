@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { hasPermission, isPermission, PERMISSIONS, permissionsOf, SYSTEM_ROLES, LINK_SCOPES } from './index.js';
+
+describe('authz catalogue', () => {
+  it('has unique permissions in the expected format', () => {
+    expect(new Set(PERMISSIONS).size).toBe(PERMISSIONS.length);
+    for (const p of PERMISSIONS) expect(p).toMatch(/^[a-z-]+:[a-z-]+(:[a-z-]+)*$/);
+  });
+
+  it('gives TENANT_OWNER every tenant permission and no platform permission', () => {
+    const owner = new Set(SYSTEM_ROLES.TENANT_OWNER.permissions);
+    expect(owner.has('client:read:tenant')).toBe(true);
+    expect(owner.has('tenant:manage')).toBe(true);
+    expect([...owner].some((p) => p.startsWith('platform:'))).toBe(false);
+  });
+
+  it('gives TRAINER only the own scope on clients', () => {
+    const trainer = new Set(SYSTEM_ROLES.TRAINER.permissions);
+    expect(trainer.has('client:read:own')).toBe(true);
+    expect(trainer.has('client:read:tenant')).toBe(false);
+    expect(trainer.has('tenant:manage')).toBe(false);
+  });
+
+  it('treats tenant scope as a superset of own scope', () => {
+    expect(hasPermission(['client:read:tenant'], 'client:read:own')).toBe(true);
+    expect(hasPermission(['client:read:own'], 'client:read:tenant')).toBe(false);
+  });
+
+  it('flattens the MVP trainer roles', () => {
+    const perms = permissionsOf(['TENANT_OWNER', 'TRAINER']);
+    expect(perms).toContain('sheet:activate');
+    expect(isPermission('nope:x')).toBe(false);
+  });
+
+  it('keeps link scopes separated by type', () => {
+    expect(LINK_SCOPES.CLIENT).not.toContain('anamnesis:submit');
+    expect(LINK_SCOPES.ANAMNESIS).not.toContain('session:log');
+  });
+});

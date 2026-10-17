@@ -87,7 +87,9 @@ export class ApiWorld extends World {
       };
       const created = await this.request('POST', '/v1/auth/register', register, { auth: false });
       if (created.status !== 201 && created.status !== 200) {
-        throw new Error(`register failed with status ${created.status}: ${JSON.stringify(created.body)}`);
+        throw new Error(
+          `register failed with status ${created.status}: ${JSON.stringify(created.body)}`,
+        );
       }
       login = await this.request('POST', '/v1/auth/login', { email, password }, { auth: false });
     }

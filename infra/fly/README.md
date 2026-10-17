@@ -4,14 +4,14 @@ This folder has the Fly.io configuration of section 12 of the architecture. Run 
 
 ## 1. Topology (section 12.1)
 
-| App | Config | Image | Network | Purpose |
-| --- | --- | --- | --- | --- |
-| `personallife-api` | `fly.api.toml` | `infra/docker/api.Dockerfile` | Public HTTPS | NestJS API. Two machines in `gru`. One machine is always on. |
-| `personallife-web` | `fly.web.toml` | `infra/docker/web.Dockerfile` | Public HTTPS | Static Astro build behind nginx. Proxies `/api/` to the API. |
-| `personallife-pgbouncer` | `fly.pgbouncer.toml` | `edoburu/pgbouncer` | Private only | Connection pool in transaction mode. |
-| `personallife-db` | `fly.db.toml` | `infra/fly/db/Dockerfile` | Private only | PostgreSQL 16 with a volume, WAL-G, supercronic and `postgres_exporter`. |
-| `personallife-collector` | `fly.collector.toml` | `infra/fly/collector/Dockerfile` | Private only | OpenTelemetry Collector. Exports to Grafana Cloud. |
-| `personallife-pr-<n>-*` | `fly.db-preview.toml` and the api and web configs | same images | Public HTTPS | Preview of a pull request. `infra/scripts/preview.sh` creates and destroys them. |
+| App                      | Config                                            | Image                            | Network      | Purpose                                                                          |
+| ------------------------ | ------------------------------------------------- | -------------------------------- | ------------ | -------------------------------------------------------------------------------- |
+| `personallife-api`       | `fly.api.toml`                                    | `infra/docker/api.Dockerfile`    | Public HTTPS | NestJS API. Two machines in `gru`. One machine is always on.                     |
+| `personallife-web`       | `fly.web.toml`                                    | `infra/docker/web.Dockerfile`    | Public HTTPS | Static Astro build behind nginx. Proxies `/api/` to the API.                     |
+| `personallife-pgbouncer` | `fly.pgbouncer.toml`                              | `edoburu/pgbouncer`              | Private only | Connection pool in transaction mode.                                             |
+| `personallife-db`        | `fly.db.toml`                                     | `infra/fly/db/Dockerfile`        | Private only | PostgreSQL 16 with a volume, WAL-G, supercronic and `postgres_exporter`.         |
+| `personallife-collector` | `fly.collector.toml`                              | `infra/fly/collector/Dockerfile` | Private only | OpenTelemetry Collector. Exports to Grafana Cloud.                               |
+| `personallife-pr-<n>-*`  | `fly.db-preview.toml` and the api and web configs | same images                      | Public HTTPS | Preview of a pull request. `infra/scripts/preview.sh` creates and destroys them. |
 
 Private apps have no `[http_service]` and no `[[services]]`. Fly gives them no public IP. Other apps reach them with `<app>.internal` on the private network (IPv6). All servers must listen on `::` or `*`.
 
@@ -23,52 +23,52 @@ Set each secret with `flyctl secrets set --app <app> KEY=value`. Never put a sec
 
 ### `personallife-db`
 
-| Secret | Value |
-| --- | --- |
-| `POSTGRES_PASSWORD` | Password of the superuser `postgres`. Only the database machine uses it. |
-| `APP_DB_PASSWORD` | Password of `personallife_app` (no `BYPASSRLS`, not the owner of the tables). |
-| `ADMIN_DB_PASSWORD` | Password of `personallife_admin` (owner of the schema, runs the migrations, serves the admin console). |
-| `WALG_S3_PREFIX` | `s3://<bucket>/personallife-db` |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Credentials of the bucket. |
-| `AWS_ENDPOINT` | Endpoint of the S3-compatible storage, for example `https://fly.storage.tigris.dev`. |
-| `AWS_REGION` | Region of the bucket, for example `auto` for Tigris. |
-| `AWS_S3_FORCE_PATH_STYLE` | `true` for most S3-compatible services. |
-| `ALERT_WEBHOOK_URL` | Optional. Discord webhook. Receives a message when a backup or a restore test fails. |
+| Secret                                       | Value                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `POSTGRES_PASSWORD`                          | Password of the superuser `postgres`. Only the database machine uses it.                               |
+| `APP_DB_PASSWORD`                            | Password of `personallife_app` (no `BYPASSRLS`, not the owner of the tables).                          |
+| `ADMIN_DB_PASSWORD`                          | Password of `personallife_admin` (owner of the schema, runs the migrations, serves the admin console). |
+| `WALG_S3_PREFIX`                             | `s3://<bucket>/personallife-db`                                                                        |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Credentials of the bucket.                                                                             |
+| `AWS_ENDPOINT`                               | Endpoint of the S3-compatible storage, for example `https://fly.storage.tigris.dev`.                   |
+| `AWS_REGION`                                 | Region of the bucket, for example `auto` for Tigris.                                                   |
+| `AWS_S3_FORCE_PATH_STYLE`                    | `true` for most S3-compatible services.                                                                |
+| `ALERT_WEBHOOK_URL`                          | Optional. Discord webhook. Receives a message when a backup or a restore test fails.                   |
 
 The entrypoint refuses to start the production database without the WAL-G secrets (`BACKUPS_REQUIRED=true`).
 
 ### `personallife-pgbouncer`
 
-| Secret | Value |
-| --- | --- |
+| Secret        | Value                                |
+| ------------- | ------------------------------------ |
 | `DB_PASSWORD` | The same value as `APP_DB_PASSWORD`. |
 
 ### `personallife-api`
 
-| Secret | Value |
-| --- | --- |
-| `DATABASE_URL` | `postgresql://personallife_app:<APP_DB_PASSWORD>@personallife-pgbouncer.internal:5432/personallife` |
-| `DATABASE_URL_MIGRATE` | `postgresql://personallife_admin:<ADMIN_DB_PASSWORD>@personallife-db.internal:5432/personallife` |
-| `DATABASE_URL_ADMIN` | The same value as `DATABASE_URL_MIGRATE`. |
-| `JWT_ACCESS_SECRET`, `JWT_LINK_SECRET` | Random values of at least 32 bytes. |
-| `ENCRYPTION_MASTER_KEY` | Master key of the envelope encryption (section 12.3). Random, 32 bytes, base64. |
-| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Only for the first seed. Remove them after the seed. |
+| Secret                                    | Value                                                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                            | `postgresql://personallife_app:<APP_DB_PASSWORD>@personallife-pgbouncer.internal:5432/personallife` |
+| `DATABASE_URL_MIGRATE`                    | `postgresql://personallife_admin:<ADMIN_DB_PASSWORD>@personallife-db.internal:5432/personallife`    |
+| `DATABASE_URL_ADMIN`                      | The same value as `DATABASE_URL_MIGRATE`.                                                           |
+| `JWT_ACCESS_SECRET`, `JWT_LINK_SECRET`    | Random values of at least 32 bytes.                                                                 |
+| `ENCRYPTION_MASTER_KEY`                   | Master key of the envelope encryption (section 12.3). Random, 32 bytes, base64.                     |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Only for the first seed. Remove them after the seed.                                                |
 
 ### `personallife-collector`
 
-| Secret | Value |
-| --- | --- |
+| Secret                  | Value                                    |
+| ----------------------- | ---------------------------------------- |
 | `GRAFANA_OTLP_ENDPOINT` | OTLP gateway of the Grafana Cloud stack. |
-| `GRAFANA_OTLP_AUTH` | Base64 of `<instance id>:<API token>`. |
+| `GRAFANA_OTLP_AUTH`     | Base64 of `<instance id>:<API token>`.   |
 
 ### GitHub Actions
 
-| Secret or variable | Use |
-| --- | --- |
-| `FLY_API_TOKEN` (secret) | Deploy token of the Fly organization. When it is absent, the preview and deploy jobs skip with a log line. |
-| `FLY_ORG` (variable) | Name of the Fly organization. Default `personal`. |
-| `STAGING_API_URL`, `STAGING_WEB_URL` (variables) | URLs of the staging apps for the nightly tests. |
-| `K6_LOGIN_EMAIL`, `K6_LOGIN_PASSWORD` (secrets) | A trainer account on staging for the load tests. |
+| Secret or variable                               | Use                                                                                                        |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `FLY_API_TOKEN` (secret)                         | Deploy token of the Fly organization. When it is absent, the preview and deploy jobs skip with a log line. |
+| `FLY_ORG` (variable)                             | Name of the Fly organization. Default `personal`.                                                          |
+| `STAGING_API_URL`, `STAGING_WEB_URL` (variables) | URLs of the staging apps for the nightly tests.                                                            |
+| `K6_LOGIN_EMAIL`, `K6_LOGIN_PASSWORD` (secrets)  | A trainer account on staging for the load tests.                                                           |
 
 ## 3. First deploy
 
@@ -150,14 +150,14 @@ Also check for new versions of WAL-G, supercronic, and `postgres_exporter` in th
 
 Fly scrapes `[metrics]` of `personallife-db` into its Prometheus. Add the Fly Prometheus as a data source in Grafana Cloud and create these alert rules:
 
-| Alert | Expression | Severity |
-| --- | --- | --- |
-| Disk above 80 % | `fly_volume_used_pct > 80` (Fly metric of the volume) | warning |
-| Backup older than 24 h | `personallife_backup_last_ok_age_seconds{kind="base-backup"} > 86400` or absent | critical |
-| WAL archive stopped | `personallife_archiver_last_archived_age_seconds > 900` or `increase(personallife_archiver_failed_count[15m]) > 0` | critical |
-| Restore test failed | `personallife_backup_failed_last_7d{kind="restore-test"} > 0` or `personallife_backup_last_ok_age_seconds{kind="restore-test"} > 172800` | warning |
-| Replication (when a replica exists) | `pg_replication_lag_seconds > 300` or `pg_stat_replication` with zero rows | critical |
-| Connections | `pg_stat_activity_count > 0.8 * pg_settings_max_connections` | warning |
+| Alert                               | Expression                                                                                                                               | Severity |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Disk above 80 %                     | `fly_volume_used_pct > 80` (Fly metric of the volume)                                                                                    | warning  |
+| Backup older than 24 h              | `personallife_backup_last_ok_age_seconds{kind="base-backup"} > 86400` or absent                                                          | critical |
+| WAL archive stopped                 | `personallife_archiver_last_archived_age_seconds > 900` or `increase(personallife_archiver_failed_count[15m]) > 0`                       | critical |
+| Restore test failed                 | `personallife_backup_failed_last_7d{kind="restore-test"} > 0` or `personallife_backup_last_ok_age_seconds{kind="restore-test"} > 172800` | warning  |
+| Replication (when a replica exists) | `pg_replication_lag_seconds > 300` or `pg_stat_replication` with zero rows                                                               | critical |
+| Connections                         | `pg_stat_activity_count > 0.8 * pg_settings_max_connections`                                                                             | warning  |
 
 The scripts also post to `ALERT_WEBHOOK_URL` (Discord) when a backup or a restore test fails.
 

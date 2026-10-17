@@ -25,7 +25,9 @@ test.describe('smoke', () => {
     await page.goto('/l/invalid-token');
     // The PIN is six digits (section 7.5). The field is numeric or masked.
     const pinField = page
-      .locator('input[inputmode="numeric"], input[autocomplete="one-time-code"], input[type="password"]')
+      .locator(
+        'input[inputmode="numeric"], input[autocomplete="one-time-code"], input[type="password"]',
+      )
       .first();
     await expect(pinField).toBeVisible();
     await expect(page.locator('form button[type="submit"]').first()).toBeVisible();
@@ -36,7 +38,9 @@ test.describe('smoke', () => {
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();
-    const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+    const serious = results.violations.filter(
+      (v) => v.impact === 'serious' || v.impact === 'critical',
+    );
     expect(
       serious,
       `axe found ${serious.length} serious or critical violations: ${serious.map((v) => v.id).join(', ')}`,

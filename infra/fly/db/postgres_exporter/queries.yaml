@@ -13,14 +13,14 @@ personallife_backup:
   cache_seconds: 60
   metrics:
     - kind:
-        usage: "LABEL"
-        description: "base-backup or restore-test"
+        usage: 'LABEL'
+        description: 'base-backup or restore-test'
     - last_ok_age_seconds:
-        usage: "GAUGE"
-        description: "Seconds since the last successful run of this kind"
+        usage: 'GAUGE'
+        description: 'Seconds since the last successful run of this kind'
     - failed_last_7d:
-        usage: "GAUGE"
-        description: "Failed runs in the last 7 days"
+        usage: 'GAUGE'
+        description: 'Failed runs in the last 7 days'
 
 personallife_archiver:
   query: |
@@ -32,11 +32,11 @@ personallife_archiver:
   cache_seconds: 30
   metrics:
     - archived_count:
-        usage: "COUNTER"
-        description: "WAL segments archived"
+        usage: 'COUNTER'
+        description: 'WAL segments archived'
     - failed_count:
-        usage: "COUNTER"
-        description: "Failed WAL archive attempts"
+        usage: 'COUNTER'
+        description: 'Failed WAL archive attempts'
     - last_archived_age_seconds:
-        usage: "GAUGE"
-        description: "Seconds since the last archived WAL segment"
+        usage: 'GAUGE'
+        description: 'Seconds since the last archived WAL segment'

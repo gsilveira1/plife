@@ -1,0 +1,86 @@
+/**
+ * Autosave of the sheet builder in the IndexedDB `cache` table (section 6.3), so a reload or a closed
+ * tab never loses a sheet in progress. One row for each sheet (or for each new sheet of a client).
+ */
+import { useEffect, useRef } from 'react';
+import { getDb, type PersonalLifeDb } from '../../offline/db.ts';
+import type { BuilderState } from './builder.ts';
+
+export const DRAFT_PREFIX = 'personallife:sheet-draft:';
+
+export function draftKey(target: { sheetId: string } | { clientId: string }): string {
+  return 'sheetId' in target
+    ? `${DRAFT_PREFIX}sheet:${target.sheetId}`
+    : `${DRAFT_PREFIX}new:${target.clientId}`;
+}
+
+export interface SheetDraft {
+  state: BuilderState;
+  /** Version of the sheet the draft was taken from (null for a new sheet). */
+  version: number | null;
+  updatedAt: number;
+}
+
+function isDraft(value: unknown): value is SheetDraft {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v['updatedAt'] === 'number' && typeof v['state'] === 'object' && v['state'] !== null
+  );
+}
+
+export async function loadDraft(
+  key: string,
+  db: () => PersonalLifeDb = getDb,
+): Promise<SheetDraft | null> {
+  try {
+    const row = await db().cache.get(key);
+    return row && isDraft(row.value) ? row.value : null;
+  } catch (error) {
+    console.error('[sheets] cannot read the local draft', error);
+    return null;
+  }
+}
+
+export async function saveDraft(
+  key: string,
+  draft: SheetDraft,
+  db: () => PersonalLifeDb = getDb,
+): Promise<void> {
+  try {
+    await db().cache.put({ key, value: draft, updatedAt: draft.updatedAt });
+  } catch (error) {
+    console.error('[sheets] cannot write the local draft', error);
+  }
+}
+
+export async function clearDraft(key: string, db: () => PersonalLifeDb = getDb): Promise<void> {
+  try {
+    await db().cache.delete(key);
+  } catch (error) {
+    console.error('[sheets] cannot delete the local draft', error);
+  }
+}
+
+/** Writes `state` to the draft row after it stays unchanged for `delayMs`. Off until `enabled`. */
+export function useAutosaveDraft(
+  key: string,
+  state: BuilderState,
+  version: number | null,
+  enabled: boolean,
+  delayMs = 400,
+  db: () => PersonalLifeDb = getDb,
+): void {
+  const first = useRef(true);
+  useEffect(() => {
+    if (!enabled) return;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      void saveDraft(key, { state, version, updatedAt: Date.now() }, db);
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [key, state, version, enabled, delayMs, db]);
+}

@@ -22,6 +22,22 @@ import { createAuthStore } from '../../stores/authStore.ts';
 import { createSyncStore } from '../../stores/syncStore.ts';
 import { createUiStore } from '../../stores/uiStore.ts';
 
+// jsdom has no `HTMLDialogElement.showModal/close`; the `Modal` component calls them.
+if (typeof HTMLDialogElement !== 'undefined') {
+  const proto = HTMLDialogElement.prototype as HTMLDialogElement & { showModal?: () => void };
+  if (typeof proto.showModal !== 'function') {
+    proto.showModal = function showModal(this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+  }
+  if (typeof proto.close !== 'function') {
+    proto.close = function close(this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  }
+}
+
 export const TRAINER_ID = '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f60';
 export const TENANT_ID = '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f61';
 

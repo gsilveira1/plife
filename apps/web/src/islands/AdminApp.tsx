@@ -1,0 +1,19 @@
+import { RouterProvider } from '@tanstack/react-router';
+import { useMemo } from 'react';
+import { bootIsland } from '../app/boot.ts';
+import { AppProviders } from '../app/AppProviders.tsx';
+import { AuthGate } from '../features/shell/AuthGate.tsx';
+import { createAdminRouter } from '../routes/admin.tsx';
+
+/** Admin console (`/admin/*`): one React island with its own router and bundle. */
+export default function AdminApp() {
+  const container = bootIsland({ surface: 'admin' });
+  const router = useMemo(() => createAdminRouter(container), [container]);
+  return (
+    <AppProviders container={container}>
+      <AuthGate container={container}>
+        <RouterProvider router={router} />
+      </AuthGate>
+    </AppProviders>
+  );
+}

@@ -424,22 +424,30 @@ export class TrainingLogsService {
     }
   }
 
-  /** RN22: sets are only added. A set id that already exists is ignored, never overwritten. */
+  /**
+   * RN22: sets are only added. A set id that already exists is ignored, never overwritten.
+   * Review finding A13: the transaction locks the session row (`FOR UPDATE`) before it checks `finishedAt`.
+   * A finish that is not committed makes this write wait, and then the check sees the finish.
+   */
   private async appendSets(
     db: TenantPrisma,
     clientId: string,
     sessionId: string,
     sets: SetLogInput[],
   ): Promise<TrainingSession> {
-    const session = await db.trainingSession.findUnique({
-      where: { id: sessionId },
-      include: { workout: { include: { items: { select: { exerciseId: true } } } } },
-    });
-    if (!session || session.clientId !== clientId) throw new NotFoundError('Session not found');
-    if (session.finishedAt) throw new ConflictError('Session is already finished');
-    const allowed = new Set(session.workout.items.map((i) => i.exerciseId));
-    this.assertExerciseIds(allowed, sets);
     const row = await db.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<
+        { clientId: string; workoutId: string; finishedAt: Date | null }[]
+      >`SELECT "clientId", "workoutId", "finishedAt" FROM "training_sessions"
+        WHERE "id" = ${sessionId}::uuid FOR UPDATE`;
+      const session = locked[0];
+      if (!session || session.clientId !== clientId) throw new NotFoundError('Session not found');
+      if (session.finishedAt) throw new ConflictError('Session is already finished');
+      const items = await tx.workoutExercise.findMany({
+        where: { workoutId: session.workoutId },
+        select: { exerciseId: true },
+      });
+      this.assertExerciseIds(new Set(items.map((i) => i.exerciseId)), sets);
       await tx.setLog.createMany({
         data: sets.map((set) => this.toSetRow(db.tenantId, sessionId, set)),
         skipDuplicates: true,

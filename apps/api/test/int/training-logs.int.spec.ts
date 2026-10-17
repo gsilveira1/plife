@@ -314,6 +314,40 @@ describe('training logs (phases 4 and 5)', () => {
     expect(badCursor.body.code).toBe('VALIDATION_FAILED');
   });
 
+  it('A13: a set sent while a finish is not committed is refused after the finish commits', async () => {
+    const clientId = (await insertClient(db, trainer.tenantId, trainer.userId)).id;
+    const sheet = await insertSheet(clientId);
+    const link = await openLink(clientId);
+    const start = startBody(sheet, 0);
+    await request(app.http)
+      .post('/v1/link/sessions')
+      .set(auth(link.session))
+      .send(start)
+      .expect(201);
+
+    // A concurrent finish: the row is updated and the transaction is not committed yet.
+    const finisher = await db.ownerPool.connect();
+    try {
+      await finisher.query('BEGIN');
+      await finisher.query(
+        'UPDATE "training_sessions" SET "finishedAt" = now() WHERE "id" = $1::uuid',
+        [start.id],
+      );
+      const append = request(app.http)
+        .post(`/v1/link/sessions/${start.id}/sets`)
+        .set(auth(link.session))
+        .send({ sets: setsOf(sheet.workouts[0]!.exerciseIds, 2) })
+        .then((response) => response);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await finisher.query('COMMIT');
+      const response = await append;
+      expect(response.status).toBe(409);
+    } finally {
+      finisher.release();
+    }
+    expect(await db.owner.setLog.count({ where: { sessionId: start.id } })).toBe(0);
+  });
+
   it('replays an Idempotency-Key and refuses the key with a different payload', async () => {
     const clientId = (await insertClient(db, trainer.tenantId, trainer.userId)).id;
     const sheet = await insertSheet(clientId);

@@ -6,12 +6,14 @@ import { adminConsole } from './admin-console.ts';
 import { anamnesis } from './anamnesis.ts';
 import { assessments } from './assessments.ts';
 import { clients } from './clients.ts';
+import { exercisesSheets } from './exercises-sheets.ts';
 
 export const ptBR = {
   ...clients,
   ...adminConsole,
   ...anamnesis,
   ...assessments,
+  ...exercisesSheets,
   app: {
     name: 'PersonalLife',
     tagline: 'O CRM do personal trainer, no celular e sem complicação.',

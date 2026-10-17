@@ -1,0 +1,11 @@
+{
+  "extends": "@personallife/config/tsconfig.node.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["prisma.config.ts", "seeds/**/*.ts", "generated/**/*.ts"]
+}

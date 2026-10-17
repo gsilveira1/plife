@@ -16,11 +16,13 @@ import { APP_CONFIG } from './config/app-config';
 import type { AppConfig } from './config/app-config';
 import { ConfigModule } from './config/config.module';
 import { CryptoModule } from './crypto/crypto.module';
+import { ExercisesModule } from './exercises/exercises.module';
 import { MagicLinksModule } from './magic-links/magic-links.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { TenantContext } from './tenancy/tenant-context';
 import { UsersModule } from './users/users.module';
+import { WorkoutSheetsModule } from './workout-sheets/workout-sheets.module';
 
 /**
  * Root module. The order of the global guards matters: the throttler runs before any database work,
@@ -50,6 +52,8 @@ import { UsersModule } from './users/users.module';
     AdminModule,
     AnamnesisModule,
     AssessmentsModule,
+    ExercisesModule,
+    WorkoutSheetsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

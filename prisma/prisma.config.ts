@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { loadLocalEnv } from './seeds/lib/env';
 
 /**
  * Prisma 7 configuration. Two callers load this file:
@@ -9,6 +10,9 @@ import path from 'node:path';
  * Migrations and seeds use `DATABASE_URL_MIGRATE` (the table owner, BYPASSRLS or superuser). The API uses `DATABASE_URL`.
  */
 const here = __dirname;
+
+// Local development: read apps/api/.env (the shell wins; never in production).
+loadLocalEnv();
 
 function loadDefineConfig(): (input: Record<string, unknown>) => unknown {
   const candidates = [

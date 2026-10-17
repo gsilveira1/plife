@@ -118,7 +118,9 @@ export async function seedPlatformAdmin(
   const password = options.adminPassword;
   if (!email || !password) {
     if (options.requireAdmin)
-      throw new Error('SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are required');
+      throw new Error(
+        'SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are required. Export them, or set them in apps/api/.env (see apps/api/.env.example).',
+      );
     logger.warn('seed: platform admin skipped (SEED_ADMIN_EMAIL or SEED_ADMIN_PASSWORD not set)');
     return;
   }

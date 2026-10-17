@@ -1,3 +1,4 @@
+import './lib/load-env';
 import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { consoleLogger, createSeedClient } from './lib/db';
 import { hashSecret, seedRoles } from './lib/platform';

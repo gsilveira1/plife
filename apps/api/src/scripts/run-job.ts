@@ -7,6 +7,7 @@
  * It uses `DATABASE_URL` (the API role). It prints the job id as JSON, or `null` when a primary job of this
  * type is already queued or active.
  */
+import '../load-env';
 async function main(): Promise<void> {
   const [type, window] = process.argv.slice(2);
   const { isJobType, JOB_TYPES } = await import('../jobs/job-definitions.js');

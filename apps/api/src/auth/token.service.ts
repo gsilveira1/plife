@@ -68,9 +68,11 @@ export class TokenService implements OnModuleInit {
     return payload;
   }
 
+  /** `ttlSeconds` overrides the default lifetime (wave 2: the impersonation token lives 30 minutes, RN05). */
   async signAccessToken(
     input: AccessTokenInput,
     now = new Date(),
+    ttlSeconds = this.config.ACCESS_TOKEN_TTL_SECONDS,
   ): Promise<{ token: string; expiresIn: number }> {
     const payload: JWTPayload = {
       sub: input.sub,
@@ -78,13 +80,8 @@ export class TokenService implements OnModuleInit {
       roleIds: input.roleIds,
     };
     if (input.impersonation) payload['impersonation'] = input.impersonation;
-    const token = await this.sign(
-      payload,
-      JWT_AUDIENCE.user,
-      this.config.ACCESS_TOKEN_TTL_SECONDS,
-      now,
-    );
-    return { token, expiresIn: this.config.ACCESS_TOKEN_TTL_SECONDS };
+    const token = await this.sign(payload, JWT_AUDIENCE.user, ttlSeconds, now);
+    return { token, expiresIn: ttlSeconds };
   }
 
   async verifyAccessToken(token: string): Promise<AccessTokenClaims> {

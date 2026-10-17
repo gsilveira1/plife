@@ -18,6 +18,7 @@ import { discard, flush } from '../../offline/outbox.ts';
 import type { Container } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
 import { useLinkSession, useSync } from '../../app/hooks.ts';
+import { AssessmentsTab } from './AssessmentsTab.tsx';
 import { clearLinkCaches } from './cache.ts';
 import { HistoryTab } from './HistoryTab.tsx';
 import { InstallHint } from './InstallHint.tsx';
@@ -141,10 +142,6 @@ function ShellFrame({ container, token }: ClientShellProps) {
   );
 }
 
-function Placeholder({ title }: { title: string }) {
-  return <EmptyState title={title} body={t('common.comingSoonBody')} />;
-}
-
 export function createClientRouter(container: Container, token: string) {
   const rootRoute = createRootRoute({
     component: () => <ShellFrame container={container} token={token} />,
@@ -162,7 +159,7 @@ export function createClientRouter(container: Container, token: string) {
   const assessmentsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/assessments',
-    component: () => <Placeholder title={t('link.assessmentsTitle')} />,
+    component: () => <AssessmentsTab container={container} />,
   });
   const routeTree = rootRoute.addChildren([workoutRoute, historyRoute, assessmentsRoute]);
   // Memory history: the browser URL stays on `/l/<token>` (the installed PWA scope), tabs are internal.

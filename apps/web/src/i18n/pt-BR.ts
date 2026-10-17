@@ -2,9 +2,15 @@
  * pt-BR dictionary. All text that the end user sees comes from this file (no hardcoded UI strings).
  * Keys use dot notation by area. Interpolation: `{name}`.
  */
+import { adminConsole } from './admin-console.ts';
+import { anamnesis } from './anamnesis.ts';
+import { assessments } from './assessments.ts';
 import { training } from './training.ts';
 
 export const ptBR = {
+  ...adminConsole,
+  ...anamnesis,
+  ...assessments,
   ...training,
   app: {
     name: 'PersonalLife',

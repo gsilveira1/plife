@@ -70,7 +70,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
     `CREATE ROLE pl_app LOGIN PASSWORD '${password}' IN ROLE personallife_app`,
   );
   await maintenance.query(
-    `CREATE ROLE pl_admin LOGIN PASSWORD '${password}' IN ROLE personallife_admin`,
+    // BYPASSRLS is a role attribute and is not inherited through membership (wave 2, admin-console).
+    `CREATE ROLE pl_admin LOGIN BYPASSRLS PASSWORD '${password}' IN ROLE personallife_admin`,
   );
 
   const { privateKey, publicKey } = generateKeyPairSync('rsa', {

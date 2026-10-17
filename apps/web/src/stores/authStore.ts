@@ -3,12 +3,30 @@
  * is an httpOnly cookie that the browser sends on `POST /v1/auth/refresh`.
  */
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
-import { hasPermission, type Permission } from '@personallife/authz';
-import { LoginResponse, TokenResponse, type AuthUser } from '@personallife/contracts';
+import { hasPermission, permissionsOf, type Permission } from '@personallife/authz';
+import { AuthUser, LoginResponse, TokenResponse } from '@personallife/contracts';
 import { isHttpError, isNetworkError } from '../services/http.ts';
 import type { StorePorts } from './ports.ts';
 
 export type AuthStatus = 'unknown' | 'anonymous' | 'authenticated';
+
+/** RN05: a platform user inside a tenant with a recorded reason. Ends at `expiresAt` or on `leaveImpersonation`. */
+export interface ImpersonationInfo {
+  tenantId: string;
+  tenantName: string;
+  reason: string;
+  expiresAt: string;
+  auditId: string;
+}
+
+/** Minimal storage port (`sessionStorage`): the access token of the impersonation survives the island change. */
+export interface SessionStorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export const IMPERSONATION_KEY = 'pl_impersonation';
 
 export interface AuthState {
   status: AuthStatus;
@@ -18,12 +36,16 @@ export interface AuthState {
   permissions: string[];
   /** Short-lived token returned by login when MFA is required. */
   mfaToken: string | null;
+  /** Set while a platform user works inside a tenant with a recorded reason (RN05). */
+  impersonation: ImpersonationInfo | null;
 }
 
 export interface AuthMutators {
   setSession: (token: string, expiresIn: number, user: AuthUser) => void;
   clearSession: () => void;
   setMfaToken: (token: string | null) => void;
+  /** Opens the tenant access with the token of `POST /v1/admin/tenants/:id/access`. */
+  enterImpersonation: (token: string, info: ImpersonationInfo) => void;
 }
 
 export interface AuthSelectors {
@@ -40,6 +62,8 @@ export interface AuthActions {
   /** On boot: tries one silent refresh, then resolves the status. */
   boot: () => Promise<void>;
   logout: () => Promise<void>;
+  /** Ends the tenant access and restores the platform session through the refresh cookie. */
+  leaveImpersonation: () => Promise<void>;
 }
 
 export type AuthStore = AuthState & AuthMutators & AuthSelectors & AuthActions;
@@ -51,18 +75,66 @@ const initial: AuthState = {
   user: null,
   permissions: [],
   mfaToken: null,
+  impersonation: null,
 };
+
+function defaultSession(): SessionStorageLike | undefined {
+  try {
+    return typeof sessionStorage === 'undefined' ? undefined : sessionStorage;
+  } catch (error) {
+    console.warn('[auth] sessionStorage is not available', error);
+    return undefined;
+  }
+}
+
+interface PersistedImpersonation {
+  token: string;
+  info: ImpersonationInfo;
+}
+
+function readPersisted(session: SessionStorageLike | undefined): PersistedImpersonation | null {
+  if (!session) return null;
+  try {
+    const raw = session.getItem(IMPERSONATION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedImpersonation>;
+    if (typeof parsed.token !== 'string' || !parsed.info || typeof parsed.info !== 'object')
+      return null;
+    return { token: parsed.token, info: parsed.info };
+  } catch (error) {
+    console.warn('[auth] persisted impersonation could not be read', error);
+    return null;
+  }
+}
+
+function writePersisted(session: SessionStorageLike | undefined, value: PersistedImpersonation) {
+  try {
+    session?.setItem(IMPERSONATION_KEY, JSON.stringify(value));
+  } catch (error) {
+    console.warn('[auth] impersonation could not be persisted', error);
+  }
+}
+
+function removePersisted(session: SessionStorageLike | undefined) {
+  try {
+    session?.removeItem(IMPERSONATION_KEY);
+  } catch (error) {
+    console.warn('[auth] impersonation could not be removed', error);
+  }
+}
 
 export function createAuthStore(
   ports: StorePorts,
   now: () => number = () => Date.now(),
+  session: SessionStorageLike | undefined = defaultSession(),
 ): UseBoundStore<StoreApi<AuthStore>> {
   let refreshInFlight: Promise<string | null> | null = null;
 
   return create<AuthStore>()((set, get) => ({
     ...initial,
 
-    setSession: (token, expiresIn, user) =>
+    setSession: (token, expiresIn, user) => {
+      removePersisted(session);
       set({
         status: 'authenticated',
         accessToken: token,
@@ -70,9 +142,27 @@ export function createAuthStore(
         user,
         permissions: user.permissions,
         mfaToken: null,
-      }),
-    clearSession: () => set({ ...initial, status: 'anonymous' }),
+        impersonation: null,
+      });
+    },
+    clearSession: () => {
+      removePersisted(session);
+      set({ ...initial, status: 'anonymous' });
+    },
     setMfaToken: (mfaToken) => set({ mfaToken }),
+    enterImpersonation: (token, info) => {
+      const user = get().user;
+      writePersisted(session, { token, info });
+      set({
+        status: 'authenticated',
+        accessToken: token,
+        expiresAt: new Date(info.expiresAt).getTime(),
+        user: user ? { ...user, tenantId: info.tenantId } : user,
+        permissions: permissionsOf(['TENANT_OWNER']),
+        impersonation: info,
+      });
+      ports.telemetry().trackEvent('admin.impersonation.enter');
+    },
 
     can: (permission) => hasPermission(get().permissions, permission),
     isPlatformMember: () =>
@@ -137,8 +227,36 @@ export function createAuthStore(
 
     boot: async () => {
       if (get().status !== 'unknown') return;
+      const persisted = readPersisted(session);
+      if (persisted) {
+        if (new Date(persisted.info.expiresAt).getTime() <= now()) {
+          removePersisted(session);
+        } else {
+          set({
+            accessToken: persisted.token,
+            expiresAt: new Date(persisted.info.expiresAt).getTime(),
+            impersonation: persisted.info,
+          });
+          try {
+            const user = await ports.http().get('/v1/auth/me', { schema: AuthUser });
+            set({ status: 'authenticated', user, permissions: user.permissions, mfaToken: null });
+            return;
+          } catch (error) {
+            console.warn('[auth] impersonation could not be restored', error);
+            removePersisted(session);
+            set({ accessToken: null, expiresAt: null, impersonation: null });
+          }
+        }
+      }
       await get().refresh();
       if (get().status === 'unknown') set({ status: 'anonymous' });
+    },
+
+    leaveImpersonation: async () => {
+      removePersisted(session);
+      set({ impersonation: null, accessToken: null, expiresAt: null });
+      ports.telemetry().trackEvent('admin.impersonation.leave');
+      await get().refresh();
     },
 
     logout: async () => {

@@ -3,6 +3,9 @@ import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { NextFunction, Request, Response } from 'express';
+import { AdminModule } from './admin/admin.module';
+import { AnamnesisModule } from './anamnesis/anamnesis.module';
+import { AssessmentsModule } from './assessments/assessments.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthzModule } from './authz/authz.module';
@@ -42,6 +45,9 @@ import { UsersModule } from './users/users.module';
     MagicLinksModule,
     AuthzModule,
     UsersModule,
+    AdminModule,
+    AnamnesisModule,
+    AssessmentsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

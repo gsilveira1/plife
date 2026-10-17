@@ -9,7 +9,13 @@ import { MODALITIES, modalityLabel } from './labels.ts';
 import { PlanLimitNotice } from './PlanLimitNotice.tsx';
 import { useFormSubmit } from './useFormSubmit.ts';
 import { useHydrated } from './useHydrated.ts';
-import { CreateClientForm, UpdateClientForm, createInput, updateInput, validate } from './validation.ts';
+import {
+  CreateClientForm,
+  UpdateClientForm,
+  createInput,
+  updateInput,
+  validate,
+} from './validation.ts';
 
 export type ClientFormProps =
   | {
@@ -196,7 +202,9 @@ export function ClientForm(props: ClientFormProps) {
           size="lg"
           disabled={!hydrated}
           loading={submit.busy}
-          loadingLabel={props.mode === 'create' ? t('clients.form.creating') : t('clients.form.saving')}
+          loadingLabel={
+            props.mode === 'create' ? t('clients.form.creating') : t('clients.form.saving')
+          }
         >
           {props.mode === 'create' ? t('clients.form.createAction') : t('clients.form.saveAction')}
         </Button>

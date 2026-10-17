@@ -27,7 +27,11 @@ export function Tabs<K extends string>({ label, items, active, onChange, childre
   }
   return (
     <div className="flex flex-col gap-4">
-      <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-border">
+      <div
+        role="tablist"
+        aria-label={label}
+        className="flex gap-1 overflow-x-auto border-b border-border"
+      >
         {items.map((item, index) => {
           const selected = item.key === active;
           return (

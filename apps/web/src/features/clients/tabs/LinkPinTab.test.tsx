@@ -1,0 +1,99 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectNoA11yViolations } from '../../../test/axe.ts';
+import { fakeContainer, renderWithQuery, sampleClient } from '../testing.tsx';
+import { LinkPinTab, whatsappShareUrl } from './LinkPinTab.tsx';
+
+let setup: ReturnType<typeof fakeContainer>;
+
+beforeEach(() => {
+  setup = fakeContainer();
+});
+
+async function typePin(pin: string) {
+  const boxes = screen.getAllByLabelText(/Dígito \d de 6/);
+  await userEvent.click(boxes[0]!);
+  await userEvent.keyboard(pin);
+}
+
+describe('LinkPinTab', () => {
+  it('rejects a short PIN locally and saves a six-digit PIN', async () => {
+    setup.http.put.mockResolvedValue(undefined);
+    const client = sampleClient({ hasPin: false });
+    const { container } = renderWithQuery(
+      setup.container,
+      <LinkPinTab container={setup.container} client={client} />,
+    );
+    expect(screen.getByText(/PIN não definido/)).toBeInTheDocument();
+    await typePin('12345');
+    await userEvent.click(screen.getByRole('button', { name: 'Definir PIN' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('O PIN deve ter 6 dígitos.');
+    expect(setup.http.put).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByLabelText('Dígito 6 de 6'));
+    await userEvent.keyboard('6');
+    await userEvent.click(screen.getByRole('button', { name: 'Definir PIN' }));
+    await vi.waitFor(() =>
+      expect(setup.http.put).toHaveBeenCalledWith(`/v1/clients/${client.id}/pin`, {
+        pin: '123456',
+      }),
+    );
+    expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toMatch(/PIN salvo/);
+    await expectNoA11yViolations(container);
+  });
+
+  it('shows the lock status', () => {
+    const until = new Date(Date.now() + 10 * 60_000).toISOString();
+    renderWithQuery(
+      setup.container,
+      <LinkPinTab container={setup.container} client={sampleClient({ pinLockedUntil: until })} />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(/Bloqueado por tentativas erradas até/);
+    expect(screen.getByRole('button', { name: 'Redefinir PIN' })).toBeInTheDocument();
+  });
+
+  it('generates the link, shows the URL once with copy and WhatsApp share', async () => {
+    const url = 'http://localhost:4321/l/abc';
+    setup.http.post.mockResolvedValue({
+      link: {
+        id: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f90',
+        clientId: sampleClient().id,
+        type: 'CLIENT',
+        anamnesisId: null,
+        version: 1,
+        expiresAt: null,
+        revokedAt: null,
+        lastUsedAt: null,
+        createdAt: '2026-10-17T10:00:00.000Z',
+      },
+      url,
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderWithQuery(
+      setup.container,
+      <LinkPinTab container={setup.container} client={sampleClient()} />,
+    );
+    expect(screen.getByText('Este cliente ainda não tem link.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Gerar link' }));
+    expect(await screen.findByRole('textbox', { name: 'Endereço do link' })).toHaveValue(url);
+    expect(screen.getByText(/aparece só uma vez/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Copiar link' }));
+    expect(writeText).toHaveBeenCalledWith(url);
+    expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toBe('Link copiado!');
+    const share = screen.getByRole('link', { name: 'Enviar pelo WhatsApp' });
+    expect(share).toHaveAttribute('target', '_blank');
+    expect(share.getAttribute('href')).toContain('https://wa.me/?text=');
+    expect(decodeURIComponent(share.getAttribute('href') ?? '')).toContain(url);
+    expect(decodeURIComponent(share.getAttribute('href') ?? '')).not.toContain('123456');
+    expect(setup.http.post).toHaveBeenCalledWith(
+      `/v1/clients/${sampleClient().id}/link`,
+      undefined,
+      expect.anything(),
+    );
+  });
+
+  it('builds the WhatsApp URL without a phone, with the message encoded', () => {
+    expect(whatsappShareUrl('olá & tchau')).toBe('https://wa.me/?text=ol%C3%A1%20%26%20tchau');
+  });
+});

@@ -54,7 +54,8 @@ export function clientsApi(http: HttpClient) {
     updateEntitlements: (id: string, body: UpdateEntitlementsRequest) =>
       http.put(`/v1/clients/${id}/entitlements`, body, { schema: Client }),
     setPin: (id: string, body: SetPinRequest) => http.put<void>(`/v1/clients/${id}/pin`, body),
-    createLink: (id: string) => http.post(`/v1/clients/${id}/link`, undefined, { schema: LinkCreated }),
+    createLink: (id: string) =>
+      http.post(`/v1/clients/${id}/link`, undefined, { schema: LinkCreated }),
     exportData: (id: string) => http.get(`/v1/clients/${id}/export`, { schema: ClientExport }),
     remove: (id: string) => http.delete<void>(`/v1/clients/${id}`),
   };

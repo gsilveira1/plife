@@ -13,9 +13,7 @@ export function PlanLimitNotice({ problem }: { problem: HttpError }) {
     <div role="alert" className="flex flex-col gap-2 rounded-card bg-warning p-4 text-warning-fg">
       <p className="font-semibold">{t('clients.planLimitTitle')}</p>
       <p className="text-sm">
-        {hasLimit
-          ? t('clients.planLimitBody', { plan, limit })
-          : t('clients.planLimitBodyNoLimit')}
+        {hasLimit ? t('clients.planLimitBody', { plan, limit }) : t('clients.planLimitBodyNoLimit')}
       </p>
       <a href={PLAN_INFO_HREF} className="text-sm font-semibold underline">
         {t('clients.planLimitLink')}

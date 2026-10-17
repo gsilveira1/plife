@@ -20,7 +20,15 @@ export function ClientNewPage({ container, nav }: ClientNewPageProps) {
       <PageHeader
         title={t('clients.newTitle')}
         leading={
-          <a href={nav.listHref} onClick={(e) => { e.preventDefault(); nav.toList(); }} aria-label={t('clients.backToList')} className="text-xl text-text">
+          <a
+            href={nav.listHref}
+            onClick={(e) => {
+              e.preventDefault();
+              nav.toList();
+            }}
+            aria-label={t('clients.backToList')}
+            className="text-xl text-text"
+          >
             ←
           </a>
         }
@@ -30,7 +38,10 @@ export function ClientNewPage({ container, nav }: ClientNewPageProps) {
         telemetry={container.telemetry}
         onCancel={nav.toList}
         onSubmit={async (data) => {
-          const client = await create.mutateAsync({ body: data, idempotencyKey: idempotencyKey.current });
+          const client = await create.mutateAsync({
+            body: data,
+            idempotencyKey: idempotencyKey.current,
+          });
           container.uiStore.getState().pushToast(t('clients.form.created'), 'success');
           nav.toDetail(client.id);
         }}

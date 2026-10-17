@@ -26,7 +26,8 @@ export function EntitlementsTab({ container, client }: EntitlementsTabProps) {
       container.uiStore
         .getState()
         .pushToast(isHttpError(error) ? tError(error.code) : t('common.unknownError'), 'error');
-      if (!isHttpError(error)) container.telemetry.trackError(error, { component: 'EntitlementsTab' });
+      if (!isHttpError(error))
+        container.telemetry.trackError(error, { component: 'EntitlementsTab' });
     }
   }
 

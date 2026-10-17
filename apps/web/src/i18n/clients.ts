@@ -121,7 +121,7 @@ export const clients = {
       regenerate: 'Gerar novo link',
       generating: 'Gerando…',
       regenerateWarning: 'Gerar um novo link cancela o anterior na hora.',
-      urlLabel: 'Link do cliente',
+      urlLabel: 'Endereço do link',
       urlOnce: 'Este link aparece só uma vez. Copie ou envie agora.',
       copy: 'Copiar link',
       copied: 'Link copiado!',

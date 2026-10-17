@@ -28,14 +28,18 @@ export function ModalityTab({ container, client }: ModalityTabProps) {
       await submit.run(async () => undefined, { modality: t('clients.modality.sameValue') });
       return;
     }
-    const ok = await submit.run(() => change.mutateAsync({ modality: selected }).then(() => undefined));
+    const ok = await submit.run(() =>
+      change.mutateAsync({ modality: selected }).then(() => undefined),
+    );
     if (ok) container.uiStore.getState().pushToast(t('clients.modality.changed'), 'success');
   }
 
   return (
     <div className="flex flex-col gap-6">
       <p className="text-base text-text">
-        <span className="text-sm font-medium text-text-muted">{t('clients.modality.current')}: </span>
+        <span className="text-sm font-medium text-text-muted">
+          {t('clients.modality.current')}:{' '}
+        </span>
         <span className="font-semibold">{modalityLabel(client.modality)}</span>
       </p>
       <form onSubmit={handleSubmit} noValidate className="flex max-w-md flex-col gap-3">

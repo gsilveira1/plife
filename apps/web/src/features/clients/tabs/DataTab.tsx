@@ -46,7 +46,10 @@ export function DataTab({ container, client, onEdit }: DataTabProps) {
     <div className="flex flex-col gap-4">
       <dl className="grid gap-x-6 sm:grid-cols-2">
         <Row label={t('clients.data.status')} value={statusLabel(client.status)} />
-        <Row label={t('clients.data.phone')} value={client.phone ?? t('clients.data.notInformed')} />
+        <Row
+          label={t('clients.data.phone')}
+          value={client.phone ?? t('clients.data.notInformed')}
+        />
         <Row label={t('clients.data.birthDate')} value={formatDate(client.birthDate)} />
         <Row label={t('clients.data.sex')} value={sexLabel(client.sex)} />
         <Row label={t('clients.data.goal')} value={client.goal ?? t('clients.data.notInformed')} />

@@ -19,7 +19,15 @@ export function ClientEditPage({ container, nav, clientId }: ClientEditPageProps
   const client = useClient(container, clientId);
   const update = useUpdateClient(container, clientId);
   const back = (
-    <a href={nav.detailHref(clientId)} onClick={(e) => { e.preventDefault(); nav.toDetail(clientId); }} aria-label={t('common.back')} className="text-xl text-text">
+    <a
+      href={nav.detailHref(clientId)}
+      onClick={(e) => {
+        e.preventDefault();
+        nav.toDetail(clientId);
+      }}
+      aria-label={t('common.back')}
+      className="text-xl text-text"
+    >
       ←
     </a>
   );
@@ -36,7 +44,9 @@ export function ClientEditPage({ container, nav, clientId }: ClientEditPageProps
       <>
         <PageHeader title={t('clients.editTitle')} leading={back} />
         <EmptyState
-          title={isHttpError(client.error, 'NOT_FOUND') ? t('clients.notFound') : t('clients.loadError')}
+          title={
+            isHttpError(client.error, 'NOT_FOUND') ? t('clients.notFound') : t('clients.loadError')
+          }
           body={isHttpError(client.error) ? tError(client.error.code) : t('common.networkError')}
         />
       </>

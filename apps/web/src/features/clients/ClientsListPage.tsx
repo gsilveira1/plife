@@ -107,7 +107,10 @@ export function ClientsListPage({ container, nav }: ClientsListPageProps) {
 
       {query.isPending && <Skeleton lines={6} />}
       {query.isError && (
-        <div role="alert" className="flex flex-col gap-3 rounded-card bg-danger-soft p-4 text-danger-soft-fg">
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-card bg-danger-soft p-4 text-danger-soft-fg"
+        >
           <p>
             {t('clients.loadError')}{' '}
             {isHttpError(query.error) ? tError(query.error.code) : t('common.networkError')}
@@ -121,7 +124,9 @@ export function ClientsListPage({ container, nav }: ClientsListPageProps) {
         <EmptyState
           title={filtered ? t('clients.emptyFilteredTitle') : t('clients.emptyTitle')}
           body={filtered ? t('clients.emptyFilteredBody') : t('clients.emptyBody')}
-          action={!filtered ? <Button onClick={nav.toNew}>{t('clients.newAction')}</Button> : undefined}
+          action={
+            !filtered ? <Button onClick={nav.toNew}>{t('clients.newAction')}</Button> : undefined
+          }
         />
       )}
       {items.length > 0 && (

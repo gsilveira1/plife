@@ -80,7 +80,10 @@ export function LinkPinTab({ container, client, now = () => Date.now() }: LinkPi
           {client.activeLinkId ? t('clients.link.hasLink') : t('clients.link.noLink')}
         </p>
         {url && (
-          <div role="status" className="flex flex-col gap-2 rounded-card bg-primary-soft p-4 text-primary-soft-fg">
+          <div
+            role="status"
+            className="flex flex-col gap-2 rounded-card bg-primary-soft p-4 text-primary-soft-fg"
+          >
             <p className="text-sm font-medium">{t('clients.link.urlOnce')}</p>
             <label className="flex flex-col gap-1 text-sm">
               {t('clients.link.urlLabel')}
@@ -97,7 +100,10 @@ export function LinkPinTab({ container, client, now = () => Date.now() }: LinkPi
               </Button>
               <a
                 href={whatsappShareUrl(
-                  t('clients.link.whatsappMessage', { name: client.name.split(/\s+/)[0] ?? '', url }),
+                  t('clients.link.whatsappMessage', {
+                    name: client.name.split(/\s+/)[0] ?? '',
+                    url,
+                  }),
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -108,7 +114,9 @@ export function LinkPinTab({ container, client, now = () => Date.now() }: LinkPi
             </div>
           </div>
         )}
-        {client.activeLinkId && <p className="text-sm text-text-muted">{t('clients.link.regenerateWarning')}</p>}
+        {client.activeLinkId && (
+          <p className="text-sm text-text-muted">{t('clients.link.regenerateWarning')}</p>
+        )}
         <div>
           <Button
             variant={client.activeLinkId ? 'secondary' : 'primary'}
@@ -125,7 +133,13 @@ export function LinkPinTab({ container, client, now = () => Date.now() }: LinkPi
         <h2 id="pin-title" className="text-lg font-semibold text-text">
           {t('clients.link.pinTitle')}
         </h2>
-        <p className={client.hasPin ? 'text-sm text-text-muted' : 'rounded-card bg-warning p-3 text-sm text-warning-fg'}>
+        <p
+          className={
+            client.hasPin
+              ? 'text-sm text-text-muted'
+              : 'rounded-card bg-warning p-3 text-sm text-warning-fg'
+          }
+        >
           {client.hasPin ? t('clients.link.pinSet') : t('clients.link.pinUnset')}
         </p>
         {locked && (

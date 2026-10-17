@@ -25,7 +25,12 @@ export interface ClientDetailPageProps {
 }
 
 /** `/app/clients/:id`: header with the badges and five tabs. Only the active tab is mounted. */
-export function ClientDetailPage({ container, nav, clientId, initialTab = 'data' }: ClientDetailPageProps) {
+export function ClientDetailPage({
+  container,
+  nav,
+  clientId,
+  initialTab = 'data',
+}: ClientDetailPageProps) {
   const client = useClient(container, clientId);
   const [tab, setTab] = useState<ClientTab>(initialTab);
   const back = (
@@ -55,7 +60,9 @@ export function ClientDetailPage({ container, nav, clientId, initialTab = 'data'
       <>
         <PageHeader title={t('clients.detailTitle')} leading={back} />
         <EmptyState
-          title={isHttpError(client.error, 'NOT_FOUND') ? t('clients.notFound') : t('clients.loadError')}
+          title={
+            isHttpError(client.error, 'NOT_FOUND') ? t('clients.notFound') : t('clients.loadError')
+          }
           body={isHttpError(client.error) ? tError(client.error.code) : t('common.networkError')}
         />
       </>
@@ -81,7 +88,9 @@ export function ClientDetailPage({ container, nav, clientId, initialTab = 'data'
           { key: 'lgpd', label: t('clients.tabs.lgpd') },
         ]}
       >
-        {tab === 'data' && <DataTab container={container} client={data} onEdit={() => nav.toEdit(clientId)} />}
+        {tab === 'data' && (
+          <DataTab container={container} client={data} onEdit={() => nav.toEdit(clientId)} />
+        )}
         {tab === 'modality' && <ModalityTab container={container} client={data} />}
         {tab === 'entitlements' && <EntitlementsTab container={container} client={data} />}
         {tab === 'link' && <LinkPinTab container={container} client={data} />}

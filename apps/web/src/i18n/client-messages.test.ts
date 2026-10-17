@@ -23,7 +23,7 @@ function resolveImport(from: string, spec: string): string | null {
   return null;
 }
 
-/** Source files that the client island loads at start (static imports only, type imports excluded). */
+/** Source files of the client island (static and lazy imports, type imports excluded). */
 function clientGraph(): string[] {
   const seen = new Set<string>();
   const queue = [ENTRY];
@@ -32,10 +32,11 @@ function clientGraph(): string[] {
     if (seen.has(file)) continue;
     seen.add(file);
     const code = readFileSync(file, 'utf8');
+    // Static imports and the `import('./x')` of lazy views: both are code of the client page.
     for (const m of code.matchAll(
-      /^import\s+(?!type\s)[^'"]*?from\s+'([^']+)'|^import\s+'([^']+)'/gm,
+      /^import\s+(?!type\s)[^'"]*?from\s+'([^']+)'|^import\s+'([^']+)'|\bimport\(\s*'([^']+)'\s*\)/gm,
     )) {
-      const next = resolveImport(file, m[1] ?? m[2] ?? '');
+      const next = resolveImport(file, m[1] ?? m[2] ?? m[3] ?? '');
       if (next) queue.push(next);
     }
   }

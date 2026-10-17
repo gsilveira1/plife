@@ -1,14 +1,20 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { EmptyState } from '../../components/EmptyState.tsx';
+import { Skeleton } from '../../components/Skeleton.tsx';
 import { t } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
 import { env } from '../../services/env.ts';
 import { useLinkSession } from '../../app/hooks.ts';
-import { AnamnesisShell } from './AnamnesisShell.tsx';
 import { ClientShell } from './ClientShell.tsx';
 import { ConsentScreen } from './ConsentScreen.tsx';
 import { injectLinkManifest, removeLinkManifest } from './manifest.ts';
 import { PinScreen } from './PinScreen.tsx';
+
+// Only an anamnesis link opens the form: its code loads on demand (finding A3). The service worker
+// precaches all chunks, so the form also opens offline.
+const AnamnesisShell = lazy(() =>
+  import('./AnamnesisShell.tsx').then((m) => ({ default: m.AnamnesisShell })),
+);
 
 export interface ClientFlowProps {
   container: Container;
@@ -69,6 +75,10 @@ export function ClientFlow({ container, token }: ClientFlowProps) {
   }
 
   if (session.linkType === 'ANAMNESIS')
-    return <AnamnesisShell container={container} token={token} />;
+    return (
+      <Suspense fallback={<Skeleton lines={4} />}>
+        <AnamnesisShell container={container} token={token} />
+      </Suspense>
+    );
   return <ClientShell container={container} token={token} />;
 }

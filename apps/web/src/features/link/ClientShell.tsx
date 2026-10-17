@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { NavBar, type NavItem } from '../../components/NavBar.tsx';
 import { OfflineBanner } from '../../components/OfflineBanner.tsx';
@@ -8,7 +8,6 @@ import { discard, flush } from '../../offline/outbox.ts';
 import type { Container } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
 import { useLinkSession, useSync } from '../../app/hooks.ts';
-import { AssessmentsTab } from './AssessmentsTab.tsx';
 import { clearLinkCaches } from './cache.ts';
 import { HistoryTab } from './HistoryTab.tsx';
 import { InstallHint } from './InstallHint.tsx';
@@ -25,9 +24,19 @@ export interface ClientShellProps {
 /** Tabs of the client page. The browser URL stays on `/l/<token>` (the installed PWA scope). */
 export type ClientTab = '/' | '/history' | '/assessments';
 
+// Only clients with an assessment entitlement open this tab: its code loads on demand (finding A3).
+const AssessmentsTab = lazy(() =>
+  import('./AssessmentsTab.tsx').then((m) => ({ default: m.AssessmentsTab })),
+);
+
 function TabContent({ tab, container, token }: ClientShellProps & { tab: ClientTab }) {
   if (tab === '/history') return <HistoryTab container={container} token={token} />;
-  if (tab === '/assessments') return <AssessmentsTab container={container} />;
+  if (tab === '/assessments')
+    return (
+      <Suspense fallback={<Skeleton lines={4} />}>
+        <AssessmentsTab container={container} />
+      </Suspense>
+    );
   return <WorkoutTab container={container} token={token} />;
 }
 

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { metrics } from '@opentelemetry/api';
 import type { CreateUploadRequest, UploadTarget } from '@personallife/contracts';
 import type { UserPrincipal } from '../authz/principal';
 import { ForbiddenError } from '../common/errors/domain-error';
@@ -7,6 +8,12 @@ import type { AppConfig } from '../config/app-config';
 import { getLogger } from '../telemetry/logger';
 import { buildObjectKey } from './media-keys';
 import { ObjectStoragePort } from './object-storage.port';
+
+export const mediaDeleteFailureCounter = metrics
+  .getMeter('personallife-api')
+  .createCounter('personallife.media.delete_failures', {
+    description: 'Stored objects (for example posture photos) that the storage could not delete',
+  });
 
 /** Pre-signed uploads (section 7.1, module `media`). Keys: `tenants/<tenantId>/<purpose>/<uuid>.<ext>`. */
 @Injectable()
@@ -53,12 +60,16 @@ export class MediaService {
     );
   }
 
-  /** Best-effort delete of stored objects. A failure is logged and does not fail the caller. */
+  /**
+   * Best-effort delete of stored objects. A failure does not fail the caller: the service writes an error
+   * log and increments `personallife.media.delete_failures` (review finding A11), and the object stays.
+   */
   async deleteObjects(keys: readonly string[]): Promise<void> {
     for (const key of keys) {
       try {
         await this.storage.deleteObject(key);
       } catch (error) {
+        mediaDeleteFailureCounter.add(1);
         this.logger.error({ err: error }, 'media object could not be deleted');
       }
     }

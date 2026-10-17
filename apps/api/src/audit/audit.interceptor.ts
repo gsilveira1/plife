@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { metrics } from '@opentelemetry/api';
 import type { Observable } from 'rxjs';
 import { from, switchMap } from 'rxjs';
 import { actorOf } from '../authz/principal';
@@ -8,6 +9,12 @@ import type { RequestWithPrincipal } from '../authz/principal';
 import { getLogger } from '../telemetry/logger';
 import { AuditService } from './audit.service';
 import { AUDITED_KEY } from './audited.decorator';
+
+export const auditWriteFailureCounter = metrics
+  .getMeter('personallife-api')
+  .createCounter('personallife.audit.write_failures', {
+    description: 'Audit rows of @Audited routes that the interceptor could not write',
+  });
 
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
@@ -42,7 +49,9 @@ export class AuditInterceptor implements NestInterceptor {
                 traceId: request.id,
               });
             } catch (error) {
-              // The business action already succeeded. Log the failure loudly and return the response.
+              // The business action already succeeded. Log the failure, count it (review finding A11),
+              // and return the response.
+              auditWriteFailureCounter.add(1, { action });
               this.logger.error({ err: error, action }, 'audit row could not be written');
             }
             return body;

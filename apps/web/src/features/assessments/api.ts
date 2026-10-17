@@ -10,7 +10,7 @@ import {
   type CreateSkinfoldAssessmentRequest,
   type CreateUploadRequest,
 } from '@personallife/contracts';
-import type { HttpClient } from '../../services/http.ts';
+import { rereadById, type HttpClient } from '../../services/http.ts';
 
 export const assessmentKeys = {
   client: (clientId: string) => ['clients', clientId] as const,
@@ -59,6 +59,7 @@ export function createSkinfold(
   return http.post(`/v1/clients/${clientId}/assessments/skinfold`, body, {
     schema: Assessment,
     idempotencyKey,
+    reread: rereadById((id) => fetchAssessment(http, id)),
   });
 }
 
@@ -71,6 +72,7 @@ export function createPosture(
   return http.post(`/v1/clients/${clientId}/assessments/posture`, body, {
     schema: Assessment,
     idempotencyKey,
+    reread: rereadById((id) => fetchAssessment(http, id)),
   });
 }
 

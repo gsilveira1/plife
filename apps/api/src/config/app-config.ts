@@ -64,6 +64,13 @@ const EnvSchema = z.object({
   THROTTLE_AUTH_LIMIT: z.coerce.number().int().min(1).default(10),
   THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(1).default(300),
   MFA_ISSUER: z.string().default('PersonalLife'),
+  /** Admin console (wave 2): local file of the exercise base for the import; without it the API downloads `EXERCISES_IMPORT_URL`. */
+  SEED_EXERCISES_FILE: z.string().min(1).optional(),
+  EXERCISES_IMPORT_URL: z
+    .url()
+    .default(
+      'https://raw.githubusercontent.com/gugeldev/exercicios-bd-ptbr/main/exercises/exercises-ptbr-full-translation.json',
+    ),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema> & {

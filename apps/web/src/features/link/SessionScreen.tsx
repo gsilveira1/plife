@@ -183,6 +183,28 @@ function SetRow({ order, setNumber, logged, defaults, onDone }: SetRowProps) {
   );
 }
 
+const EFFORT_MIN = 1;
+const EFFORT_MAX = 10;
+
+/** Keyboard pattern of the effort radio group: arrows move and select, Home and End jump. */
+export function nextEffort(current: number | null, key: string): number | null {
+  const from = current ?? EFFORT_MIN - 1;
+  switch (key) {
+    case 'ArrowRight':
+    case 'ArrowDown':
+      return from >= EFFORT_MAX ? EFFORT_MIN : from + 1;
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      return from <= EFFORT_MIN ? EFFORT_MAX : from - 1;
+    case 'Home':
+      return EFFORT_MIN;
+    case 'End':
+      return EFFORT_MAX;
+    default:
+      return null;
+  }
+}
+
 /** The running workout: exercises with tappable set rows, rest timer, progress, and finish (section 6.1). */
 export function SessionScreen({ container, sheet, workout, onFinished }: SessionScreenProps) {
   const store = container.workoutSessionStore;
@@ -387,7 +409,7 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
           aria-label={t('training.finishTitle')}
           className="mt-3 grid grid-cols-5 gap-2"
         >
-          {Array.from({ length: 10 }, (_, index) => {
+          {Array.from({ length: EFFORT_MAX }, (_, index) => {
             const value = index + 1;
             const selected = effort === value;
             return (
@@ -396,8 +418,20 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                data-effort={value}
+                // Roving tab index (ARIA radio group): one tab stop, the arrow keys move inside.
+                tabIndex={selected || (effort === null && value === 1) ? 0 : -1}
                 aria-label={t('training.effortOption', { value })}
                 onClick={() => setEffort(value)}
+                onKeyDown={(event) => {
+                  const next = nextEffort(value, event.key);
+                  if (next === null) return;
+                  event.preventDefault();
+                  setEffort(next);
+                  event.currentTarget.parentElement
+                    ?.querySelector<HTMLButtonElement>(`[data-effort="${next}"]`)
+                    ?.focus();
+                }}
                 className={
                   selected
                     ? 'min-h-12 rounded-card bg-primary text-lg font-bold text-primary-fg'

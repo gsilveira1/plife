@@ -188,7 +188,23 @@ describe('WorkoutTab', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
 
     await userEvent.click(screen.getByRole('button', { name: 'Concluir treino' }));
-    await userEvent.click(await screen.findByRole('radio', { name: 'Esforço 7' }));
+    // Radio group pattern: one tab stop, the arrow keys move and select (X14).
+    const first = await screen.findByRole('radio', { name: 'Esforço 1' });
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('radio', { name: 'Esforço 2' })).toHaveAttribute('tabindex', '-1');
+    await userEvent.click(screen.getByRole('radio', { name: 'Esforço 7' }));
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'Esforço 8' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('radio', { name: 'Esforço 8' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('radio', { name: 'Esforço 7' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('radio', { name: 'Esforço 7' })).toHaveAttribute('tabindex', '0');
     await userEvent.click(screen.getByRole('button', { name: 'Concluir' }));
     await vi.waitFor(() => expect(container.workoutSessionStore.getState().sessionId).toBeNull());
     await vi.waitFor(() =>

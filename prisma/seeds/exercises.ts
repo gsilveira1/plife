@@ -1,3 +1,4 @@
+import './lib/load-env';
 import { consoleLogger, createSeedClient } from './lib/db';
 import { importExercises, loadExerciseRows } from './lib/exercises-import';
 

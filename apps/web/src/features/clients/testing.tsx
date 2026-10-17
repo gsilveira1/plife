@@ -17,7 +17,19 @@ export interface FakeHttp {
   delete: ReturnType<typeof vi.fn>;
 }
 
-export function fakeContainer(): { container: Container; http: FakeHttp } {
+/** Permissions of the default fake trainer: the pages that the client detail page links to. */
+export const TRAINER_PERMISSIONS = [
+  'client:read:own',
+  'sheet:read',
+  'training-log:read',
+  'anamnesis:read',
+  'assessment:read',
+];
+
+export function fakeContainer(permissions: string[] = TRAINER_PERMISSIONS): {
+  container: Container;
+  http: FakeHttp;
+} {
   const http: FakeHttp = { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() };
   const telemetry = noopTelemetry();
   const container = {
@@ -26,6 +38,7 @@ export function fakeContainer(): { container: Container; http: FakeHttp } {
     telemetry,
     queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     uiStore: createUiStore(undefined),
+    authStore: { getState: () => ({ can: (p: string) => permissions.includes(p) }) },
   } as unknown as Container;
   setContainer(container);
   return { container, http };
@@ -37,10 +50,12 @@ export function fakeNav(): ClientsNav {
     newHref: '/app/clients/new',
     detailHref: (id) => `/app/clients/${id}`,
     editHref: (id) => `/app/clients/${id}/edit`,
+    sectionHref: (id, section) => `/app/clients/${id}/${section}`,
     toList: vi.fn(),
     toNew: vi.fn(),
     toDetail: vi.fn(),
     toEdit: vi.fn(),
+    toSection: vi.fn(),
   };
 }
 

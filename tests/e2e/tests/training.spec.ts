@@ -1,33 +1,37 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import {
+  apiUrl,
+  CLIENT_PIN,
+  createClient,
+  TRAINER_EMAIL,
+  TRAINER_PASSWORD,
+  trainerHeaders,
+} from './support/api.js';
 
 /**
  * Main flow of the client-page slice against the dev seed (`prisma/seeds/seed-dev.ts`), no mocks:
- * the API prepares an active sheet and a CLIENT link for "Carla Híbrida". The client opens the link,
+ * the API creates a HIBRIDO client with an active sheet and a CLIENT link. The client opens the link,
  * does the workout of the day with one set offline (outbox, section 6.3), and finishes it.
  * The trainer then sees the session, records an in-person session (RN25), and opens the dashboard.
  *
  * The API is reached through `E2E_API_URL`. The trainer pages need the training routes in the router
  * (`trainingRoutes` of `apps/web/src/features/training/routes.tsx`).
  */
-const apiUrl = (process.env.E2E_API_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
-const TRAINER_EMAIL = process.env.E2E_TRAINER_EMAIL ?? 'trainer@personallife.local';
-const TRAINER_PASSWORD = process.env.E2E_TRAINER_PASSWORD ?? 'Trainer123456!';
-/** "Carla Híbrida" of the dev seed: the two recorders and the two modes are valid (RN25). */
-const CLIENT_ID = process.env.E2E_TRAINING_CLIENT_ID ?? '00000000-0000-4000-8000-000000000013';
-const CLIENT_PIN = process.env.E2E_CLIENT_PIN ?? '123456';
 
 interface Prepared {
+  clientId: string;
   linkUrl: string;
   sheetName: string;
 }
 
 async function prepare(request: APIRequestContext): Promise<Prepared> {
-  const login = await request.post(`${apiUrl}/v1/auth/login`, {
-    data: { email: TRAINER_EMAIL, password: TRAINER_PASSWORD },
+  const headers = await trainerHeaders(request);
+  // HIBRIDO: the two recorders and the two modes are valid (RN25).
+  const { id: CLIENT_ID } = await createClient(request, headers, {
+    name: 'Treino E2E',
+    sex: 'FEMALE',
+    modality: 'HIBRIDO',
   });
-  expect(login.ok(), `login answered ${login.status()}`).toBe(true);
-  const { accessToken } = (await login.json()) as { accessToken: string };
-  const headers = { authorization: `Bearer ${accessToken}` };
   const suffix = Date.now().toString(36);
 
   const exercise = await request.post(`${apiUrl}/v1/exercises`, {
@@ -57,7 +61,7 @@ async function prepare(request: APIRequestContext): Promise<Prepared> {
   const link = await request.post(`${apiUrl}/v1/clients/${CLIENT_ID}/link`, { headers, data: {} });
   expect(link.ok(), `link create answered ${link.status()}`).toBe(true);
   const linkUrl = ((await link.json()) as { url: string }).url;
-  return { linkUrl, sheetName };
+  return { clientId: CLIENT_ID, linkUrl, sheetName };
 }
 
 async function unlock(client: Page, url: string): Promise<void> {
@@ -124,7 +128,7 @@ test.describe('client page and training logs', () => {
     await page.locator('form button[type="submit"]').first().click();
     await page.waitForURL(/\/app/);
 
-    await page.goto(`/app/clients/${CLIENT_ID}/sessions`);
+    await page.goto(`/app/clients/${prepared.clientId}/sessions`);
     await expect(page.getByRole('heading', { level: 1, name: 'Treinos do cliente' })).toBeVisible();
     await expect(page.getByText('Treino A').first()).toBeVisible();
     await page.getByRole('link', { name: 'Registrar sessão presencial' }).click();

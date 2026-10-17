@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../../services/http.ts';
@@ -21,6 +21,22 @@ beforeEach(() => {
 });
 
 describe('ClientDetailPage', () => {
+  it('links to the pages of the client that the user can open', async () => {
+    setup = fakeContainer(['client:read:own', 'sheet:read', 'anamnesis:read']);
+    setup.http.get.mockResolvedValue(sampleClient());
+    const nav = fakeNav();
+    renderWithQuery(
+      setup.container,
+      <ClientDetailPage container={setup.container} nav={nav} clientId={CLIENT_ID} />,
+    );
+    const pages = await screen.findByRole('navigation', { name: 'Páginas do cliente' });
+    const links = within(pages).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(['Fichas', 'Anamneses']);
+    expect(links[0]).toHaveAttribute('href', `/app/clients/${CLIENT_ID}/sheets`);
+    await userEvent.click(links[1]!);
+    expect(nav.toSection).toHaveBeenCalledWith(CLIENT_ID, 'anamneses');
+  });
+
   it('shows the header, the data tab, and switches tabs', async () => {
     setup.http.get.mockImplementation((path: string) =>
       path.endsWith('/modality-history')

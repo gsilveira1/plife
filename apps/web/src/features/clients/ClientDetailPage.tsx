@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { Permission } from '@personallife/authz';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
@@ -6,7 +7,7 @@ import { t, tError } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
 import { modalityLabel, statusLabel } from './labels.ts';
-import type { ClientsNav } from './nav.ts';
+import type { ClientSection, ClientsNav } from './nav.ts';
 import { useClient } from './queries.ts';
 import { Tabs } from './Tabs.tsx';
 import { DataTab } from './tabs/DataTab.tsx';
@@ -14,6 +15,14 @@ import { EntitlementsTab } from './tabs/EntitlementsTab.tsx';
 import { LgpdTab } from './tabs/LgpdTab.tsx';
 import { LinkPinTab } from './tabs/LinkPinTab.tsx';
 import { ModalityTab } from './tabs/ModalityTab.tsx';
+
+const SECTIONS: { key: ClientSection; permission: Permission }[] = [
+  { key: 'sheets', permission: 'sheet:read' },
+  { key: 'sessions', permission: 'training-log:read' },
+  { key: 'progress', permission: 'training-log:read' },
+  { key: 'anamneses', permission: 'anamnesis:read' },
+  { key: 'assessments', permission: 'assessment:read' },
+];
 
 export type ClientTab = 'data' | 'modality' | 'entitlements' | 'link' | 'lgpd';
 
@@ -69,6 +78,8 @@ export function ClientDetailPage({
     );
   }
   const data = client.data;
+  const can = container.authStore.getState().can;
+  const sections = SECTIONS.filter((s) => can(s.permission)).map((s) => s.key);
   const subtitle = [modalityLabel(data.modality), statusLabel(data.status)]
     .concat(data.hasPin ? [] : [t('clients.noPin')])
     .concat(data.medicalClearanceAlert ? [t('clients.medicalAlert')] : [])
@@ -76,6 +87,24 @@ export function ClientDetailPage({
   return (
     <>
       <PageHeader title={data.name} subtitle={subtitle} leading={back} />
+      <nav aria-label={t('clients.sections.label')} className="mb-4">
+        <ul className="flex flex-wrap gap-2">
+          {sections.map((section) => (
+            <li key={section}>
+              <a
+                href={nav.sectionHref(clientId, section)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  nav.toSection(clientId, section);
+                }}
+                className="inline-flex min-h-12 items-center rounded-card border border-border bg-surface-raised px-3 text-sm font-medium text-primary"
+              >
+                {t(`clients.sections.${section}`)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
       <Tabs
         label={t('clients.tabs.label')}
         active={tab}

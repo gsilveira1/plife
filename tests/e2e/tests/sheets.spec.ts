@@ -1,28 +1,30 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createClient, TRAINER_EMAIL, TRAINER_PASSWORD, trainerHeaders } from './support/api.js';
 
 /**
  * Sheet builder flow (RN08, RN09, RN10) against the real app and API, no mocks: the trainer builds a
  * sheet with one workout and one exercise of the library, saves the draft, activates it, and sees it
  * as the active sheet of the client.
  *
- * Needs the dev seed (`pnpm --filter @personallife/api db:seed:dev`) and the exercises seed, or these
- * variables: E2E_TRAINER_EMAIL, E2E_TRAINER_PASSWORD, E2E_CLIENT_ID (a client of that trainer).
+ * Needs the dev seed (`pnpm --filter @personallife/api db:seed:dev`) and the exercises seed, or
+ * E2E_TRAINER_EMAIL and E2E_TRAINER_PASSWORD. The test creates its own client.
  */
-const trainerEmail = process.env.E2E_TRAINER_EMAIL ?? 'trainer@personallife.local';
-const trainerPassword = process.env.E2E_TRAINER_PASSWORD ?? 'Trainer123456!';
-/** "Ana Presencial" of the dev seed. */
-const clientId = process.env.E2E_CLIENT_ID ?? '00000000-0000-4000-8000-000000000011';
 
 async function loginAsTrainer(page: Page): Promise<void> {
   await page.goto('/login');
-  await page.locator('input[type="email"], input[name="email"]').first().fill(trainerEmail);
-  await page.locator('input[type="password"]').first().fill(trainerPassword);
+  await page.locator('input[type="email"], input[name="email"]').first().fill(TRAINER_EMAIL);
+  await page.locator('input[type="password"]').first().fill(TRAINER_PASSWORD);
   await page.locator('form button[type="submit"]').first().click();
   await page.waitForURL(/\/app/);
 }
 
 test.describe('workout sheets', () => {
-  test('trainer builds a sheet, saves the draft, and activates it', async ({ page }) => {
+  test('trainer builds a sheet, saves the draft, and activates it', async ({ page, request }) => {
+    const { id: clientId } = await createClient(request, await trainerHeaders(request), {
+      name: 'Ficha E2E',
+      sex: 'MALE',
+      modality: 'PRESENCIAL',
+    });
     const sheetName = `Hipertrofia E2E ${Date.now()}`;
     await loginAsTrainer(page);
 

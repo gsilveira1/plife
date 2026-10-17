@@ -23,10 +23,12 @@ export function useClientsNav(basepath = '/app'): ClientsNav {
     newHref: `${basepath}/clients/new`,
     detailHref: (id) => `${basepath}/clients/${id}`,
     editHref: (id) => `${basepath}/clients/${id}/edit`,
+    sectionHref: (id, section) => `${basepath}/clients/${id}/${section}`,
     toList: () => void navigate({ to: '/clients' }),
     toNew: () => void navigate({ to: '/clients/new' }),
     toDetail: (id) => void navigate({ to: '/clients/$clientId', params: { clientId: id } }),
     toEdit: (id) => void navigate({ to: '/clients/$clientId/edit', params: { clientId: id } }),
+    toSection: (id, section) => void navigate({ to: `/clients/${id}/${section}` }),
   };
 }
 

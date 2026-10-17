@@ -38,7 +38,8 @@ export function OfflineBanner({
       }
     >
       <span className="flex-1">{message}</span>
-      {online && pendingCount > 0 && !isError && status !== 'syncing' && (
+      {/* Online, the message itself is the pending count. Offline, the count follows the message. */}
+      {!online && pendingCount > 0 && (
         <span className="text-xs">{t('sync.pending', { count: pendingCount })}</span>
       )}
       {isError && onRetry && (

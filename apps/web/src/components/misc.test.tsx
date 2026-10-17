@@ -92,6 +92,13 @@ describe('OfflineBanner', () => {
     await expectNoA11yViolations(container);
   });
 
+  it('shows the pending count when offline, and only one time when online', () => {
+    const { rerender } = render(<OfflineBanner online={false} status="offline" pendingCount={2} />);
+    expect(screen.getByRole('status')).toHaveTextContent('2 registro(s) aguardando envio');
+    rerender(<OfflineBanner online status="idle" pendingCount={2} />);
+    expect(screen.getAllByText('2 registro(s) aguardando envio')).toHaveLength(1);
+  });
+
   it('shows the error with retry and discard', async () => {
     const onRetry = vi.fn();
     const onDiscard = vi.fn();

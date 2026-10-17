@@ -16,6 +16,7 @@ describe('workoutSessionStore', () => {
     store.getState().addSet({
       id: 'set1',
       sheetExerciseId: 'e1',
+      exerciseId: 'ex1',
       setNumber: 1,
       reps: 10,
       load: 20,
@@ -24,6 +25,7 @@ describe('workoutSessionStore', () => {
     store.getState().addSet({
       id: 'set1',
       sheetExerciseId: 'e1',
+      exerciseId: 'ex1',
       setNumber: 1,
       reps: 99,
       load: 99,

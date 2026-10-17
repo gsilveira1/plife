@@ -28,9 +28,7 @@ export const ProblemDetails = z.object({
   /** Machine-readable error code, for example `PIN_LOCKED` or `PLAN_LIMIT_REACHED`. */
   code: z.string().optional(),
   /** Field errors from Zod validation. */
-  errors: z
-    .array(z.object({ path: z.string(), message: z.string() }))
-    .optional(),
+  errors: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
   traceId: z.string().optional(),
 });
 export type ProblemDetails = z.infer<typeof ProblemDetails>;

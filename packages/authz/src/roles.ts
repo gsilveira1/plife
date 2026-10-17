@@ -1,7 +1,12 @@
 import type { Permission } from './permissions.js';
 import { PLATFORM_PERMISSIONS, TENANT_PERMISSIONS } from './permissions.js';
 
-export const SYSTEM_ROLE_KEYS = ['PLATFORM_ADMIN', 'PLATFORM_SUPPORT', 'TENANT_OWNER', 'TRAINER'] as const;
+export const SYSTEM_ROLE_KEYS = [
+  'PLATFORM_ADMIN',
+  'PLATFORM_SUPPORT',
+  'TENANT_OWNER',
+  'TRAINER',
+] as const;
 export type SystemRoleKey = (typeof SYSTEM_ROLE_KEYS)[number];
 
 export interface SystemRoleDefinition {
@@ -78,7 +83,10 @@ export function permissionsOf(roleKeys: readonly string[]): Permission[] {
   return [...out];
 }
 
-export function hasPermission(granted: ReadonlySet<string> | readonly string[], required: Permission): boolean {
+export function hasPermission(
+  granted: ReadonlySet<string> | readonly string[],
+  required: Permission,
+): boolean {
   const set = granted instanceof Set ? granted : new Set(granted);
   if (set.has(required)) return true;
   // `:tenant` scope implies `:own` scope for reads.

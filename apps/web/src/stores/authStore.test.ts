@@ -101,12 +101,10 @@ describe('authStore', () => {
 
   it('isPlatformMember() reads the membership scope', () => {
     const store = makeStore();
-    store
-      .getState()
-      .setSession('tok', 900, {
-        ...user,
-        memberships: [{ ...user.memberships[0]!, roleScope: 'PLATFORM', tenantId: null }],
-      });
+    store.getState().setSession('tok', 900, {
+      ...user,
+      memberships: [{ ...user.memberships[0]!, roleScope: 'PLATFORM', tenantId: null }],
+    });
     expect(store.getState().isPlatformMember()).toBe(true);
   });
 

@@ -13,12 +13,18 @@ export const AdminTenant = z.object({
 });
 export type AdminTenant = z.infer<typeof AdminTenant>;
 
-export const ListTenantsQuery = CursorQuery.extend({ q: z.string().trim().max(120).optional(), plan: Plan.optional() });
+export const ListTenantsQuery = CursorQuery.extend({
+  q: z.string().trim().max(120).optional(),
+  plan: Plan.optional(),
+});
 export type ListTenantsQuery = z.infer<typeof ListTenantsQuery>;
 export const TenantPage = page(AdminTenant);
 export type TenantPage = z.infer<typeof TenantPage>;
 
-export const UpdateTenantPlanRequest = z.object({ plan: Plan, reason: z.string().trim().min(3).max(500) });
+export const UpdateTenantPlanRequest = z.object({
+  plan: Plan,
+  reason: z.string().trim().min(3).max(500),
+});
 export type UpdateTenantPlanRequest = z.infer<typeof UpdateTenantPlanRequest>;
 
 /** RN05: access to a tenant with a recorded reason. The response is a short-lived access token scoped to the tenant. */
@@ -78,7 +84,10 @@ export const AdminUser = z.object({
 });
 export type AdminUser = z.infer<typeof AdminUser>;
 
-export const ListUsersQuery = CursorQuery.extend({ q: z.string().trim().max(120).optional(), tenantId: uuid.optional() });
+export const ListUsersQuery = CursorQuery.extend({
+  q: z.string().trim().max(120).optional(),
+  tenantId: uuid.optional(),
+});
 export type ListUsersQuery = z.infer<typeof ListUsersQuery>;
 export const UserPage = page(AdminUser);
 export type UserPage = z.infer<typeof UserPage>;

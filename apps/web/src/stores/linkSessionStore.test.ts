@@ -86,15 +86,13 @@ describe('linkSessionStore', () => {
 
   it('treats an expired session as absent', () => {
     const { store } = makeStore();
-    store
-      .getState()
-      .setSession(TOKEN, {
-        ...unlockResponse,
-        expiresAt: clock - 1,
-        linkType: 'CLIENT',
-        scopes: [],
-        client: unlockResponse.client,
-      } as never);
+    store.getState().setSession(TOKEN, {
+      ...unlockResponse,
+      expiresAt: clock - 1,
+      linkType: 'CLIENT',
+      scopes: [],
+      client: unlockResponse.client,
+    } as never);
     store.getState().selectToken(TOKEN);
     expect(store.getState().current()).toBeNull();
     expect(store.getState().status).toBe('idle');

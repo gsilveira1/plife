@@ -100,6 +100,8 @@ export const TrainerDashboard = z.object({
   sessionsLast7Days: z.number().int(),
   pendingAnamneses: z.number().int(),
   clientsWithoutActiveSheet: z.number().int(),
-  clientsInactiveFor14Days: z.array(z.object({ clientId: uuid, name: z.string(), lastSessionAt: isoDateTime.nullable() })),
+  clientsInactiveFor14Days: z.array(
+    z.object({ clientId: uuid, name: z.string(), lastSessionAt: isoDateTime.nullable() }),
+  ),
 });
 export type TrainerDashboard = z.infer<typeof TrainerDashboard>;

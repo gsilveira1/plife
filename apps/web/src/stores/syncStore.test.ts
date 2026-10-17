@@ -20,19 +20,17 @@ describe('syncStore', () => {
 
   it('marks error on a blocked entry', async () => {
     const store = createSyncStore();
-    await store
-      .getState()
-      .runFlush(
-        async () => ({
-          status: 'blocked',
-          sent: 0,
-          pending: 1,
-          entryId: 'a',
-          code: 'SHEET_NOT_ACTIVE',
-          message: 'x',
-        }),
-        deps,
-      );
+    await store.getState().runFlush(
+      async () => ({
+        status: 'blocked',
+        sent: 0,
+        pending: 1,
+        entryId: 'a',
+        code: 'SHEET_NOT_ACTIVE',
+        message: 'x',
+      }),
+      deps,
+    );
     expect(store.getState().status).toBe('error');
     expect(store.getState().lastResult).toMatchObject({ code: 'SHEET_NOT_ACTIVE' });
   });

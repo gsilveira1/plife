@@ -2,13 +2,13 @@ import { z } from 'zod';
 import { uuid, isoDateTime } from './common.js';
 import { Plan, RoleScope } from './enums.js';
 
-export const Email = z.email().max(254).transform((v) => v.trim().toLowerCase());
+export const Email = z
+  .email()
+  .max(254)
+  .transform((v) => v.trim().toLowerCase());
 
 /** Password policy for admins and trainers. */
-export const Password = z
-  .string()
-  .min(10, 'A senha deve ter pelo menos 10 caracteres')
-  .max(128);
+export const Password = z.string().min(10, 'A senha deve ter pelo menos 10 caracteres').max(128);
 
 export const RegisterTrainerRequest = z.object({
   name: z.string().trim().min(2).max(120),
@@ -110,9 +110,7 @@ export const AccessTokenClaims = z.object({
   tenantId: uuid.nullable(),
   roleIds: z.array(uuid),
   /** Present when a platform admin accesses a tenant with a recorded reason (RN05). */
-  impersonation: z
-    .object({ auditId: uuid, reason: z.string(), expiresAt: isoDateTime })
-    .optional(),
+  impersonation: z.object({ auditId: uuid, reason: z.string(), expiresAt: isoDateTime }).optional(),
   iat: z.number(),
   exp: z.number(),
   iss: z.string(),

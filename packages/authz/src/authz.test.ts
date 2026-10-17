@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { hasPermission, isPermission, PERMISSIONS, permissionsOf, SYSTEM_ROLES, LINK_SCOPES } from './index.js';
+import {
+  hasPermission,
+  isPermission,
+  PERMISSIONS,
+  permissionsOf,
+  SYSTEM_ROLES,
+  LINK_SCOPES,
+} from './index.js';
 
 describe('authz catalogue', () => {
   it('has unique permissions in the expected format', () => {

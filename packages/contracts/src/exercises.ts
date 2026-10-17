@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { CursorQuery, isoDateTime, page, uuid } from './common.js';
-import { Equipment, ExerciseCategory, ExerciseForce, ExerciseLevel, ExerciseMechanic, MuscleGroup } from './enums.js';
+import {
+  Equipment,
+  ExerciseCategory,
+  ExerciseForce,
+  ExerciseLevel,
+  ExerciseMechanic,
+  MuscleGroup,
+} from './enums.js';
 
 export const Exercise = z.object({
   id: uuid,

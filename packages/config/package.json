@@ -10,7 +10,10 @@
     "./tsconfig.browser.json": "./tsconfig.browser.json",
     "./eslint": "./eslint.config.js"
   },
-  "files": ["tsconfig.*.json", "eslint.config.js"],
+  "files": [
+    "tsconfig.*.json",
+    "eslint.config.js"
+  ],
   "dependencies": {
     "@eslint/js": "^9.39.5",
     "eslint": "^9.39.5",

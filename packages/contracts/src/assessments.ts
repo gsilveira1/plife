@@ -147,7 +147,11 @@ export type SkinfoldEvolution = z.infer<typeof SkinfoldEvolution>;
 export const CreateUploadRequest = z.object({
   purpose: z.enum(['POSTURE_PHOTO', 'EXERCISE_MEDIA']),
   contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']),
-  sizeBytes: z.number().int().min(1).max(25 * 1024 * 1024),
+  sizeBytes: z
+    .number()
+    .int()
+    .min(1)
+    .max(25 * 1024 * 1024),
 });
 export type CreateUploadRequest = z.infer<typeof CreateUploadRequest>;
 

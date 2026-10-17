@@ -6,35 +6,29 @@ import { createWorkoutSessionStore } from './workoutSessionStore.ts';
 describe('workoutSessionStore', () => {
   it('starts, appends sets without overwrite, and finishes', () => {
     const store = createWorkoutSessionStore();
-    store
-      .getState()
-      .start({
-        sessionId: 's1',
-        sheetId: 'sh1',
-        workoutId: 'w1',
-        mode: 'SELF_GUIDED',
-        startedAt: 10,
-      });
-    store
-      .getState()
-      .addSet({
-        id: 'set1',
-        sheetExerciseId: 'e1',
-        setNumber: 1,
-        reps: 10,
-        load: 20,
-        loggedAt: 11,
-      });
-    store
-      .getState()
-      .addSet({
-        id: 'set1',
-        sheetExerciseId: 'e1',
-        setNumber: 1,
-        reps: 99,
-        load: 99,
-        loggedAt: 12,
-      });
+    store.getState().start({
+      sessionId: 's1',
+      sheetId: 'sh1',
+      workoutId: 'w1',
+      mode: 'SELF_GUIDED',
+      startedAt: 10,
+    });
+    store.getState().addSet({
+      id: 'set1',
+      sheetExerciseId: 'e1',
+      setNumber: 1,
+      reps: 10,
+      load: 20,
+      loggedAt: 11,
+    });
+    store.getState().addSet({
+      id: 'set1',
+      sheetExerciseId: 'e1',
+      setNumber: 1,
+      reps: 99,
+      load: 99,
+      loggedAt: 12,
+    });
     expect(store.getState().sets).toHaveLength(1);
     expect(store.getState().sets[0]?.reps).toBe(10);
     store.getState().finish();
@@ -46,15 +40,13 @@ describe('workoutSessionStore', () => {
     const storage = createDexieStorage(() => db);
     const store = createWorkoutSessionStore(storage, 'test:workout');
     await vi.waitFor(() => expect(store.persist.hasHydrated()).toBe(true));
-    store
-      .getState()
-      .start({
-        sessionId: 's1',
-        sheetId: 'sh1',
-        workoutId: 'w1',
-        mode: 'IN_PERSON',
-        startedAt: 10,
-      });
+    store.getState().start({
+      sessionId: 's1',
+      sheetId: 'sh1',
+      workoutId: 'w1',
+      mode: 'IN_PERSON',
+      startedAt: 10,
+    });
     await vi.waitFor(async () =>
       expect(await storage.getItem('test:workout')).toContain('"sessionId":"s1"'),
     );

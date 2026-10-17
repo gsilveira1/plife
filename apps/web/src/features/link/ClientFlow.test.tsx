@@ -99,13 +99,11 @@ describe('ClientFlow', () => {
 
   it('shows the Avaliações tab only when an entitlement is on', async () => {
     container.linkSessionStore.getState().selectToken(TOKEN);
-    container.linkSessionStore
-      .getState()
-      .setSession(TOKEN, {
-        ...unlock,
-        expiresAt: Date.now() + 1000,
-        consentRequired: false,
-      } as never);
+    container.linkSessionStore.getState().setSession(TOKEN, {
+      ...unlock,
+      expiresAt: Date.now() + 1000,
+      consentRequired: false,
+    } as never);
     get.mockResolvedValue({
       ...sheetResponse,
       entitlements: { POSTURE_ASSESSMENT: true, SKINFOLD_ASSESSMENT: false },
@@ -151,14 +149,12 @@ describe('ClientFlow', () => {
 
   it('opens the anamnesis shell for an ANAMNESIS link', async () => {
     container.linkSessionStore.getState().selectToken(TOKEN);
-    container.linkSessionStore
-      .getState()
-      .setSession(TOKEN, {
-        ...unlock,
-        linkType: 'ANAMNESIS',
-        expiresAt: Date.now() + 1000,
-        consentRequired: false,
-      } as never);
+    container.linkSessionStore.getState().setSession(TOKEN, {
+      ...unlock,
+      linkType: 'ANAMNESIS',
+      expiresAt: Date.now() + 1000,
+      consentRequired: false,
+    } as never);
     renderFlow(TOKEN);
     expect(await screen.findByText('Anamnese')).toBeInTheDocument();
   });

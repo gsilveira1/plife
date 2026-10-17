@@ -3,7 +3,15 @@ import { CursorQuery, isoDateTime, page, uuid } from './common.js';
 import { AnamnesisStatus, ClientModality } from './enums.js';
 
 /** Question types of an anamnesis template (section 8.4). */
-export const QuestionType = z.enum(['BOOLEAN', 'TEXT', 'LONG_TEXT', 'NUMBER', 'DATE', 'CHOICE', 'MULTI_CHOICE']);
+export const QuestionType = z.enum([
+  'BOOLEAN',
+  'TEXT',
+  'LONG_TEXT',
+  'NUMBER',
+  'DATE',
+  'CHOICE',
+  'MULTI_CHOICE',
+]);
 export type QuestionType = z.infer<typeof QuestionType>;
 
 export const QuestionId = z.string().regex(/^[a-z0-9_.-]{1,64}$/);
@@ -13,7 +21,12 @@ export const ShowIf = z.object({
   /** Show only for these modalities (uses the modality recorded on the request). */
   modality: z.array(ClientModality).min(1).optional(),
   /** Show only when the answer of another question equals one of these values. */
-  answer: z.object({ questionId: QuestionId, equals: z.array(z.union([z.string(), z.boolean(), z.number()])) }).optional(),
+  answer: z
+    .object({
+      questionId: QuestionId,
+      equals: z.array(z.union([z.string(), z.boolean(), z.number()])),
+    })
+    .optional(),
 });
 export type ShowIf = z.infer<typeof ShowIf>;
 
@@ -23,7 +36,9 @@ export const Question = z.object({
   help: z.string().max(1000).optional(),
   type: QuestionType,
   required: z.boolean().default(false),
-  options: z.array(z.object({ value: z.string().min(1).max(100), label: z.string().min(1).max(200) })).optional(),
+  options: z
+    .array(z.object({ value: z.string().min(1).max(100), label: z.string().min(1).max(200) }))
+    .optional(),
   showIf: ShowIf.optional(),
   /** RN38: a `true` answer raises the medical clearance alert. */
   medicalFlag: z.boolean().default(false),
@@ -69,7 +84,12 @@ export const RequestAnamnesisRequest = z.object({
 });
 export type RequestAnamnesisRequest = z.infer<typeof RequestAnamnesisRequest>;
 
-export const AnswerValue = z.union([z.string().max(4000), z.boolean(), z.number(), z.array(z.string().max(100)).max(50)]);
+export const AnswerValue = z.union([
+  z.string().max(4000),
+  z.boolean(),
+  z.number(),
+  z.array(z.string().max(100)).max(50),
+]);
 export type AnswerValue = z.infer<typeof AnswerValue>;
 
 export const AnamnesisAnswers = z.record(QuestionId, AnswerValue);

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CreateClientRequest, LoginResponse, Pin, SkinfoldInput, UnlockRequest, POSTURE_CHECKLIST } from './index.js';
+import {
+  CreateClientRequest,
+  LoginResponse,
+  Pin,
+  SkinfoldInput,
+  UnlockRequest,
+  POSTURE_CHECKLIST,
+} from './index.js';
 
 describe('contracts', () => {
   it('accepts a valid client', () => {
@@ -28,12 +35,25 @@ describe('contracts', () => {
       ageYears: 34,
       heightCm: 170,
       weightKg: 52,
-      folds: { chest: 5, triceps: 7, midaxillary: 3, subscapular: 5, thigh: 10, suprailiac: 3, abdominal: 11 },
+      folds: {
+        chest: 5,
+        triceps: 7,
+        midaxillary: 3,
+        subscapular: 5,
+        thigh: 10,
+        suprailiac: 3,
+        abdominal: 11,
+      },
     };
     expect(SkinfoldInput.safeParse(input).success).toBe(true);
   });
 
   it('lists deviations for every posture view', () => {
-    expect(Object.keys(POSTURE_CHECKLIST)).toEqual(['ANTERIOR', 'POSTERIOR', 'LATERAL_R', 'LATERAL_L']);
+    expect(Object.keys(POSTURE_CHECKLIST)).toEqual([
+      'ANTERIOR',
+      'POSTERIOR',
+      'LATERAL_R',
+      'LATERAL_L',
+    ]);
   });
 });

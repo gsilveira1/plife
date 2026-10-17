@@ -60,7 +60,11 @@ export function isPermission(value: string): value is Permission {
 }
 
 /** Permissions that only make sense on the platform scope. */
-export const PLATFORM_PERMISSIONS = PERMISSIONS.filter((p) => p.startsWith('platform:')) as readonly Permission[];
+export const PLATFORM_PERMISSIONS = PERMISSIONS.filter((p) =>
+  p.startsWith('platform:'),
+) as readonly Permission[];
 
 /** Permissions that only make sense inside a tenant. */
-export const TENANT_PERMISSIONS = PERMISSIONS.filter((p) => !p.startsWith('platform:')) as readonly Permission[];
+export const TENANT_PERMISSIONS = PERMISSIONS.filter(
+  (p) => !p.startsWith('platform:'),
+) as readonly Permission[];

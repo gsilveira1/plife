@@ -84,7 +84,16 @@ export type SheetSummary = z.infer<typeof SheetSummary>;
 
 /** Sheet with the exercises it references, so a client can render it offline. */
 export const SheetWithExercises = Sheet.extend({
-  exercises: z.array(Exercise.pick({ id: true, name: true, equipment: true, primaryMuscles: true, instructions: true, mediaUrl: true })),
+  exercises: z.array(
+    Exercise.pick({
+      id: true,
+      name: true,
+      equipment: true,
+      primaryMuscles: true,
+      instructions: true,
+      mediaUrl: true,
+    }),
+  ),
 });
 export type SheetWithExercises = z.infer<typeof SheetWithExercises>;
 

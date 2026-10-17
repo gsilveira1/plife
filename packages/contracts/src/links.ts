@@ -115,6 +115,13 @@ export const LinkManifest = z.object({
   display: z.literal('standalone'),
   background_color: z.string(),
   theme_color: z.string(),
-  icons: z.array(z.object({ src: z.string(), sizes: z.string(), type: z.string(), purpose: z.string().optional() })),
+  icons: z.array(
+    z.object({
+      src: z.string(),
+      sizes: z.string(),
+      type: z.string(),
+      purpose: z.string().optional(),
+    }),
+  ),
 });
 export type LinkManifest = z.infer<typeof LinkManifest>;

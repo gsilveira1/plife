@@ -2,17 +2,31 @@
   "name": "@personallife/api-client",
   "version": "0.1.0",
   "private": true,
+  "description": "Typed HTTP client of the PersonalLife API for the PWA",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js", "default": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src",
-    "test": "vitest run --passWithNoTests"
+    "lint": "eslint src scripts",
+    "test": "vitest run",
+    "openapi:report": "node scripts/generate.ts"
   },
-  "dependencies": { "@personallife/contracts": "workspace:*" },
+  "dependencies": {
+    "@personallife/contracts": "workspace:*",
+    "zod": "^4.6.7"
+  },
   "devDependencies": {
     "@personallife/config": "workspace:*",
     "@types/node": "^24.19.2",

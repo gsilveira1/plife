@@ -45,6 +45,23 @@ describe('uiStore', () => {
     expect(createUiStore(storage).getState().theme).toBe('dark');
   });
 
+  it('changes the theme-color meta tag with the theme', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.dataset.light = 'hsl(168 70% 26%)';
+    meta.dataset.dark = 'hsl(220 18% 9%)';
+    meta.content = meta.dataset.light;
+    document.head.append(meta);
+    try {
+      applyThemeToDocument('dark');
+      expect(meta.content).toBe('hsl(220 18% 9%)');
+      applyThemeToDocument('light');
+      expect(meta.content).toBe('hsl(168 70% 26%)');
+    } finally {
+      meta.remove();
+    }
+  });
+
   it('resolves the system theme with matchMedia', () => {
     applyThemeToDocument('system');
     expect(document.documentElement.dataset.theme).toBe('light');

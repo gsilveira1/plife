@@ -50,6 +50,10 @@ export function applyThemeToDocument(
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
   const resolved = theme === 'system' ? (prefersDark ? 'dark' : 'light') : theme;
   doc.documentElement.dataset.theme = resolved;
+  // Base.astro puts the light and dark colors of the area on the meta tag.
+  const meta = doc.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const color = meta?.dataset[resolved];
+  if (meta && color) meta.content = color;
 }
 
 export function readStoredTheme(

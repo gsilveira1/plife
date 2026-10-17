@@ -1,0 +1,33 @@
+# Ephemeral PostgreSQL for a pull request preview (section 12.1, "Preview por PR").
+# No volume: the data lives only while the machine exists. infra/scripts/preview.sh
+# deploys it with --app personallife-pr-<n>-db and destroys it when the PR closes.
+
+app = "personallife-db-preview"
+primary_region = "gru"
+kill_signal = "SIGINT"
+kill_timeout = "20s"
+
+[build]
+  dockerfile = "infra/fly/db/Dockerfile"
+
+[env]
+  PGDATA = "/var/lib/postgresql/data/pgdata"
+  POSTGRES_DB = "personallife"
+  POSTGRES_USER = "postgres"
+  TZ = "UTC"
+  # No WAL-G secrets in a preview. The entrypoint logs a warning and starts.
+  BACKUPS_REQUIRED = "false"
+  PG_SHARED_BUFFERS = "64MB"
+  PG_MAX_CONNECTIONS = "40"
+
+[checks]
+  [checks.postgres]
+    type = "tcp"
+    port = 5432
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "30s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

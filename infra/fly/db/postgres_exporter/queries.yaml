@@ -1,0 +1,42 @@
+# Custom queries of postgres_exporter (--extend.query-path).
+# Metrics for the alerts of section 12.2, item 5: backup age and restore-test age.
+# The table ops.backup_runs is written by backup.sh and restore-test.sh.
+
+personallife_backup:
+  query: |
+    SELECT kind,
+           extract(epoch FROM (now() - max(finished_at) FILTER (WHERE status = 'ok')))::bigint AS last_ok_age_seconds,
+           count(*) FILTER (WHERE status = 'failed' AND finished_at > now() - interval '7 days') AS failed_last_7d
+    FROM ops.backup_runs
+    GROUP BY kind
+  master: true
+  cache_seconds: 60
+  metrics:
+    - kind:
+        usage: "LABEL"
+        description: "base-backup or restore-test"
+    - last_ok_age_seconds:
+        usage: "GAUGE"
+        description: "Seconds since the last successful run of this kind"
+    - failed_last_7d:
+        usage: "GAUGE"
+        description: "Failed runs in the last 7 days"
+
+personallife_archiver:
+  query: |
+    SELECT archived_count,
+           failed_count,
+           extract(epoch FROM (now() - coalesce(last_archived_time, '1970-01-01')))::bigint AS last_archived_age_seconds
+    FROM pg_stat_archiver
+  master: true
+  cache_seconds: 30
+  metrics:
+    - archived_count:
+        usage: "COUNTER"
+        description: "WAL segments archived"
+    - failed_count:
+        usage: "COUNTER"
+        description: "Failed WAL archive attempts"
+    - last_archived_age_seconds:
+        usage: "GAUGE"
+        description: "Seconds since the last archived WAL segment"

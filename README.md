@@ -40,6 +40,31 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:int && pnpm 
 - `pnpm test:e2e` needs a deployed web app (`E2E_BASE_URL`). `pnpm test:load` needs `API_URL` and Docker.
 - CI runs the same gate in this order: static, unit, integration and BDD, build with the OpenAPI diff, Docker images, preview with the E2E smoke (`.github/workflows/ci.yml`).
 
+## Operations: scheduled jobs
+
+The API process runs the scheduled jobs with pg-boss (schema `pgboss`). Each schedule sends a primary job. The primary job sends one child job for each tenant.
+
+| Job                 | Default schedule (UTC)  | Work of each child job                                                              |
+| ------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
+| `anamnesis.expire`  | `5 * * * *` (each hour) | Marks the pending anamneses after `expiresAt` as `EXPIRED` and revokes their links. |
+| `clients.anonymize` | `30 3 * * *` (each day) | Anonymizes the clients deleted more than `CLIENT_RETENTION_DAYS` days ago (LGPD).   |
+| `idempotency.purge` | `15 4 * * *` (each day) | Deletes the expired `idempotency_keys` rows. One more child job for the platform.   |
+
+- Configuration: the `JOBS_*` variables in `apps/api/.env.example`. `JOBS_ENABLED=false` stops the runner. The default is `false` only when `NODE_ENV=test`.
+- Install: the deploy step `pnpm --filter @personallife/api db:release` runs the migrations and then `db:jobs:install`, with `DATABASE_URL_MIGRATE`. Locally, `infra/scripts/dev.sh migrate` does the two steps.
+- Each tenant runs one time in each window (the UTC hour for `anamnesis.expire`, the UTC day for the other jobs). A second run in the same window skips the tenants that already ran.
+- Retries: only transient database errors, `JOBS_RETRY_LIMIT` times. Then the job goes to the queue `<type>.dlq`. Watch the metrics `personallife.jobs.runs` (`job.outcome=deadletter`) and `personallife.jobs.runtime_errors`.
+- Shutdown: on `SIGTERM` the runner waits `JOBS_SHUTDOWN_TIMEOUT_SECONDS` for the active jobs before Prisma disconnects.
+
+To trigger a job by hand, build the API and send the primary job. A running API worker does the work.
+
+1. Run `pnpm --filter "@personallife/api..." build`.
+2. Run `pnpm --filter @personallife/api jobs:run anamnesis.expire` with `DATABASE_URL` of the API. On Fly, run `flyctl ssh console --app personallife-api -C "pnpm jobs:run anamnesis.expire"`.
+3. To run again in a window that already ran, give a new window label: `pnpm --filter @personallife/api jobs:run clients.anonymize manual-1`.
+4. Read the result in the API log (`job completed`, with the counts) or in `pgboss.job` (`state`, `output`).
+
+The command prints `jobId: null` when a primary job of the same type is already queued or active.
+
 ## Layout of the monorepo
 
 | Path                   | Content                                                                           |

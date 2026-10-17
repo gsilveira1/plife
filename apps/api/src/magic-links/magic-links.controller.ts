@@ -18,6 +18,7 @@ import {
 } from '@nestjs/swagger';
 import type { LinkCreated } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
+import { SkipIdempotency } from '../common/decorators/skip-idempotency.decorator';
 import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
 import { LinkCreatedDto, ProblemDetailsDto } from '../common/response-dtos';
 import { SetPinDto } from './dto';
@@ -43,6 +44,8 @@ export class MagicLinksController {
   @RequirePermission('link:create')
   @Post('clients/:id/link')
   @HttpCode(201)
+  // The response holds the plain link URL: never store it for an Idempotency-Key replay (S3/A7).
+  @SkipIdempotency()
   @ApiOperation({
     summary: 'Creates or regenerates the CLIENT link. The plain URL is returned only here.',
   })

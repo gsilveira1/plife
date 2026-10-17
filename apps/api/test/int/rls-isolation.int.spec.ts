@@ -207,6 +207,7 @@ async function createFixture(db: TestDatabase): Promise<Set<string>> {
       requestHash: 'h',
       statusCode: 200,
       response: {},
+      expiresAt: new Date(Date.now() + 24 * 3600 * 1000),
     },
   });
   add('IdempotencyKey');

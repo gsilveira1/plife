@@ -7,7 +7,6 @@ import type {
   WorkoutExercise,
   WorkoutSheet,
 } from '../generated/prisma/client';
-import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 
 /** Sheet row with its workouts and items, as the session rules need it. */
@@ -60,11 +59,11 @@ export function toSheetDto(row: SheetRow): Sheet {
  */
 @Injectable()
 export class SheetReadRepository {
-  constructor(private readonly prisma: PrismaService) {}
-
-  /** The ACTIVE sheet of the client (RN08) with the exercises it references, or null (RN18). */
-  async activeSheetOf(tenantId: string, clientId: string): Promise<SheetWithExercises | null> {
-    const db = this.prisma.forTenant(tenantId);
+  /**
+   * The ACTIVE sheet of the client (RN08) with the exercises it references, or null (RN18).
+   * The caller gives its transaction, so the reads of one use case share one connection (A4).
+   */
+  async activeSheetOf(db: TenantTx, clientId: string): Promise<SheetWithExercises | null> {
     const row = await db.workoutSheet.findFirst({
       where: { clientId, status: 'ACTIVE' },
       include: SHEET_INCLUDE,

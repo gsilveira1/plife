@@ -89,49 +89,53 @@ export class TrainingLogsService {
   // Client link
   // ---------------------------------------------------------------------------
 
-  /** `GET /link/sheet`: the active sheet, the workout of the day (RN21), the open session (RN22). */
-  async linkSheet(principal: LinkPrincipal): Promise<LinkSheetResponse> {
-    const db = this.prisma.forTenant(principal.tenantId);
+  /**
+   * `GET /link/sheet`: the active sheet, the workout of the day (RN21), the open session (RN22).
+   * All the reads run in one transaction: one connection and one `set_config` (review finding A4).
+   */
+  linkSheet(principal: LinkPrincipal): Promise<LinkSheetResponse> {
     const clientId = principal.clientId;
-    const sheet = await this.sheets.activeSheetOf(principal.tenantId, clientId);
-    let nextWorkoutId: string | null = null;
-    let openSession: LinkSheetResponse['openSession'] = null;
-    if (sheet) {
-      const lastFinished = await db.trainingSession.findFirst({
-        where: { clientId, sheetId: sheet.id, finishedAt: { not: null } },
-        orderBy: [{ finishedAt: 'desc' }, { id: 'desc' }],
-        select: { workoutId: true },
-      });
-      nextWorkoutId = nextWorkoutIdOf(sheet.workouts, lastFinished?.workoutId ?? null);
-      const open = await db.trainingSession.findFirst({
-        where: { clientId, sheetId: sheet.id, finishedAt: null },
+    return this.prisma.forTenant(principal.tenantId).$transaction(async (tx) => {
+      const sheet = await this.sheets.activeSheetOf(tx, clientId);
+      let nextWorkoutId: string | null = null;
+      let openSession: LinkSheetResponse['openSession'] = null;
+      if (sheet) {
+        const lastFinished = await tx.trainingSession.findFirst({
+          where: { clientId, sheetId: sheet.id, finishedAt: { not: null } },
+          orderBy: [{ finishedAt: 'desc' }, { id: 'desc' }],
+          select: { workoutId: true },
+        });
+        nextWorkoutId = nextWorkoutIdOf(sheet.workouts, lastFinished?.workoutId ?? null);
+        const open = await tx.trainingSession.findFirst({
+          where: { clientId, sheetId: sheet.id, finishedAt: null },
+          orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+          include: SESSION_SUMMARY_INCLUDE,
+        });
+        openSession = open ? toRecentSessionDto(open) : null;
+      }
+      const recent = await tx.trainingSession.findMany({
+        where: { clientId },
         orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+        take: RECENT_SESSIONS,
         include: SESSION_SUMMARY_INCLUDE,
       });
-      openSession = open ? toRecentSessionDto(open) : null;
-    }
-    const recent = await db.trainingSession.findMany({
-      where: { clientId },
-      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
-      take: RECENT_SESSIONS,
-      include: SESSION_SUMMARY_INCLUDE,
+      const entitlements = await tx.clientEntitlement.findMany({
+        where: { clientId },
+        select: { feature: true, enabled: true },
+      });
+      const enabled = (feature: 'POSTURE_ASSESSMENT' | 'SKINFOLD_ASSESSMENT') =>
+        entitlements.some((e) => e.feature === feature && e.enabled);
+      return {
+        sheet,
+        nextWorkoutId,
+        openSession,
+        recentSessions: recent.map(toRecentSessionDto),
+        entitlements: {
+          POSTURE_ASSESSMENT: enabled('POSTURE_ASSESSMENT'),
+          SKINFOLD_ASSESSMENT: enabled('SKINFOLD_ASSESSMENT'),
+        },
+      };
     });
-    const entitlements = await db.clientEntitlement.findMany({
-      where: { clientId },
-      select: { feature: true, enabled: true },
-    });
-    const enabled = (feature: 'POSTURE_ASSESSMENT' | 'SKINFOLD_ASSESSMENT') =>
-      entitlements.some((e) => e.feature === feature && e.enabled);
-    return {
-      sheet,
-      nextWorkoutId,
-      openSession,
-      recentSessions: recent.map(toRecentSessionDto),
-      entitlements: {
-        POSTURE_ASSESSMENT: enabled('POSTURE_ASSESSMENT'),
-        SKINFOLD_ASSESSMENT: enabled('SKINFOLD_ASSESSMENT'),
-      },
-    };
   }
 
   /** `POST /link/sessions`: the client starts a session (RN25: recorded by the link, SELF_GUIDED by default). */

@@ -1,5 +1,10 @@
-/** pt-BR texts of the client page (workout and history tabs) and of the trainer training area. */
-export const training = {
+/**
+ * pt-BR texts of the training slice. One namespace: `training`, in two parts:
+ * - `trainingClient`: the workout and history tabs of the client page.
+ * - `trainingTrainer`: the trainer dashboard, sessions, and progress pages. The client page does not
+ *   load this part.
+ */
+export const trainingClient = {
   training: {
     // Client page: workout tab
     sheetGoal: 'Objetivo: {goal}',
@@ -52,6 +57,13 @@ export const training = {
     historyRecordedByTrainer: 'Registrado pelo personal',
     modeInPerson: 'Presencial',
     modeSelfGuided: 'Sozinho',
+    // Trainer: progress
+    exerciseUnknown: 'Exercício',
+  },
+} as const;
+
+export const trainingTrainer = {
+  training: {
     // Trainer: dashboard
     dashboardTitle: 'Painel',
     dashboardSubtitle: 'Resumo dos seus clientes e treinos',
@@ -112,6 +124,5 @@ export const training = {
     chartLabel: 'Gráfico de evolução: {series}',
     chartTable: 'Tabela dos pontos do gráfico',
     backToSessions: 'Voltar aos treinos',
-    exerciseUnknown: 'Exercício',
   },
 } as const;

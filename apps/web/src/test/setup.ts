@@ -2,6 +2,12 @@ import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import { afterEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
+import { setDictionary } from '../i18n/index.ts';
+import { ptBR } from '../i18n/pt-BR.ts';
+
+// The islands register their texts at boot. Unit tests render single components: give them all texts.
+// `i18n/client-messages.test.ts` proves that the client page registers every text that it uses.
+setDictionary(ptBR);
 
 // jsdom has no `matchMedia`; components read it for the theme and the install hint.
 if (typeof window !== 'undefined' && !window.matchMedia) {

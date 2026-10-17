@@ -1,6 +1,7 @@
 /**
  * Boot sequence shared by the islands: container, theme, telemetry, online events, PWA, and outbox triggers.
  */
+import { registerMessages, type Messages } from '../i18n/index.ts';
 import { startOutboxTriggers, flush, registerBackgroundSync } from '../offline/outbox.ts';
 import { bootContainer, type Container } from '../services/container.ts';
 import type { Surface } from '../services/telemetry.ts';
@@ -12,14 +13,17 @@ export interface BootOptions {
   surface: Surface;
   /** Only the client page flushes the link outbox; the trainer area flushes the user outbox. */
   outboxScope?: 'link' | 'user';
+  /** Texts of the island in addition to the `core` texts (the client page loads only its own texts). */
+  messages: readonly Messages[];
 }
 
 const booted = new Set<Surface>();
 
-export function bootIsland({ surface, outboxScope }: BootOptions): Container {
+export function bootIsland({ surface, outboxScope, messages }: BootOptions): Container {
   const container = bootContainer(surface);
   if (booted.has(surface)) return container;
   booted.add(surface);
+  registerMessages(...messages);
 
   applyThemeToDocument(container.uiStore.getState().theme);
   container.telemetry.trackEvent('boot', {

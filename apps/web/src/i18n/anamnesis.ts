@@ -1,5 +1,54 @@
-/** pt-BR texts of the anamnesis slice (trainer pages and the client form). One namespace: `anamnesis`. */
-export const anamnesis = {
+/**
+ * pt-BR texts of the anamnesis slice. One namespace: `anamnesis`, in two parts:
+ * - `anamnesisClient`: the client form on the client page (and texts that the trainer pages also use).
+ * - `anamnesisTrainer`: the trainer pages. The client page does not load this part.
+ */
+export const anamnesisClient = {
+  anamnesis: {
+    // Trainer: list
+    expiresInDays: '{days} dia(s)',
+    expiresInHours: '{hours} h',
+    expiresInMinutes: '{minutes} min',
+    // Trainer: detail
+    noAnswer: 'Sem resposta',
+    // Trainer: templates
+    templateInvalid: 'Confira as seções e perguntas destacadas.',
+    // Client form
+    formIntro: 'Responda com calma. Suas respostas ficam salvas neste aparelho até o envio.',
+    stepOf: 'Seção {current} de {total}',
+    progressLabel: 'Progresso da anamnese',
+    sectionNav: 'Seções',
+    answerYes: 'Sim',
+    answerNo: 'Não',
+    answerRequired: 'Responda esta pergunta para continuar.',
+    answerInvalid: 'Resposta inválida.',
+    selectPlaceholder: 'Selecione…',
+    nextSection: 'Próxima seção',
+    previousSection: 'Seção anterior',
+    reviewAction: 'Revisar respostas',
+    reviewTitle: 'Revise suas respostas',
+    reviewBody: 'Você só pode enviar uma vez. Confira tudo antes de enviar.',
+    editSection: 'Editar',
+    submitAction: 'Enviar anamnese',
+    submitLoading: 'Enviando…',
+    submitConfirmTitle: 'Enviar agora?',
+    submitConfirmBody: 'Depois do envio, as respostas não podem ser alteradas por aqui.',
+    submitConfirm: 'Sim, enviar',
+    submitOffline: 'Você está sem internet. Conecte-se para enviar; suas respostas estão salvas.',
+    successTitle: 'Anamnese enviada!',
+    successBody: 'Obrigado. Seu personal vai analisar suas respostas.',
+    submittedTitle: 'Anamnese já respondida',
+    submittedBody: 'Você enviou esta anamnese em {date}. As respostas abaixo são somente leitura.',
+    expiredTitle: 'Este pedido expirou',
+    expiredBody: 'O prazo de 7 dias terminou. Peça um novo link ao seu personal.',
+    draftRestored: 'Recuperamos suas respostas salvas neste aparelho.',
+    questionsAnswered: '{answered} de {total} respondidas',
+    optionalMark: '(opcional)',
+    pendingIssues: 'Há {count} pergunta(s) obrigatória(s) sem resposta.',
+  },
+} as const;
+
+export const anamnesisTrainer = {
   anamnesis: {
     // Status
     statusPENDING: 'Aguardando resposta',
@@ -18,9 +67,6 @@ export const anamnesis = {
     requestedAt: 'Solicitada em {date}',
     submittedAt: 'Respondida em {date}',
     expiresIn: 'Expira em {time}',
-    expiresInDays: '{days} dia(s)',
-    expiresInHours: '{hours} h',
-    expiresInMinutes: '{minutes} min',
     expiredAt: 'Expirou em {date}',
     viewAnswers: 'Ver respostas',
     medicalAlertShort: 'Alerta médico',
@@ -47,7 +93,6 @@ export const anamnesis = {
     medicalAlertTitle: 'Alerta de liberação médica',
     medicalAlertBody:
       'O cliente respondeu "sim" a pelo menos uma pergunta do PAR-Q+. Avalie a necessidade de liberação médica antes de prescrever.',
-    noAnswer: 'Sem resposta',
     backToList: 'Voltar às anamneses',
     // Trainer: templates
     templatesTitle: 'Modelos de anamnese',
@@ -92,43 +137,10 @@ export const anamnesis = {
     saveTemplate: 'Salvar nova versão',
     saveTemplateLoading: 'Salvando…',
     templateSaved: 'Modelo salvo como versão {version}.',
-    templateInvalid: 'Confira as seções e perguntas destacadas.',
     templateNameRequired: 'Informe o nome do modelo.',
     sectionNeedsTitle: 'A seção precisa de título.',
     sectionNeedsQuestion: 'A seção precisa de pelo menos uma pergunta.',
     questionNeedsLabel: 'A pergunta precisa de texto.',
     questionNeedsOptions: 'Perguntas de escolha precisam de opções.',
-    // Client form
-    formIntro: 'Responda com calma. Suas respostas ficam salvas neste aparelho até o envio.',
-    stepOf: 'Seção {current} de {total}',
-    progressLabel: 'Progresso da anamnese',
-    sectionNav: 'Seções',
-    answerYes: 'Sim',
-    answerNo: 'Não',
-    answerRequired: 'Responda esta pergunta para continuar.',
-    answerInvalid: 'Resposta inválida.',
-    selectPlaceholder: 'Selecione…',
-    nextSection: 'Próxima seção',
-    previousSection: 'Seção anterior',
-    reviewAction: 'Revisar respostas',
-    reviewTitle: 'Revise suas respostas',
-    reviewBody: 'Você só pode enviar uma vez. Confira tudo antes de enviar.',
-    editSection: 'Editar',
-    submitAction: 'Enviar anamnese',
-    submitLoading: 'Enviando…',
-    submitConfirmTitle: 'Enviar agora?',
-    submitConfirmBody: 'Depois do envio, as respostas não podem ser alteradas por aqui.',
-    submitConfirm: 'Sim, enviar',
-    submitOffline: 'Você está sem internet. Conecte-se para enviar; suas respostas estão salvas.',
-    successTitle: 'Anamnese enviada!',
-    successBody: 'Obrigado. Seu personal vai analisar suas respostas.',
-    submittedTitle: 'Anamnese já respondida',
-    submittedBody: 'Você enviou esta anamnese em {date}. As respostas abaixo são somente leitura.',
-    expiredTitle: 'Este pedido expirou',
-    expiredBody: 'O prazo de 7 dias terminou. Peça um novo link ao seu personal.',
-    draftRestored: 'Recuperamos suas respostas salvas neste aparelho.',
-    questionsAnswered: '{answered} de {total} respondidas',
-    optionalMark: '(opcional)',
-    pendingIssues: 'Há {count} pergunta(s) obrigatória(s) sem resposta.',
   },
 } as const;

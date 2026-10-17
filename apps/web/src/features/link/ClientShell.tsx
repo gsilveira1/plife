@@ -102,7 +102,10 @@ function ShellFrame({ container, token }: ClientShellProps) {
         onDiscard={
           blockedEntry
             ? () => {
-                discard(blockedEntry, { owner: container.syncStore.getState().outboxOwner() })
+                discard(blockedEntry, {
+                  owner: container.syncStore.getState().outboxOwner(),
+                  telemetry: container.telemetry,
+                })
                   .then(runFlush)
                   .catch((error: unknown) => {
                     container.telemetry.trackError(error, { component: 'ClientShell.discard' });

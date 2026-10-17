@@ -7,12 +7,15 @@
  *   A network error stops the flush and keeps the entry. A retryable HTTP error (5xx, 408, 429) counts
  *   one attempt and stops. A non-retryable HTTP error stops the flush, keeps the entry, and surfaces the
  *   error so the user can discard it.
- *   A 409 `IDEMPOTENCY_KEY_REUSED` means the server already has the write: the entry is removed.
+ *   A 422 `IDEMPOTENCY_KEY_REUSED` means that the server already stored a write with this key and a
+ *   different body. A retry can never succeed, so the entry is removed and the event goes to telemetry.
+ * - Blocked entries, retries, removed entries, and discards go to telemetry (ids, counts, and codes only).
  * - `startOutboxTriggers` flushes on `online`, on `visibilitychange` (visible), on app boot,
  *   on a Background Sync message from the service worker, and registers the sync tag when available.
  */
 import type { HttpClient, HttpMethod } from '../services/http.ts';
 import { HttpError, NetworkError } from '../services/http.ts';
+import type { Telemetry } from '../services/telemetry.ts';
 import { getDb, type OutboxEntry, type PersonalLifeDb } from './db.ts';
 
 export const OUTBOX_SYNC_TAG = 'personallife-outbox';
@@ -50,6 +53,7 @@ export interface OutboxDeps {
   scope?: OutboxEntry['scope'];
   /** Key of the current link session. Only `link` entries of this owner are sent. */
   owner?: string | null;
+  telemetry?: Telemetry;
   onProgress?: (pending: number) => void;
 }
 
@@ -61,6 +65,16 @@ function uuid(): string {
     const r = (Math.random() * 16) | 0;
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
   });
+}
+
+/** Short id of an entry for telemetry. The scrubber redacts long token-like values. */
+export function telemetryId(id: string): string {
+  return id.slice(0, 8);
+}
+
+/** Path template for telemetry: ids become `:id`. */
+export function telemetryPath(path: string): string {
+  return path.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id');
 }
 
 /** True when `owner` may send or discard the entry. */
@@ -112,6 +126,7 @@ export interface DiscardOptions {
   db?: () => PersonalLifeDb;
   /** Current link session. A session can discard only its own entries. */
   owner: string | null;
+  telemetry?: Telemetry;
 }
 
 /** Removes one entry after the user decides to give it up. Throws if the entry is of another session. */
@@ -122,6 +137,11 @@ export async function discard(id: string, options: DiscardOptions): Promise<void
   if (!ownedBy(entry, options.owner))
     throw new Error('The outbox entry belongs to another session and cannot be discarded');
   await db().outbox.delete(id);
+  options.telemetry?.trackEvent('outbox.discard', {
+    'outbox.entry': telemetryId(entry.id),
+    'http.method': entry.method,
+    'http.path': telemetryPath(entry.path),
+  });
 }
 
 const inFlight = new Map<string, Promise<FlushResult>>();
@@ -142,6 +162,8 @@ async function run(deps: OutboxDeps): Promise<FlushResult> {
   const db = deps.db ?? getDb;
   let all = await db().outbox.orderBy('createdAt').toArray();
   if (deps.scope) all = all.filter((e) => e.scope === deps.scope);
+  const orphans = all.filter((e) => e.scope === 'link' && e.owner === null).length;
+  if (orphans > 0) deps.telemetry?.trackEvent('outbox.orphaned', { 'outbox.size': orphans });
   const entries = all.filter((e) => ownedBy(e, deps.owner));
   if (entries.length === 0) return { status: 'idle', sent: 0 };
   let sent = 0;
@@ -159,21 +181,33 @@ async function run(deps: OutboxDeps): Promise<FlushResult> {
       if (error instanceof NetworkError) {
         return { status: 'offline', sent, pending };
       }
+      const attributes = {
+        'outbox.entry': telemetryId(entry.id),
+        'outbox.size': pending,
+        'http.method': entry.method,
+        'http.path': telemetryPath(entry.path),
+        'http.status': error instanceof HttpError ? error.status : undefined,
+        'error.code': error instanceof HttpError ? error.code : undefined,
+      };
       if (error instanceof HttpError && error.code === 'IDEMPOTENCY_KEY_REUSED') {
-        // The server already has this write (an earlier attempt got lost after the server stored it).
+        // The server keeps a different write under this key (422). The stored write wins.
         await db().outbox.delete(entry.id);
+        deps.telemetry?.trackEvent('outbox.key-reused', attributes);
         sent += 1;
         continue;
       }
       const message = error instanceof Error ? error.message : String(error);
       await db().outbox.update(entry.id, { attempts: entry.attempts + 1, lastError: message });
       if (error instanceof HttpError && error.retryable) {
+        deps.telemetry?.trackEvent('outbox.retry-later', attributes);
         return { status: 'retry-later', sent, pending, entryId: entry.id, message };
       }
-      console.error('[outbox] entry blocked by a non-retryable error', {
-        entryId: entry.id,
-        message,
-      });
+      if (deps.telemetry) deps.telemetry.trackError(error, { ...attributes, component: 'outbox' });
+      else
+        console.error('[outbox] entry blocked by a non-retryable error', {
+          entryId: entry.id,
+          message,
+        });
       return {
         status: 'blocked',
         sent,

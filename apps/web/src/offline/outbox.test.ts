@@ -8,6 +8,7 @@ import {
   type HttpMethod,
   type RequestOptions,
 } from '../services/http.ts';
+import { noopTelemetry } from '../services/telemetry.ts';
 
 let db: PersonalLifeDb;
 const OWNER = 'link-token-a';
@@ -128,10 +129,10 @@ describe('flush()', () => {
     expect(await pendingCount(() => db)).toBe(1);
   });
 
-  it('treats IDEMPOTENCY_KEY_REUSED as already sent', async () => {
+  it('removes the entry on a 422 IDEMPOTENCY_KEY_REUSED (a retry can never succeed)', async () => {
     await enqueue({ method: 'POST', path: '/a', owner: OWNER }, () => db);
     const http = makeHttp(async () => {
-      throw problem(409, 'IDEMPOTENCY_KEY_REUSED');
+      throw problem(422, 'IDEMPOTENCY_KEY_REUSED');
     });
     expect(await flush({ db: () => db, owner: OWNER, http })).toEqual({ status: 'done', sent: 1 });
     expect(await pendingCount(() => db)).toBe(0);
@@ -285,6 +286,101 @@ describe('shared tablet: entries are bound to the link session that made them (A
     ]);
     expect(ra).toEqual({ status: 'done', sent: 2 });
     expect(rb).toEqual({ status: 'done', sent: 1 });
+  });
+});
+
+describe('outbox telemetry (A11)', () => {
+  function spyTelemetry() {
+    const telemetry = noopTelemetry();
+    const trackEvent = vi.spyOn(telemetry, 'trackEvent');
+    const trackError = vi.spyOn(telemetry, 'trackError');
+    return { telemetry, trackEvent, trackError };
+  }
+  const SET_PATH = '/v1/link/sessions/12345678-1234-4123-8123-123456789abc/sets';
+
+  it('reports a blocked entry with ids, counts, and the error code only', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { telemetry, trackError } = spyTelemetry();
+    await enqueue(
+      {
+        method: 'POST',
+        path: SET_PATH,
+        owner: OWNER,
+        id: 'abcdef12-0000-4000-8000-000000000001',
+        body: { reps: 10 },
+      },
+      () => db,
+    );
+    const result = await flush({
+      db: () => db,
+      owner: OWNER,
+      telemetry,
+      http: makeHttp(async () => {
+        throw problem(409, 'SESSION_FINISHED');
+      }),
+    });
+    expect(result.status).toBe('blocked');
+    expect(trackError).toHaveBeenCalledWith(expect.any(HttpError), {
+      component: 'outbox',
+      'outbox.entry': 'abcdef12',
+      'outbox.size': 1,
+      'http.method': 'POST',
+      'http.path': '/v1/link/sessions/:id/sets',
+      'http.status': 409,
+      'error.code': 'SESSION_FINISHED',
+    });
+    const event = telemetry.buffer.find((e) => e.name === 'error');
+    expect(JSON.stringify(event)).not.toContain(OWNER);
+    expect(JSON.stringify(event)).not.toContain('reps');
+    error.mockRestore();
+  });
+
+  it('reports a retry and a removed entry with a reused key', async () => {
+    const { telemetry, trackEvent } = spyTelemetry();
+    await enqueue({ method: 'POST', path: '/a', owner: OWNER, id: 'r1' }, () => db);
+    await flush({
+      db: () => db,
+      owner: OWNER,
+      telemetry,
+      http: makeHttp(async () => {
+        throw problem(503, 'INTERNAL');
+      }),
+    });
+    expect(trackEvent).toHaveBeenCalledWith(
+      'outbox.retry-later',
+      expect.objectContaining({ 'outbox.entry': 'r1', 'http.status': 503 }),
+    );
+    await flush({
+      db: () => db,
+      owner: OWNER,
+      telemetry,
+      http: makeHttp(async () => {
+        throw problem(422, 'IDEMPOTENCY_KEY_REUSED');
+      }),
+    });
+    expect(trackEvent).toHaveBeenCalledWith(
+      'outbox.key-reused',
+      expect.objectContaining({ 'outbox.entry': 'r1', 'error.code': 'IDEMPOTENCY_KEY_REUSED' }),
+    );
+  });
+
+  it('reports a discard', async () => {
+    const { telemetry, trackEvent } = spyTelemetry();
+    await enqueue({ method: 'PATCH', path: '/a', owner: OWNER, id: 'd1' }, () => db);
+    await discard('d1', { db: () => db, owner: OWNER, telemetry });
+    expect(trackEvent).toHaveBeenCalledWith('outbox.discard', {
+      'outbox.entry': 'd1',
+      'http.method': 'PATCH',
+      'http.path': '/a',
+    });
+  });
+
+  it('reports old link entries that no session owns', async () => {
+    const { telemetry, trackEvent } = spyTelemetry();
+    await enqueue({ method: 'POST', path: '/a', owner: OWNER, id: 'o1' }, () => db);
+    await db.outbox.update('o1', { owner: null });
+    await flush({ db: () => db, owner: OWNER, telemetry, http: makeHttp(vi.fn()) });
+    expect(trackEvent).toHaveBeenCalledWith('outbox.orphaned', { 'outbox.size': 1 });
   });
 });
 

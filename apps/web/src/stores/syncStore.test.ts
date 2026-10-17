@@ -76,6 +76,34 @@ describe('syncStore', () => {
     expect(flush).toHaveBeenLastCalledWith(expect.objectContaining({ owner: null }));
   });
 
+  it('sends an unexpected flush failure to telemetry (A11)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const store = createSyncStore();
+    const telemetry = noopTelemetry();
+    const trackError = vi.spyOn(telemetry, 'trackError');
+    store
+      .getState()
+      .bindOutbox({ owner: () => null, httpFor: () => ({}) as HttpClient, telemetry });
+    const failure = new Error('idb');
+    const result = await store.getState().runFlush(async () => {
+      throw failure;
+    }, deps);
+    expect(result).toMatchObject({ status: 'blocked', code: 'INTERNAL' });
+    expect(trackError).toHaveBeenCalledWith(failure, { component: 'sync.flush' });
+    error.mockRestore();
+  });
+
+  it('gives the telemetry of the binding to the flush (A11)', async () => {
+    const store = createSyncStore();
+    const telemetry = noopTelemetry();
+    store
+      .getState()
+      .bindOutbox({ owner: () => null, httpFor: () => ({}) as HttpClient, telemetry });
+    const flush = vi.fn(async () => ({ status: 'idle', sent: 0 }) as const);
+    await store.getState().runFlush(flush, deps);
+    expect(flush).toHaveBeenCalledWith(expect.objectContaining({ telemetry }));
+  });
+
   it('binds the online and offline events', () => {
     const store = createSyncStore();
     const stop = bindOnlineEvents(store);

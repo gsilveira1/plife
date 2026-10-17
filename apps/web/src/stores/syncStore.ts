@@ -82,6 +82,7 @@ export function createSyncStore(
       try {
         let bound: OutboxDeps = deps;
         if (binding) {
+          bound = { ...bound, telemetry: deps.telemetry ?? binding.telemetry };
           if (deps.scope === 'link' && deps.owner === undefined) {
             const owner = binding.owner();
             bound = { ...bound, owner, http: owner ? binding.httpFor(owner) : deps.http };
@@ -95,7 +96,8 @@ export function createSyncStore(
         return result;
       } catch (error) {
         // An unexpected failure (for example IndexedDB unavailable) is reported, not hidden.
-        console.error('[sync] flush failed', error);
+        if (binding) binding.telemetry.trackError(error, { component: 'sync.flush' });
+        else console.error('[sync] flush failed', error);
         const result: FlushResult = {
           status: 'blocked',
           sent: 0,

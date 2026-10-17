@@ -1,8 +1,11 @@
+import { clients } from './clients.ts';
+
 /**
  * pt-BR dictionary. All text that the end user sees comes from this file (no hardcoded UI strings).
  * Keys use dot notation by area. Interpolation: `{name}`.
  */
 export const ptBR = {
+  ...clients,
   app: {
     name: 'PersonalLife',
     tagline: 'O CRM do personal trainer, no celular e sem complicação.',

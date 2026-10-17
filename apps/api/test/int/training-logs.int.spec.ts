@@ -136,7 +136,11 @@ describe('training logs (phases 4 and 5)', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
-    app = await createTestApp(db);
+    app = await createTestApp(db, {
+      modules: async () => [
+        (await import('../../src/training-logs/training-logs.module.js')).TrainingLogsModule,
+      ],
+    });
     trainer = await registerTrainer(app.http, 'logs');
     const a = await db.owner.exercise.create({
       data: { tenantId: trainer.tenantId, name: 'Supino reto' },

@@ -5,6 +5,7 @@
  *   pnpm --filter @personallife/api db:jobs:install   (this step only, from `dist`)
  * It prints the schema and the pg-boss schema version as JSON. Exit code 1 on an error.
  */
+import '../load-env';
 async function main(): Promise<void> {
   const url = process.env['DATABASE_URL_MIGRATE'];
   if (!url) throw new Error('DATABASE_URL_MIGRATE is not set');

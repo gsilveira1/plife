@@ -23,6 +23,7 @@ import type {
   AnamnesisRequestCreated,
 } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
+import { SkipIdempotency } from '../common/decorators/skip-idempotency.decorator';
 import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
 import {
   AnamnesisDetailDto,
@@ -53,6 +54,8 @@ export class AnamnesisController {
   @RequirePermission('anamnesis:request')
   @Post('clients/:id/anamneses')
   @HttpCode(201)
+  // The response holds the plain link URL: never store it for an Idempotency-Key replay (S3/A7).
+  @SkipIdempotency()
   @ApiOperation({
     summary:
       'Creates an anamnesis request and its link (RN19). The plain URL is returned only here. A previous PENDING request is expired.',

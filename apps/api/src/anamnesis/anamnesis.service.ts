@@ -162,10 +162,11 @@ export class AnamnesisService {
       where: { id: anamnesisId },
       include: {
         template: { select: { id: true, schema: true } },
-        client: { select: { trainerId: true } },
+        client: { select: { trainerId: true, deletedAt: true } },
       },
     });
-    if (!row) throw new NotFoundError('Anamnesis not found');
+    // S2: a deleted client is 404 everywhere, also for the anamneses that it submitted.
+    if (!row || row.client.deletedAt) throw new NotFoundError('Anamnesis not found');
     this.policies.requireClientRead(user, row.client);
     return db.$transaction(async (tx) => {
       const answers = await this.decryptAnswers(tx, tenantId, row);

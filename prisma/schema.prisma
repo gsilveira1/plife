@@ -706,10 +706,14 @@ model IdempotencyKey {
   /// SHA-256 of method, path, and body. A different hash with the same key is rejected.
   requestHash String
   statusCode  Int
+  /// Replay body: only the top-level id fields of the response (S3/A7). Never personal data or secrets.
   response    Json
   createdAt   DateTime @default(now())
+  /// 24 hours after the request. An expired row is not replayed, and the purge job deletes it.
+  expiresAt   DateTime
 
   @@id([scope, key])
   @@index([createdAt])
+  @@index([tenantId, expiresAt])
   @@map("idempotency_keys")
 }

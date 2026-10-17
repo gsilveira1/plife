@@ -623,5 +623,40 @@ describe('anamnesis (RN13, RN16, RN19, RN20, RN38, section 9)', () => {
         .expect(403);
       expect(blocked.body.code).toBe('FORBIDDEN');
     });
+
+    it('S2: the detail of an anamnesis of a deleted client is 404 and writes no read audit row', async () => {
+      const doomed = await insertClient(db, trainer.tenantId, trainer.userId, { name: 'Excluída' });
+      await request(app.http)
+        .put(`/v1/clients/${doomed.id}/pin`)
+        .set(auth(trainer.accessToken))
+        .send({ pin: '123456' })
+        .expect(204);
+      const created = await requestAnamnesis(doomed.id);
+      const session = await openLink(created.link.url);
+      await request(app.http)
+        .post('/v1/link/anamnesis')
+        .set(auth(session))
+        .send({ answers: answersFor('PRESENCIAL') })
+        .expect(200);
+      await request(app.http)
+        .get(`/v1/anamneses/${created.anamnesis.id}`)
+        .set(auth(trainer.accessToken))
+        .expect(200);
+      await request(app.http)
+        .delete(`/v1/clients/${doomed.id}`)
+        .set(auth(trainer.accessToken))
+        .expect(204);
+      const reads = () =>
+        db.owner.auditLog.count({
+          where: { action: 'anamnesis.read', targetId: created.anamnesis.id },
+        });
+      const before = await reads();
+      const gone = await request(app.http)
+        .get(`/v1/anamneses/${created.anamnesis.id}`)
+        .set(auth(trainer.accessToken))
+        .expect(404);
+      expect(gone.body.answers).toBeUndefined();
+      expect(await reads()).toBe(before);
+    });
   });
 });

@@ -1,0 +1,37 @@
+name: Preview cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  destroy:
+    name: Destroy the preview apps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Check the Fly token
+        id: fly
+        run: |
+          if [ -z "${FLY_API_TOKEN}" ]; then
+            echo "::notice title=Cleanup skipped::the secret FLY_API_TOKEN is not set, so there is no preview app to destroy."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.fly.outputs.enabled == 'true'
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
+        if: steps.fly.outputs.enabled == 'true'
+      - name: Destroy db, api and web of the pull request
+        if: steps.fly.outputs.enabled == 'true'
+        run: infra/scripts/preview.sh down "$PR_NUMBER"

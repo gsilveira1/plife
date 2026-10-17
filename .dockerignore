@@ -1,0 +1,23 @@
+# Build context of the Docker images (infra/docker/*.Dockerfile).
+# Rule: no wildcard re-includes (`!pattern`). BuildKit reads the whole context
+# of a re-included directory, which made a sibling project slow.
+.git
+.github
+.vscode
+.idea
+**/node_modules
+**/dist
+**/.turbo
+**/.astro
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+**/*.log
+infra/compose/.data
+infra/compose/.env
+docs
+tests
+*.md

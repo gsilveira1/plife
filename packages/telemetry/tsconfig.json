@@ -1,0 +1,14 @@
+{
+  "extends": "@personallife/config/tsconfig.node.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"],
+  "exclude": [
+    "src/browser.ts",
+    "src/browser.test.ts",
+    "src/web-vitals-span.ts",
+    "src/web-vitals-span.test.ts"
+  ]
+}

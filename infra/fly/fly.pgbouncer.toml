@@ -1,0 +1,42 @@
+# PgBouncer in transaction mode in front of personallife-db (section 12.1).
+# Compatible with RLS: set_config('app.tenant_id', ..., true) lives inside the transaction.
+# Deploy from the repository root:
+#   flyctl deploy . --config infra/fly/fly.pgbouncer.toml --ha=false
+# Secrets: DB_PASSWORD (password of personallife_app).
+# Private network only: no public IP.
+
+app = "personallife-pgbouncer"
+primary_region = "gru"
+kill_signal = "SIGINT"
+kill_timeout = "30s"
+
+[build]
+  image = "edoburu/pgbouncer:v1.26.0-p0"
+
+[env]
+  DB_HOST = "personallife-db.internal"
+  DB_PORT = "5432"
+  DB_NAME = "personallife"
+  DB_USER = "personallife_app"
+  LISTEN_ADDR = "*"
+  LISTEN_PORT = "5432"
+  AUTH_TYPE = "scram-sha-256"
+  POOL_MODE = "transaction"
+  MAX_CLIENT_CONN = "400"
+  DEFAULT_POOL_SIZE = "20"
+  MIN_POOL_SIZE = "2"
+  RESERVE_POOL_SIZE = "5"
+  SERVER_RESET_QUERY = "DISCARD ALL"
+  IGNORE_STARTUP_PARAMETERS = "extra_float_digits"
+
+[checks]
+  [checks.pgbouncer]
+    type = "tcp"
+    port = 5432
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

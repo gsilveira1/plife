@@ -1,0 +1,172 @@
+# PersonalLife on Fly.io
+
+This folder has the Fly.io configuration of section 12 of the architecture. Run all `flyctl` commands from the repository root.
+
+## 1. Topology (section 12.1)
+
+| App                      | Config                                            | Image                            | Network      | Purpose                                                                          |
+| ------------------------ | ------------------------------------------------- | -------------------------------- | ------------ | -------------------------------------------------------------------------------- |
+| `personallife-api`       | `fly.api.toml`                                    | `infra/docker/api.Dockerfile`    | Public HTTPS | NestJS API. Two machines in `gru`. One machine is always on.                     |
+| `personallife-web`       | `fly.web.toml`                                    | `infra/docker/web.Dockerfile`    | Public HTTPS | Static Astro build behind nginx. Proxies `/api/` to the API.                     |
+| `personallife-pgbouncer` | `fly.pgbouncer.toml`                              | `edoburu/pgbouncer`              | Private only | Connection pool in transaction mode.                                             |
+| `personallife-db`        | `fly.db.toml`                                     | `infra/fly/db/Dockerfile`        | Private only | PostgreSQL 16 with a volume, WAL-G, supercronic and `postgres_exporter`.         |
+| `personallife-collector` | `fly.collector.toml`                              | `infra/fly/collector/Dockerfile` | Private only | OpenTelemetry Collector. Exports to Grafana Cloud.                               |
+| `personallife-pr-<n>-*`  | `fly.db-preview.toml` and the api and web configs | same images                      | Public HTTPS | Preview of a pull request. `infra/scripts/preview.sh` creates and destroys them. |
+
+Private apps have no `[http_service]` and no `[[services]]`. Fly gives them no public IP. Other apps reach them with `<app>.internal` on the private network (IPv6). All servers must listen on `::` or `*`.
+
+Staging uses the same configs with the suffix `-staging` in the app name (`flyctl deploy --app personallife-api-staging`).
+
+## 2. Secrets
+
+Set each secret with `flyctl secrets set --app <app> KEY=value`. Never put a secret in a `fly.*.toml` file.
+
+### `personallife-db`
+
+| Secret                                       | Value                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `POSTGRES_PASSWORD`                          | Password of the superuser `postgres`. Only the database machine uses it.                               |
+| `APP_DB_PASSWORD`                            | Password of `personallife_app` (no `BYPASSRLS`, not the owner of the tables).                          |
+| `ADMIN_DB_PASSWORD`                          | Password of `personallife_admin` (owner of the schema, runs the migrations, serves the admin console). |
+| `WALG_S3_PREFIX`                             | `s3://<bucket>/personallife-db`                                                                        |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Credentials of the bucket.                                                                             |
+| `AWS_ENDPOINT`                               | Endpoint of the S3-compatible storage, for example `https://fly.storage.tigris.dev`.                   |
+| `AWS_REGION`                                 | Region of the bucket, for example `auto` for Tigris.                                                   |
+| `AWS_S3_FORCE_PATH_STYLE`                    | `true` for most S3-compatible services.                                                                |
+| `ALERT_WEBHOOK_URL`                          | Optional. Discord webhook. Receives a message when a backup or a restore test fails.                   |
+
+The entrypoint refuses to start the production database without the WAL-G secrets (`BACKUPS_REQUIRED=true`).
+
+### `personallife-pgbouncer`
+
+| Secret        | Value                                |
+| ------------- | ------------------------------------ |
+| `DB_PASSWORD` | The same value as `APP_DB_PASSWORD`. |
+
+### `personallife-api`
+
+| Secret                                    | Value                                                                                                |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                            | `postgresql://personallife_app:<APP_DB_PASSWORD>@personallife-pgbouncer.internal:5432/personallife`  |
+| `DATABASE_URL_MIGRATE`                    | `postgresql://personallife_admin:<ADMIN_DB_PASSWORD>@personallife-db.internal:5432/personallife`     |
+| `DATABASE_URL_ADMIN`                      | The same value as `DATABASE_URL_MIGRATE`.                                                            |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`       | RS256 PEM keys on one line with `\n`. Generate them with `pnpm --filter @personallife/api gen:keys`. |
+| `ENCRYPTION_MASTER_KEY`                   | Master key of the envelope encryption (section 12.3). Random, 32 bytes, base64.                      |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Only for the first seed. Remove them after the seed.                                                 |
+
+### `personallife-collector`
+
+| Secret                  | Value                                    |
+| ----------------------- | ---------------------------------------- |
+| `GRAFANA_OTLP_ENDPOINT` | OTLP gateway of the Grafana Cloud stack. |
+| `GRAFANA_OTLP_AUTH`     | Base64 of `<instance id>:<API token>`.   |
+
+### GitHub Actions
+
+| Secret or variable                               | Use                                                                                                        |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `FLY_API_TOKEN` (secret)                         | Deploy token of the Fly organization. When it is absent, the preview and deploy jobs skip with a log line. |
+| `FLY_ORG` (variable)                             | Name of the Fly organization. Default `personal`.                                                          |
+| `STAGING_API_URL`, `STAGING_WEB_URL` (variables) | URLs of the staging apps for the nightly tests.                                                            |
+| `K6_LOGIN_EMAIL`, `K6_LOGIN_PASSWORD` (secrets)  | A trainer account on staging for the load tests.                                                           |
+
+## 3. First deploy
+
+1. Create the apps: `flyctl apps create personallife-db --org <org>` and the same for `pgbouncer`, `collector`, `api`, and `web`.
+2. Create the volume: `flyctl volumes create personallife_db_data --app personallife-db --region gru --size 10`.
+3. Create the bucket for the backups (Tigris: `flyctl storage create`). Set the secrets of section 2.
+4. Deploy the database: `flyctl deploy . --config infra/fly/fly.db.toml --dockerfile infra/fly/db/Dockerfile --ha=false`.
+5. Deploy PgBouncer: `flyctl deploy . --config infra/fly/fly.pgbouncer.toml --ha=false`.
+6. Deploy the collector: `flyctl deploy . --config infra/fly/fly.collector.toml --dockerfile infra/fly/collector/Dockerfile --ha=false`.
+7. Deploy the API: `flyctl deploy . --config infra/fly/fly.api.toml --dockerfile infra/docker/api.Dockerfile`. The release command runs the migrations and the pg-boss install (`db:release`).
+8. Seed the data: `flyctl ssh console --app personallife-api -C "pnpm --filter @personallife/api db:seed"`.
+9. Scale the API to two machines: `flyctl scale count 2 --app personallife-api --region gru`.
+10. Deploy the web: `flyctl deploy . --config infra/fly/fly.web.toml --dockerfile infra/docker/web.Dockerfile`.
+11. Run the first backup by hand (section 4) and then the restore test.
+
+## 4. Backup and restore runbook
+
+### How the backup works
+
+- `archive_command = wal-g wal-push %p`: PostgreSQL sends each WAL segment to the bucket. `archive_timeout = 60` limits the data loss to one minute (RPO).
+- `supercronic` runs `backup.sh` every day at 06:00 UTC (03:00 in Sao Paulo). The script makes a base backup, keeps the last `BACKUP_RETAIN_FULL` (7) full backups, and records the result in `ops.backup_runs`.
+- `postgres_exporter` reads `ops.backup_runs` and `pg_stat_archiver` (metrics `personallife_backup_*` and `personallife_archiver_*`).
+
+### Backup by hand
+
+```
+flyctl ssh console --app personallife-db -C "gosu postgres /usr/local/bin/backup.sh"
+```
+
+### Restore test
+
+The nightly workflow runs this command. Run it by hand after a change in the database image:
+
+```
+flyctl ssh console --app personallife-db -C "gosu postgres /usr/local/bin/restore-test.sh"
+```
+
+The script restores the latest backup into a temporary directory, replays the WAL, starts a second instance on port 5433, counts the rows of `tenants`, reads the latest `training_sessions` row, and removes the temporary instance. The result goes to `ops.backup_runs` with `kind = 'restore-test'`.
+
+Local test of the scripts (file backend instead of S3):
+
+```
+docker build -f infra/fly/db/Dockerfile -t personallife-db .
+docker run -d --name pl-db -e POSTGRES_PASSWORD=x -e APP_DB_PASSWORD=x -e ADMIN_DB_PASSWORD=x \
+  -e POSTGRES_DB=personallife -e PGDATA=/var/lib/postgresql/data/pgdata \
+  -e WALG_FILE_PREFIX=/backups -v pl-backups:/backups personallife-db
+docker exec pl-db chown postgres:postgres /backups
+docker exec -u postgres -e PGDATA=/var/lib/postgresql/data/pgdata -e WALG_FILE_PREFIX=/backups -e POSTGRES_DB=personallife pl-db backup.sh
+docker exec -u postgres -e PGDATA=/var/lib/postgresql/data/pgdata -e WALG_FILE_PREFIX=/backups -e POSTGRES_DB=personallife pl-db restore-test.sh
+```
+
+### Restore in production (disaster)
+
+WARNING: this procedure replaces the data of the volume. Do it only after the team agrees.
+
+1. Stop the API: `flyctl scale count 0 --app personallife-api`.
+2. Open a console on the database machine: `flyctl ssh console --app personallife-db`.
+3. Stop PostgreSQL: `gosu postgres pg_ctl -D "$PGDATA" -m fast stop`.
+4. Move the old data away: `mv "$PGDATA" "$PGDATA.broken"`.
+5. Fetch the backup: `gosu postgres wal-g backup-fetch "$PGDATA" LATEST`.
+6. For a point in time, write `recovery_target_time = '<UTC time>'` into `$PGDATA/postgresql.auto.conf`.
+7. Write `restore_command = 'wal-g wal-fetch %f %p'` into `$PGDATA/postgresql.auto.conf` and create `$PGDATA/recovery.signal`.
+8. Restart the machine: `flyctl machine restart <id> --app personallife-db`. PostgreSQL replays the WAL and promotes.
+9. Run the restore test against the new state. Then start the API again: `flyctl scale count 2 --app personallife-api`.
+10. Remove `$PGDATA.broken` after one week.
+
+## 5. Monthly patch of the minor version
+
+1. Change the tag in `infra/fly/db/Dockerfile` (for example `postgres:16.15-bookworm` to `postgres:16.16-bookworm`). Keep the major version 16. A major upgrade needs `pg_upgrade` and its own plan.
+2. Build the image locally and run the local backup and restore test (section 4).
+3. Deploy to staging: `flyctl deploy . --config infra/fly/fly.db.toml --app personallife-db-staging --dockerfile infra/fly/db/Dockerfile --ha=false`.
+4. Run the restore test on staging.
+5. Make a backup by hand in production. Then deploy to production with the same command and the production app name. The downtime is the restart of one machine (about one minute).
+6. Check the alerts and the logs for one hour.
+
+Also check for new versions of WAL-G, supercronic, and `postgres_exporter` in the `ARG` lines of the Dockerfile. Update the checksums together with the versions.
+
+## 6. Alerts (section 12.2, item 5)
+
+Fly scrapes `[metrics]` of `personallife-db` into its Prometheus. Add the Fly Prometheus as a data source in Grafana Cloud and create these alert rules:
+
+| Alert                               | Expression                                                                                                                               | Severity |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Disk above 80 %                     | `fly_volume_used_pct > 80` (Fly metric of the volume)                                                                                    | warning  |
+| Backup older than 24 h              | `personallife_backup_last_ok_age_seconds{kind="base-backup"} > 86400` or absent                                                          | critical |
+| WAL archive stopped                 | `personallife_archiver_last_archived_age_seconds > 900` or `increase(personallife_archiver_failed_count[15m]) > 0`                       | critical |
+| Restore test failed                 | `personallife_backup_failed_last_7d{kind="restore-test"} > 0` or `personallife_backup_last_ok_age_seconds{kind="restore-test"} > 172800` | warning  |
+| Replication (when a replica exists) | `pg_replication_lag_seconds > 300` or `pg_stat_replication` with zero rows                                                               | critical |
+| Connections                         | `pg_stat_activity_count > 0.8 * pg_settings_max_connections`                                                                             | warning  |
+
+The scripts also post to `ALERT_WEBHOOK_URL` (Discord) when a backup or a restore test fails.
+
+## 7. LGPD note on backup copies
+
+The database, the API, and the primary backup bucket are in the region `gru` (Sao Paulo). The data stays in Brazil.
+
+If the team keeps a second copy of the backups with a provider outside Brazil (section 12.2, item 1), this is an international transfer of personal data. Before the team creates that copy:
+
+1. Record the provider, the country, and the legal base in the privacy policy.
+2. Encrypt the copy with a key that stays in Brazil (`WALG_LIBSODIUM_KEY` or `WALG_PGP_KEY`).
+3. Add the copy to the restore test schedule.

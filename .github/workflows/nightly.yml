@@ -1,0 +1,102 @@
+name: Nightly
+
+on:
+  schedule:
+    # 03:00 UTC = 00:00 in Sao Paulo, outside the gym peak.
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+
+jobs:
+  load:
+    name: k6 full against staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      API_URL: ${{ vars.STAGING_API_URL }}
+      LINK_TOKEN: ${{ secrets.K6_LINK_TOKEN }}
+      LINK_PIN: ${{ secrets.K6_LINK_PIN }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the configuration
+        id: config
+        run: |
+          if [ -z "${API_URL}" ] || [ -z "${LINK_TOKEN}" ] || [ -z "${LINK_PIN}" ]; then
+            echo "::notice title=k6 skipped::set the variable STAGING_API_URL and the secrets K6_LINK_TOKEN and K6_LINK_PIN."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Gym peak
+        if: steps.config.outputs.enabled == 'true'
+        run: tests/load/run.sh gym-peak.js
+      - name: Sync burst
+        if: steps.config.outputs.enabled == 'true'
+        run: tests/load/run.sh sync-burst.js
+      - name: Upload the k6 summaries
+        if: always() && steps.config.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-nightly
+          path: tests/load/results/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  fuzz:
+    name: Schemathesis against staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      API_URL: ${{ vars.STAGING_API_URL }}
+      FUZZ_TOKEN: ${{ secrets.FUZZ_TOKEN }}
+      FUZZ_MAX_EXAMPLES: '100'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the configuration
+        id: config
+        run: |
+          if [ -z "${API_URL}" ]; then
+            echo "::notice title=Fuzzing skipped::set the variable STAGING_API_URL."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Fuzz the API from its OpenAPI document
+        if: steps.config.outputs.enabled == 'true'
+        run: tests/exploratory/fuzz/schemathesis.sh
+      - name: Upload the Schemathesis report
+        if: always() && steps.config.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: schemathesis-nightly
+          path: tests/exploratory/reports/schemathesis-*.junit.xml
+          if-no-files-found: ignore
+          retention-days: 30
+
+  restore-test:
+    name: Backup restore test (production database)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      DB_APP: ${{ vars.FLY_DB_APP || 'personallife-db' }}
+    steps:
+      - name: Check the Fly token
+        id: fly
+        run: |
+          if [ -z "${FLY_API_TOKEN}" ]; then
+            echo "::notice title=Restore test skipped::the secret FLY_API_TOKEN is not set."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
+        if: steps.fly.outputs.enabled == 'true'
+      - name: Restore the latest backup into a temporary instance and check it
+        if: steps.fly.outputs.enabled == 'true'
+        run: flyctl ssh console --app "$DB_APP" -C "gosu postgres /usr/local/bin/restore-test.sh"

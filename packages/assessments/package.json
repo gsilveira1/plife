@@ -1,0 +1,37 @@
+{
+  "name": "@personallife/assessments",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure domain rules: skinfold calculation (JP7 + Siri), workout rotation, PIN lock, session rules, sheet activation",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@personallife/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@personallife/config": "workspace:*",
+    "@types/node": "^24.19.2",
+    "@vitest/coverage-v8": "^4.1.12",
+    "eslint": "^9.39.5",
+    "fast-check": "^4.10.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

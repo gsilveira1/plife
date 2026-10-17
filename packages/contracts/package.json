@@ -1,0 +1,102 @@
+{
+  "name": "@personallife/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zod schemas, enums, and DTO types shared by the API and the PWA",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./enums": {
+      "types": "./dist/enums.d.ts",
+      "import": "./dist/enums.js",
+      "default": "./dist/enums.js"
+    },
+    "./common": {
+      "types": "./dist/common.d.ts",
+      "import": "./dist/common.js",
+      "default": "./dist/common.js"
+    },
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "import": "./dist/auth.js",
+      "default": "./dist/auth.js"
+    },
+    "./users": {
+      "types": "./dist/users.d.ts",
+      "import": "./dist/users.js",
+      "default": "./dist/users.js"
+    },
+    "./clients": {
+      "types": "./dist/clients.d.ts",
+      "import": "./dist/clients.js",
+      "default": "./dist/clients.js"
+    },
+    "./anamnesis": {
+      "types": "./dist/anamnesis.d.ts",
+      "import": "./dist/anamnesis.js",
+      "default": "./dist/anamnesis.js"
+    },
+    "./assessments": {
+      "types": "./dist/assessments.d.ts",
+      "import": "./dist/assessments.js",
+      "default": "./dist/assessments.js"
+    },
+    "./exercises": {
+      "types": "./dist/exercises.d.ts",
+      "import": "./dist/exercises.js",
+      "default": "./dist/exercises.js"
+    },
+    "./sheets": {
+      "types": "./dist/sheets.d.ts",
+      "import": "./dist/sheets.js",
+      "default": "./dist/sheets.js"
+    },
+    "./links": {
+      "types": "./dist/links.d.ts",
+      "import": "./dist/links.js",
+      "default": "./dist/links.js"
+    },
+    "./training-logs": {
+      "types": "./dist/training-logs.d.ts",
+      "import": "./dist/training-logs.js",
+      "default": "./dist/training-logs.js"
+    },
+    "./admin": {
+      "types": "./dist/admin.d.ts",
+      "import": "./dist/admin.js",
+      "default": "./dist/admin.js"
+    },
+    "./exercise-mapping": {
+      "types": "./dist/exercise-mapping.d.ts",
+      "import": "./dist/exercise-mapping.js",
+      "default": "./dist/exercise-mapping.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@personallife/config": "workspace:*",
+    "@types/node": "^24.19.2",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

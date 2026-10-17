@@ -23,6 +23,8 @@ playwright-report/
 tests/exploratory/reports/*.html
 
 # generated
+prisma/seeds/.cache/
+prisma/generated/
 apps/api/src/generated/
 packages/api-client/src/generated/
 

@@ -1,0 +1,95 @@
+# PersonalLife
+
+PersonalLife is a multi-tenant CRM for personal trainers. A trainer manages clients, anamnesis forms, physical assessments and workout sheets. Each client opens a magic link with a PIN on the phone, sees the workout of the day, logs the sets (also offline) and installs the page on the home screen.
+
+- Architecture (pt-BR, approved v1.0): [`docs/arquitetura-crm-personal.md`](docs/arquitetura-crm-personal.md)
+- Implementation plan and conventions: [`docs/implementation-plan.md`](docs/implementation-plan.md)
+- Cloud and operations: [`infra/fly/README.md`](infra/fly/README.md)
+- Agent instructions: `AGENTS.md`
+
+## Stack
+
+Node 24, pnpm 10, Turborepo 2, TypeScript 5.9. API: NestJS 11, Prisma 7, PostgreSQL 16 with Row Level Security. Web: Astro 7, React 19 islands, Zustand, Tailwind 4, PWA. Telemetry: OpenTelemetry with the Collector. Tests: Vitest, Testcontainers, Cucumber.js, Playwright, k6, Schemathesis. Cloud: Fly.io (region `gru`), Docker.
+
+## Prerequisites
+
+- Node 24 (`.nvmrc`) and pnpm 10 (`corepack enable`).
+- Docker with Docker Compose v2.
+- Optional: `flyctl` for deploys.
+
+## Start locally
+
+1. Install the dependencies: `pnpm install`.
+2. Create the local environment file: `cp infra/compose/.env.example infra/compose/.env`. Change the passwords.
+3. Start Postgres, PgBouncer, the OTel Collector and Mailpit: `infra/scripts/dev.sh up`.
+4. Create the environment of the API from the comments at the end of `infra/compose/.env.example` (`apps/api/.env`).
+5. Run the migrations: `infra/scripts/dev.sh migrate`.
+6. Run the seed: `infra/scripts/dev.sh seed`.
+7. Start the API: `pnpm --filter @personallife/api dev` (port 3000).
+8. Start the web: `pnpm --filter @personallife/web dev` (port 4321, `PUBLIC_API_URL=http://localhost:3000`).
+
+Other commands: `infra/scripts/dev.sh logs`, `infra/scripts/dev.sh psql`, `infra/scripts/dev.sh down` (add `-v` to remove the data). Set other ports in `infra/compose/.env` when two checkouts run at the same time.
+
+## Quality gate
+
+```
+pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:int && pnpm test:bdd
+```
+
+- `pnpm test:bdd` needs a running API (`API_URL`). Without it, the suite prints a skip message.
+- `pnpm test:e2e` needs a deployed web app (`E2E_BASE_URL`). `pnpm test:load` needs `API_URL` and Docker.
+- CI runs the same gate in this order: static, unit, integration and BDD, build with the OpenAPI diff, Docker images, preview with the E2E smoke (`.github/workflows/ci.yml`).
+
+## Operations: scheduled jobs
+
+The API process runs the scheduled jobs with pg-boss (schema `pgboss`). Each schedule sends a primary job. The primary job sends one child job for each tenant.
+
+| Job                 | Default schedule (UTC)  | Work of each child job                                                              |
+| ------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
+| `anamnesis.expire`  | `5 * * * *` (each hour) | Marks the pending anamneses after `expiresAt` as `EXPIRED` and revokes their links. |
+| `clients.anonymize` | `30 3 * * *` (each day) | Anonymizes the clients deleted more than `CLIENT_RETENTION_DAYS` days ago (LGPD).   |
+| `idempotency.purge` | `15 4 * * *` (each day) | Deletes the expired `idempotency_keys` rows. One more child job for the platform.   |
+
+- Configuration: the `JOBS_*` variables in `apps/api/.env.example`. `JOBS_ENABLED=false` stops the runner. The default is `false` only when `NODE_ENV=test`.
+- Install: the deploy step `pnpm --filter @personallife/api db:release` runs the migrations and then `db:jobs:install`, with `DATABASE_URL_MIGRATE`. Locally, `infra/scripts/dev.sh migrate` does the two steps.
+- Each tenant runs one time in each window (the UTC hour for `anamnesis.expire`, the UTC day for the other jobs). A second run in the same window skips the tenants that already ran.
+- Retries: only transient database errors, `JOBS_RETRY_LIMIT` times. Then the job goes to the queue `<type>.dlq`. Watch the metrics `personallife.jobs.runs` (`job.outcome=deadletter`) and `personallife.jobs.runtime_errors`.
+- Shutdown: on `SIGTERM` the runner waits `JOBS_SHUTDOWN_TIMEOUT_SECONDS` for the active jobs before Prisma disconnects.
+
+To trigger a job by hand, build the API and send the primary job. A running API worker does the work.
+
+1. Run `pnpm --filter "@personallife/api..." build`.
+2. Run `pnpm --filter @personallife/api jobs:run anamnesis.expire` with `DATABASE_URL` of the API. On Fly, run `flyctl ssh console --app personallife-api -C "pnpm jobs:run anamnesis.expire"`.
+3. To run again in a window that already ran, give a new window label: `pnpm --filter @personallife/api jobs:run clients.anonymize manual-1`.
+4. Read the result in the API log (`job completed`, with the counts) or in `pgboss.job` (`state`, `output`).
+
+The command prints `jobId: null` when a primary job of the same type is already queued or active.
+
+## Layout of the monorepo
+
+| Path                   | Content                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `apps/api`             | NestJS modular monolith (`@personallife/api`)                                     |
+| `apps/web`             | Astro PWA with the islands `/app`, `/admin` and `/l/:token` (`@personallife/web`) |
+| `packages/contracts`   | Zod schemas and DTO types (single source for the API and the web)                 |
+| `packages/authz`       | Permission catalogue, system roles and link scopes                                |
+| `packages/assessments` | Pure calculation functions of the assessments                                     |
+| `packages/telemetry`   | OpenTelemetry setup for node and browser, attribute scrubber                      |
+| `packages/api-client`  | Typed HTTP client generated from the OpenAPI document                             |
+| `packages/config`      | Shared tsconfig and ESLint configuration                                          |
+| `prisma/`              | Schema, SQL migrations with RLS, seeds                                            |
+| `tests/behavior`       | Gherkin features in pt-BR against the API (Cucumber.js)                           |
+| `tests/e2e`            | Playwright (mobile Chromium, mobile WebKit, desktop)                              |
+| `tests/load`           | k6 scenarios through the `grafana/k6` image                                       |
+| `tests/exploratory`    | Charters, session reports and API fuzzing                                         |
+| `infra/compose`        | Local Docker Compose stack                                                        |
+| `infra/docker`         | Dockerfiles of the API and the web, nginx template                                |
+| `infra/otel`           | OTel Collector configuration                                                      |
+| `infra/fly`            | Fly.io configs, database image with WAL-G, runbooks                               |
+| `.github`              | CI workflows and composite actions                                                |
+
+## Licence credits
+
+- The default exercise library comes from a CC0 (public domain) exercise database. The import script in `prisma/` maps it to the taxonomy of `@personallife/contracts`.
+- The default anamnesis template follows the structure of the PAR-Q+ (Physical Activity Readiness Questionnaire for Everyone). The PAR-Q+ is a copyright of the PAR-Q+ Collaboration; the text in the product is an adaptation, not a copy of the questionnaire.
+- Product code: private, all rights reserved.

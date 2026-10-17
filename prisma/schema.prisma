@@ -1,0 +1,730 @@
+// PersonalLife data model (architecture section 8).
+// Table names are snake_case through `@@map`. Column names stay camelCase: the RLS policies use "tenantId".
+// Every tenant table has `tenantId`, child tables included, so that RLS does not depend on joins.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../apps/api/src/generated/prisma"
+  moduleFormat        = "cjs"
+  runtime             = "nodejs"
+  importFileExtension = ""
+}
+
+/// Second copy for the seeds, so that `prisma/` does not depend on the sources of the API (gitignored).
+generator seedClient {
+  provider            = "prisma-client"
+  output              = "./generated/client"
+  moduleFormat        = "cjs"
+  runtime             = "nodejs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enumerations. Keep the values identical to `packages/contracts/src/enums.ts`.
+// ---------------------------------------------------------------------------
+
+enum RoleScope {
+  PLATFORM
+  TENANT
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SheetStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+/// CLIENT = the fixed link of the client (RN18). ANAMNESIS = one link for each anamnesis request (RN19).
+enum LinkType {
+  CLIENT
+  ANAMNESIS
+}
+
+enum Plan {
+  FREE
+  START
+  PRO
+  STUDIO
+}
+
+enum AnamnesisStatus {
+  PENDING
+  SUBMITTED
+  EXPIRED
+}
+
+enum ClientModality {
+  PRESENCIAL
+  CONSULTORIA
+  HIBRIDO
+}
+
+enum SessionRecorder {
+  CLIENT_LINK
+  TRAINER
+}
+
+enum SessionMode {
+  IN_PERSON
+  SELF_GUIDED
+}
+
+enum Sex {
+  MALE
+  FEMALE
+}
+
+enum Entitlement {
+  POSTURE_ASSESSMENT
+  SKINFOLD_ASSESSMENT
+}
+
+enum AssessmentType {
+  SKINFOLD
+  POSTURE
+}
+
+enum AuditActorType {
+  USER
+  MAGIC_LINK
+  SYSTEM
+}
+
+enum MuscleGroup {
+  ABDOMINALS
+  ABDUCTORS
+  ADDUCTORS
+  BICEPS
+  CALVES
+  CHEST
+  FOREARMS
+  GLUTES
+  HAMSTRINGS
+  LATS
+  LOWER_BACK
+  MIDDLE_BACK
+  NECK
+  QUADRICEPS
+  SHOULDERS
+  TRAPS
+  TRICEPS
+}
+
+enum Equipment {
+  BODY_ONLY
+  BANDS
+  BARBELL
+  CABLE
+  DUMBBELL
+  E_Z_CURL_BAR
+  EXERCISE_BALL
+  FOAM_ROLL
+  KETTLEBELLS
+  MACHINE
+  MEDICINE_BALL
+  OTHER
+}
+
+enum ExerciseCategory {
+  STRENGTH
+  STRETCHING
+  CARDIO
+  PLYOMETRICS
+  POWERLIFTING
+  OLYMPIC_WEIGHTLIFTING
+  STRONGMAN
+}
+
+enum ExerciseLevel {
+  BEGINNER
+  INTERMEDIATE
+  EXPERT
+}
+
+enum ExerciseForce {
+  PUSH
+  PULL
+  STATIC
+}
+
+enum ExerciseMechanic {
+  COMPOUND
+  ISOLATION
+}
+
+// ---------------------------------------------------------------------------
+// Platform tables (no tenantId, no RLS). Access to them is only through grants.
+// ---------------------------------------------------------------------------
+
+model Tenant {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  plan      Plan     @default(FREE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships    Membership[]
+  roles          Role[]
+  clients        Client[]
+  dataKey        TenantDataKey?
+  magicLinks     MagicLink[]
+  sheets         WorkoutSheet[]
+  anamneses      Anamnesis[]
+  templates      AnamnesisTemplate[]
+  exercises      Exercise[]
+  assessments    Assessment[]
+  sessions       TrainingSession[]
+  consents       Consent[]
+  idempotency    IdempotencyKey[]
+  auditLogs      AuditLog[]
+
+  @@map("tenants")
+}
+
+/// Admin or trainer. A client is not a User (RN03).
+model User {
+  id                  String    @id @default(uuid()) @db.Uuid
+  email               String    @unique
+  passwordHash        String
+  name                String
+  /// TOTP secret, AES-256-GCM with the master key. Null until MFA setup starts.
+  mfaSecretCiphertext Bytes?
+  mfaEnabled          Boolean   @default(false)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  /// MFA failure counter (review S4). Five failures lock the TOTP check for 15 minutes.
+  failedMfaAttempts   Int       @default(0)
+  mfaLockedUntil      DateTime?
+  /// Last accepted TOTP time step (30 s). A code of this step or an earlier step is refused (replay).
+  mfaLastTimeStep     Int?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  memberships         Membership[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  clients             Client[]             @relation("ClientTrainer")
+  sheets              WorkoutSheet[]       @relation("SheetTrainer")
+  assessments         Assessment[]         @relation("AssessmentTrainer")
+  magicLinks          MagicLink[]          @relation("LinkCreator")
+
+  @@map("users")
+}
+
+/// Opaque rotating refresh token (section 7.5). The database keeps only the SHA-256 hash.
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  /// All tokens of one login share a family. Reuse of a rotated token revokes the family.
+  familyId     String    @db.Uuid
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+/// Runtime configuration of the platform (RN37). Key `default` holds `PlatformConfig` from contracts.
+model PlatformConfig {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("platform_config")
+}
+
+/// Envelope encryption (section 12.3): one data key for each tenant, wrapped with the master key.
+model TenantDataKey {
+  tenantId   String    @id @db.Uuid
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  wrappedKey Bytes
+  keyVersion Int       @default(1)
+  createdAt  DateTime  @default(now())
+  rotatedAt  DateTime?
+
+  @@map("tenant_data_keys")
+}
+
+// ---------------------------------------------------------------------------
+// RBAC (section 5.3). `tenantId` null = platform scope.
+// ---------------------------------------------------------------------------
+
+model Role {
+  id          String    @id @default(uuid()) @db.Uuid
+  key         String
+  scope       RoleScope
+  tenantId    String?   @db.Uuid
+  tenant      Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  system      Boolean   @default(false)
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  permissions RolePermission[]
+  memberships Membership[]
+
+  // The migration adds a partial unique index for system roles (`tenantId` IS NULL).
+  @@unique([tenantId, key])
+  @@map("roles")
+}
+
+model RolePermission {
+  roleId     String @db.Uuid
+  role       Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  /// A value of the catalogue in `packages/authz`.
+  permission String
+
+  @@id([roleId, permission])
+  @@map("role_permissions")
+}
+
+/// A platform admin has a membership with `tenantId` null and a PLATFORM role.
+model Membership {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId  String?  @db.Uuid
+  tenant    Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  roleId    String   @db.Uuid
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  // The migration adds a partial unique index for platform memberships (`tenantId` IS NULL).
+  @@unique([userId, tenantId, roleId])
+  @@index([tenantId])
+  @@map("memberships")
+}
+
+// ---------------------------------------------------------------------------
+// Tenant tables (RLS). Every row carries `tenantId`.
+// ---------------------------------------------------------------------------
+
+/// Client of a trainer, without an account (RN03).
+model Client {
+  id                   String         @id @default(uuid()) @db.Uuid
+  tenantId             String         @db.Uuid
+  tenant               Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// User responsible for the client (policy `:own`).
+  trainerId            String         @db.Uuid
+  trainer              User           @relation("ClientTrainer", fields: [trainerId], references: [id])
+  name                 String
+  phone                String?
+  birthDate            DateTime?      @db.Date
+  /// Used by the skinfold equation (RN32).
+  sex                  Sex?
+  goal                 String?
+  status               ClientStatus   @default(ACTIVE)
+  /// argon2id hash of the six-digit PIN (RN14).
+  pinHash              String?
+  pinFailedAttempts    Int            @default(0)
+  pinLockedUntil       DateTime?
+  modality             ClientModality
+  /// RN20: cache of the latest consent row.
+  consentAt            DateTime?
+  consentTermsVersion  String?
+  /// RN38: a "yes" in the PAR-Q+ of the last submitted anamnesis.
+  medicalClearanceAlert Boolean       @default(false)
+  version              Int            @default(1)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  deletedAt            DateTime?
+  /// LGPD: set by the anonymization script after the retention window of a soft-deleted client.
+  anonymizedAt         DateTime?
+
+  modalityHistory ClientModalityChange[]
+  entitlements    ClientEntitlement[]
+  consents        Consent[]
+  magicLinks      MagicLink[]
+  sheets          WorkoutSheet[]
+  anamneses       Anamnesis[]
+  assessments     Assessment[]
+  sessions        TrainingSession[]
+
+  @@index([tenantId, trainerId, status])
+  /// Keyset order of the client list (`clients.repository.ts`: name, id).
+  @@index([tenantId, name, id])
+  @@map("clients")
+}
+
+/// Consent record (RN20, LGPD). The client accepts the terms and the health data consent through a link.
+model Consent {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @db.Uuid
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId          String   @db.Uuid
+  client            Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  linkId            String?  @db.Uuid
+  termsVersion      String
+  healthDataConsent Boolean
+  acceptedAt        DateTime @default(now())
+  /// SHA-256 of the client IP address. The plain address is never stored.
+  ipHash            String?
+
+  @@index([tenantId, clientId])
+  @@map("consents")
+}
+
+/// Modality history (RN24).
+model ClientModalityChange {
+  id        String          @id @default(uuid()) @db.Uuid
+  tenantId  String          @db.Uuid
+  clientId  String          @db.Uuid
+  client    Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  from      ClientModality?
+  to        ClientModality
+  changedBy String          @db.Uuid
+  changedAt DateTime        @default(now())
+
+  @@index([tenantId, clientId, changedAt])
+  @@map("client_modality_changes")
+}
+
+/// Entitlement flags (RN29).
+model ClientEntitlement {
+  clientId  String      @db.Uuid
+  client    Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  tenantId  String      @db.Uuid
+  feature   Entitlement
+  enabled   Boolean     @default(false)
+  changedBy String      @db.Uuid
+  changedAt DateTime    @default(now())
+
+  @@id([clientId, feature])
+  @@index([tenantId])
+  @@map("client_entitlements")
+}
+
+/// Common header of an assessment (RN34).
+model Assessment {
+  id          String         @id @default(uuid()) @db.Uuid
+  tenantId    String         @db.Uuid
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId    String         @db.Uuid
+  client      Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  trainerId   String         @db.Uuid
+  trainer     User           @relation("AssessmentTrainer", fields: [trainerId], references: [id])
+  type        AssessmentType
+  performedAt DateTime
+  notes       String?
+  createdAt   DateTime       @default(now())
+
+  skinfold SkinfoldAssessment?
+  posture  PostureAssessment?
+
+  @@index([tenantId, clientId, type, performedAt])
+  @@map("assessments")
+}
+
+/// Skinfolds and girths (RN31, RN32). The results are stored at the time of the assessment.
+model SkinfoldAssessment {
+  assessmentId   String     @id @db.Uuid
+  assessment     Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  tenantId       String     @db.Uuid
+  protocol       String
+  formulaVersion Int
+  sex            Sex
+  ageYears       Int
+  heightCm       Decimal    @db.Decimal(5, 1)
+  weightKg       Decimal    @db.Decimal(5, 1)
+  targetFatPct   Decimal    @db.Decimal(4, 1)
+  folds          Json
+  girths         Json
+  sumFoldsMm     Decimal    @db.Decimal(6, 1)
+  bodyDensity    Decimal    @db.Decimal(8, 5)
+  fatPct         Decimal    @db.Decimal(5, 2)
+  fatMassKg      Decimal    @db.Decimal(6, 2)
+  leanMassKg     Decimal    @db.Decimal(6, 2)
+  idealWeightKg  Decimal    @db.Decimal(6, 2)
+
+  @@index([tenantId])
+  @@map("skinfold_assessments")
+}
+
+/// Posture assessment (RN33).
+model PostureAssessment {
+  assessmentId     String     @id @db.Uuid
+  assessment       Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  tenantId         String     @db.Uuid
+  checklistVersion Int
+  findings         Json
+  photoKeys        String[]
+
+  @@index([tenantId])
+  @@map("posture_assessments")
+}
+
+/// Anamnesis template. `tenantId` null = the platform template (section 8.4).
+model AnamnesisTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String?  @db.Uuid
+  tenant    Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  version   Int
+  /// `TemplateSchema` from contracts.
+  schema    Json
+  createdAt DateTime @default(now())
+
+  anamneses Anamnesis[]
+
+  @@unique([tenantId, name, version])
+  @@map("anamnesis_templates")
+}
+
+/// Anamnesis request and answers (RN19). The answers are encrypted with the tenant data key.
+model Anamnesis {
+  id                    String            @id @default(uuid()) @db.Uuid
+  tenantId              String            @db.Uuid
+  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId              String            @db.Uuid
+  client                Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  templateId            String            @db.Uuid
+  template              AnamnesisTemplate @relation(fields: [templateId], references: [id])
+  templateVersion       Int
+  status                AnamnesisStatus   @default(PENDING)
+  /// Modality of the client when the request was made (section 8.4).
+  modalityAtRequest     ClientModality
+  /// AES-256-GCM ciphertext of `AnamnesisAnswers`. Null until submitted.
+  answersCiphertext     Bytes?
+  keyVersion            Int?
+  /// RN38.
+  medicalClearanceAlert Boolean           @default(false)
+  requestedById         String            @db.Uuid
+  requestedAt           DateTime          @default(now())
+  submittedAt           DateTime?
+  expiresAt             DateTime
+  linkId                String?           @db.Uuid
+  updatedAt             DateTime          @updatedAt
+
+  @@index([tenantId, clientId])
+  @@index([tenantId, status, expiresAt])
+  @@map("anamneses")
+}
+
+/// Exercise library (section 8.3). `tenantId` null = the platform library.
+model Exercise {
+  id               String            @id @default(uuid()) @db.Uuid
+  tenantId         String?           @db.Uuid
+  tenant           Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name             String
+  category         ExerciseCategory?
+  level            ExerciseLevel?
+  force            ExerciseForce?
+  mechanic         ExerciseMechanic?
+  equipment        Equipment?
+  primaryMuscles   MuscleGroup[]
+  secondaryMuscles MuscleGroup[]
+  instructions     String[]
+  mediaUrl         String?
+  /// Origin of an imported row, for example `exercicios-bd-ptbr`.
+  source           String?
+  sourceId         String?
+  /// The admin can disable a platform exercise. It stays in old sheets.
+  active           Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([source, sourceId])
+  @@index([tenantId, category])
+  @@map("exercises")
+}
+
+/// Workout sheet (RN07 to RN12).
+model WorkoutSheet {
+  id           String      @id @default(uuid()) @db.Uuid
+  tenantId     String      @db.Uuid
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId     String      @db.Uuid
+  client       Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  trainerId    String      @db.Uuid
+  trainer      User        @relation("SheetTrainer", fields: [trainerId], references: [id])
+  name         String
+  goal         String?
+  status       SheetStatus @default(DRAFT)
+  activatedAt  DateTime?
+  archivedAt   DateTime?
+  validUntil   DateTime?   @db.Date
+  copiedFromId String?     @db.Uuid
+  version      Int         @default(1)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  workouts Workout[]
+  sessions TrainingSession[]
+
+  // The migration adds the partial unique index `one_active_sheet_per_client` (RN08).
+  @@index([tenantId, clientId, status])
+  @@map("workout_sheets")
+}
+
+/// Workout A, B, C... of a sheet.
+model Workout {
+  id       String       @id @default(uuid()) @db.Uuid
+  tenantId String       @db.Uuid
+  sheetId  String       @db.Uuid
+  sheet    WorkoutSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  name     String
+  order    Int
+
+  items    WorkoutExercise[]
+  sessions TrainingSession[]
+
+  @@unique([sheetId, order])
+  @@index([tenantId])
+  @@map("workouts")
+}
+
+model WorkoutExercise {
+  id          String  @id @default(uuid()) @db.Uuid
+  tenantId    String  @db.Uuid
+  workoutId   String  @db.Uuid
+  workout     Workout @relation(fields: [workoutId], references: [id], onDelete: Cascade)
+  exerciseId  String  @db.Uuid
+  order       Int
+  sets        Int
+  reps        String
+  load        String?
+  restSeconds Int?
+  notes       String?
+
+  @@index([tenantId, workoutId])
+  @@index([tenantId, exerciseId])
+  @@map("workout_exercises")
+}
+
+/// Magic link (RN13 to RN19). The active sheet is resolved on read (RN18).
+model MagicLink {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId    String    @db.Uuid
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type        LinkType
+  anamnesisId String?   @db.Uuid
+  /// SHA-256 of the URL token.
+  tokenHash   String    @unique
+  /// Incremented on revoke and on PIN change. Sessions carry the version they were issued with.
+  version     Int       @default(1)
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  lastUsedAt  DateTime?
+  createdById String    @db.Uuid
+  createdBy   User      @relation("LinkCreator", fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // The migration adds the partial unique index `one_valid_client_link_per_client` (RN18).
+  @@index([tenantId, clientId, type])
+  @@index([tenantId, anamnesisId])
+  @@map("magic_links")
+}
+
+model TrainingSession {
+  id              String          @id @db.Uuid
+  tenantId        String          @db.Uuid
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId        String          @db.Uuid
+  client          Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  sheetId         String          @db.Uuid
+  sheet           WorkoutSheet    @relation(fields: [sheetId], references: [id])
+  workoutId       String          @db.Uuid
+  workout         Workout         @relation(fields: [workoutId], references: [id])
+  startedAt       DateTime
+  finishedAt      DateTime?
+  perceivedEffort Int?
+  /// RN25.
+  recordedBy      SessionRecorder
+  /// userId or linkId.
+  recordedById    String          @db.Uuid
+  mode            SessionMode
+  updatedAt       DateTime        @updatedAt
+
+  sets SetLog[]
+
+  @@index([tenantId, clientId, startedAt])
+  @@index([sheetId, finishedAt])
+  /// The RESTRICT foreign key to `workouts`: a workout delete checks this column.
+  @@index([workoutId])
+  @@map("training_sessions")
+}
+
+model SetLog {
+  id         String          @id @db.Uuid
+  tenantId   String          @db.Uuid
+  sessionId  String          @db.Uuid
+  session    TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exerciseId String          @db.Uuid
+  setNumber  Int
+  reps       Int?
+  loadKg     Decimal?        @db.Decimal(6, 2)
+  done       Boolean         @default(true)
+  loggedAt   DateTime
+
+  @@index([tenantId, sessionId])
+  @@map("set_logs")
+}
+
+/// Audit log. `tenantId` null = platform action. Append only.
+model AuditLog {
+  id        String         @id @default(uuid()) @db.Uuid
+  tenantId  String?        @db.Uuid
+  tenant    Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actorType AuditActorType
+  actorId   String
+  action    String
+  targetId  String?
+  reason    String?
+  traceId   String?
+  createdAt DateTime       @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+/// Stored responses for `Idempotency-Key`. The scope is the actor (userId or linkId).
+model IdempotencyKey {
+  scope       String
+  key         String
+  tenantId    String?  @db.Uuid
+  tenant      Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// SHA-256 of method, path, and body. A different hash with the same key is rejected.
+  requestHash String
+  statusCode  Int
+  /// Replay body: only the top-level id fields of the response (S3/A7). Never personal data or secrets.
+  response    Json
+  createdAt   DateTime @default(now())
+  /// 24 hours after the request. An expired row is not replayed, and the purge job deletes it.
+  expiresAt   DateTime
+
+  @@id([scope, key])
+  @@index([createdAt])
+  @@index([tenantId, expiresAt])
+  @@map("idempotency_keys")
+}

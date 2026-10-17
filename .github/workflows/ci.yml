@@ -1,0 +1,263 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Turborepo: local cache only (no remote cache in CI).
+  TURBO_CACHE: local:rw
+  TURBO_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  CI: 'true'
+
+jobs:
+  static:
+    name: Lint, typecheck, security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Format check
+        run: pnpm format:check
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+      - name: Dependency audit (report only)
+        continue-on-error: true
+        run: |
+          if ! pnpm audit --audit-level high; then
+            echo "::warning title=pnpm audit::vulnerabilities of level high or critical were found. See the log of this step."
+            exit 1
+          fi
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: static
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Unit tests (packages and apps, not the tests/* harnesses)
+        run: pnpm exec turbo run test --filter='!./tests/*'
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            apps/*/coverage
+            packages/*/coverage
+          if-no-files-found: ignore
+          retention-days: 7
+
+  integration:
+    name: Integration, RLS, RBAC, BDD
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: unit
+    env:
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Integration tests (Testcontainers)
+        run: pnpm test:int
+      - name: Start the API for the behavior tests
+        id: api
+        uses: ./.github/actions/start-api
+      - name: Behavior tests (Cucumber)
+        env:
+          API_URL: ${{ steps.api.outputs.api-url }}
+        run: pnpm test:bdd
+      - name: Upload the API log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-log-integration
+          path: ${{ steps.api.outputs.log-file }}
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Upload the BDD report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bdd-report
+          path: tests/behavior/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    name: Build and OpenAPI diff
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: unit
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Build
+        run: pnpm build
+      # Size budget of the client page (architecture section 6, finding A3).
+      - name: Client page size budget
+        run: pnpm --filter @personallife/web size
+      - name: Generate the OpenAPI document
+        run: pnpm --filter @personallife/api openapi
+      - name: Upload the web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload the OpenAPI document
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi
+          path: apps/api/openapi.json
+          if-no-files-found: error
+          retention-days: 30
+
+      # Contract check (section 11.2): a change that breaks an installed PWA fails the build.
+      - name: Check out the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - name: Generate the OpenAPI document of the base branch
+        if: github.event_name == 'pull_request'
+        id: base-openapi
+        working-directory: base
+        run: |
+          set -euo pipefail
+          if [ ! -f apps/api/package.json ]; then
+            echo "::notice title=OpenAPI diff::the base branch has no apps/api yet; the diff is skipped."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          pnpm install --frozen-lockfile
+          pnpm --filter "@personallife/api..." run build
+          pnpm --filter @personallife/api openapi
+          echo "present=true" >> "$GITHUB_OUTPUT"
+      - name: OpenAPI breaking changes
+        if: github.event_name == 'pull_request' && steps.base-openapi.outputs.present == 'true'
+        uses: oasdiff/oasdiff-action/breaking@v0.1.18
+        with:
+          base: base/apps/api/openapi.json
+          revision: apps/api/openapi.json
+          fail-on: ERR
+
+  images:
+    name: Docker images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: build
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/api.Dockerfile
+          push: false
+          load: false
+          tags: personallife-api:${{ github.sha }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - name: Build the web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/web.Dockerfile
+          push: false
+          load: false
+          tags: personallife-web:${{ github.sha }}
+          build-args: |
+            PUBLIC_API_URL=/api
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+  preview:
+    name: Preview app and E2E smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: [integration, build]
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      FLY_ORG: ${{ vars.FLY_ORG || 'personal' }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Check the Fly token
+        id: fly
+        run: |
+          if [ -z "${FLY_API_TOKEN}" ]; then
+            echo "::notice title=Preview skipped::the secret FLY_API_TOKEN is not set, so no preview app is deployed."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.fly.outputs.enabled == 'true'
+      - uses: ./.github/actions/setup-node-pnpm
+        if: steps.fly.outputs.enabled == 'true'
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
+        if: steps.fly.outputs.enabled == 'true'
+      - name: Deploy the preview (db, api with migrations and seed, web)
+        if: steps.fly.outputs.enabled == 'true'
+        run: infra/scripts/preview.sh up "$PR_NUMBER"
+      - name: Preview URL
+        if: steps.fly.outputs.enabled == 'true'
+        id: url
+        run: echo "url=$(infra/scripts/preview.sh url "$PR_NUMBER")" >> "$GITHUB_OUTPUT"
+      - name: Comment the URL on the pull request
+        if: steps.fly.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          URL: ${{ steps.url.outputs.url }}
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Preview app: ${URL} (commit ${GITHUB_SHA})"
+      - name: Install the Playwright browsers
+        if: steps.fly.outputs.enabled == 'true'
+        run: pnpm --filter @personallife/tests-e2e install:browsers
+      - name: E2E smoke against the preview
+        if: steps.fly.outputs.enabled == 'true'
+        env:
+          E2E_BASE_URL: ${{ steps.url.outputs.url }}
+        run: pnpm --filter @personallife/tests-e2e test:smoke
+      - name: Upload the Playwright report
+        if: always() && steps.fly.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-smoke-report
+          path: |
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7

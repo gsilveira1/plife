@@ -1,0 +1,95 @@
+/*
+ * Design tokens of PersonalLife. All colors are HSL.
+ * Rule: a new area or component changes only the hue (`--hue-*`). Saturation and lightness stay fixed,
+ * so every text/background pair keeps the WCAG AA contrast (>= 4.5:1) that `tokens.test.ts` proves.
+ *
+ * Areas: `data-area="trainer"` (default), `data-area="admin"`, `data-area="client"` change only `--hue-primary`.
+ * Themes: `data-theme="light"` (default) and `data-theme="dark"`.
+ *
+ * Contrast (light): text/surface >= 15:1, text-muted/surface >= 5.5:1, primary-fg/primary >= 4.9:1 for EVERY hue (L 26%).
+ * Contrast (dark): text/surface >= 14:1, text-muted/surface >= 6:1, primary-fg/primary >= 4.5:1 for EVERY hue (L 70%).
+ * Non-text (WCAG 1.4.11): `--focus` and `--border-strong` have >= 3:1 against the three surfaces.
+ * `--focus` keeps 3:1 for EVERY hue (light L 28%, dark L 70%). `--border` is only decorative (cards, dividers).
+ * Use `--border-strong` for the boundary of a control (inputs, radio options, switch tracks).
+ */
+:root {
+  --hue-primary: 214;
+  --hue-neutral: 220;
+  --hue-danger: 0;
+  --hue-success: 150;
+  --hue-warning: 40;
+
+  --surface: hsl(var(--hue-neutral) 20% 98%);
+  --surface-raised: hsl(var(--hue-neutral) 20% 100%);
+  --surface-sunken: hsl(var(--hue-neutral) 18% 94%);
+  --border: hsl(var(--hue-neutral) 14% 84%);
+  --border-strong: hsl(var(--hue-neutral) 14% 52%);
+  --text: hsl(var(--hue-neutral) 25% 12%);
+  --text-muted: hsl(var(--hue-neutral) 10% 40%);
+
+  --primary: hsl(var(--hue-primary) 70% 26%);
+  --primary-hover: hsl(var(--hue-primary) 70% 20%);
+  --primary-fg: hsl(var(--hue-primary) 20% 99%);
+  --primary-soft: hsl(var(--hue-primary) 70% 94%);
+  --primary-soft-fg: hsl(var(--hue-primary) 70% 24%);
+
+  --danger: hsl(var(--hue-danger) 70% 32%);
+  --danger-fg: hsl(var(--hue-danger) 20% 99%);
+  --danger-soft: hsl(var(--hue-danger) 70% 94%);
+  --danger-soft-fg: hsl(var(--hue-danger) 70% 24%);
+
+  --success: hsl(var(--hue-success) 70% 26%);
+  --success-fg: hsl(var(--hue-success) 20% 99%);
+  --success-soft: hsl(var(--hue-success) 60% 92%);
+  --success-soft-fg: hsl(var(--hue-success) 70% 18%);
+
+  --warning: hsl(var(--hue-warning) 90% 88%);
+  --warning-fg: hsl(var(--hue-warning) 90% 16%);
+
+  --focus: hsl(var(--hue-primary) 90% 28%);
+
+  --radius: 0.75rem;
+  --shadow:
+    0 1px 2px hsl(var(--hue-neutral) 30% 10% / 0.08),
+    0 4px 12px hsl(var(--hue-neutral) 30% 10% / 0.06);
+}
+
+[data-area='admin'] {
+  --hue-primary: 276;
+}
+
+[data-area='client'] {
+  --hue-primary: 168;
+}
+
+[data-theme='dark'] {
+  --surface: hsl(var(--hue-neutral) 18% 9%);
+  --surface-raised: hsl(var(--hue-neutral) 16% 13%);
+  --surface-sunken: hsl(var(--hue-neutral) 16% 6%);
+  --border: hsl(var(--hue-neutral) 12% 26%);
+  --border-strong: hsl(var(--hue-neutral) 12% 46%);
+  --text: hsl(var(--hue-neutral) 20% 95%);
+  --text-muted: hsl(var(--hue-neutral) 10% 70%);
+
+  --primary: hsl(var(--hue-primary) 70% 70%);
+  --primary-hover: hsl(var(--hue-primary) 70% 78%);
+  --primary-fg: hsl(var(--hue-primary) 30% 8%);
+  --primary-soft: hsl(var(--hue-primary) 50% 18%);
+  --primary-soft-fg: hsl(var(--hue-primary) 70% 84%);
+
+  --danger: hsl(var(--hue-danger) 70% 64%);
+  --danger-fg: hsl(var(--hue-danger) 30% 8%);
+  --danger-soft: hsl(var(--hue-danger) 50% 18%);
+  --danger-soft-fg: hsl(var(--hue-danger) 70% 84%);
+
+  --success: hsl(var(--hue-success) 60% 60%);
+  --success-fg: hsl(var(--hue-success) 30% 8%);
+  --success-soft: hsl(var(--hue-success) 50% 16%);
+  --success-soft-fg: hsl(var(--hue-success) 60% 80%);
+
+  --warning: hsl(var(--hue-warning) 60% 22%);
+  --warning-fg: hsl(var(--hue-warning) 90% 86%);
+
+  --focus: hsl(var(--hue-primary) 90% 70%);
+  --shadow: 0 1px 2px hsl(0 0% 0% / 0.4), 0 4px 12px hsl(0 0% 0% / 0.3);
+}

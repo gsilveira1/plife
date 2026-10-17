@@ -1,0 +1,85 @@
+import { z } from 'zod';
+
+export const uuid = z.uuid();
+export const isoDateTime = z.iso.datetime({ offset: true });
+export const isoDate = z.iso.date();
+
+/** Cursor pagination (section 7.4). */
+export const CursorQuery = z.object({
+  cursor: z.string().min(1).max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type CursorQuery = z.infer<typeof CursorQuery>;
+
+export const page = <T extends z.ZodTypeAny>(item: T) =>
+  z.object({
+    items: z.array(item),
+    nextCursor: z.string().nullable(),
+  });
+export type Page<T> = { items: T[]; nextCursor: string | null };
+
+/**
+ * RFC 9457 Problem Details. Every API error uses this shape. The object is loose: the extension members
+ * (for example `limit` and `plan` of `PLAN_LIMIT_REACHED`, `retryAfterSeconds` of `PIN_LOCKED`) survive a parse.
+ */
+export const ProblemDetails = z.looseObject({
+  type: z.string().default('about:blank'),
+  title: z.string(),
+  status: z.number().int(),
+  detail: z.string().optional(),
+  instance: z.string().optional(),
+  /** Machine-readable error code, for example `PIN_LOCKED` or `PLAN_LIMIT_REACHED`. */
+  code: z.string().optional(),
+  /** Field errors from Zod validation. */
+  errors: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+  traceId: z.string().optional(),
+});
+export type ProblemDetails = z.infer<typeof ProblemDetails>;
+
+/** Machine-readable error codes used in `ProblemDetails.code`. */
+export const ErrorCode = z.enum([
+  'VALIDATION_FAILED',
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'CONFLICT',
+  'VERSION_CONFLICT',
+  'IDEMPOTENCY_KEY_REUSED',
+  'MFA_REQUIRED',
+  'MFA_INVALID',
+  'CREDENTIALS_INVALID',
+  /** Additive (wave 1): the user account is locked after 10 wrong passwords (429, `Retry-After`). */
+  'ACCOUNT_LOCKED',
+  'PIN_INVALID',
+  'PIN_LOCKED',
+  'PIN_NOT_SET',
+  'LINK_INVALID',
+  'LINK_REVOKED',
+  'LINK_EXPIRED',
+  'CONSENT_REQUIRED',
+  'ANAMNESIS_ALREADY_SUBMITTED',
+  'ANAMNESIS_EXPIRED',
+  'ENTITLEMENT_DISABLED',
+  'PLAN_LIMIT_REACHED',
+  'SHEET_NOT_ACTIVE',
+  'SHEET_READ_ONLY',
+  'NO_ACTIVE_SHEET',
+  'MODALITY_MODE_MISMATCH',
+  'RATE_LIMITED',
+  'INTERNAL',
+]);
+export type ErrorCode = z.infer<typeof ErrorCode>;
+
+/** Header names used by the API. */
+export const HEADERS = {
+  idempotencyKey: 'Idempotency-Key',
+  traceparent: 'traceparent',
+  appVersion: 'X-App-Version',
+} as const;
+
+export const IdempotencyKey = z.string().min(8).max(128);
+
+/** Optimistic concurrency (section 6.3): the client sends the version it read. */
+export const Versioned = z.object({ version: z.number().int().min(1) });
+
+export const Id = z.object({ id: uuid });

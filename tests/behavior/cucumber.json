@@ -1,0 +1,11 @@
+{
+  "default": {
+    "paths": ["features/**/*.feature"],
+    "import": ["src/**/*.ts"],
+    "tags": "not @wip",
+    "format": ["progress", "html:test-results/cucumber-report.html"],
+    "formatOptions": { "snippetInterface": "async-await" },
+    "failFast": false,
+    "strict": true
+  }
+}

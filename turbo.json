@@ -1,0 +1,59 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalEnv": ["NODE_ENV", "CI"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".astro/**"]
+    },
+    "lint": {
+      "dependsOn": ["^build"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"]
+    },
+    "test:int": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "env": ["DATABASE_URL", "TESTCONTAINERS_RYUK_DISABLED", "DOCKER_HOST"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "@personallife/prisma#generate": {
+      "cache": false,
+      "outputs": []
+    },
+    "@personallife/api#build": {
+      "dependsOn": ["^build", "@personallife/prisma#generate"],
+      "outputs": ["dist/**"]
+    },
+    "@personallife/api#lint": {
+      "dependsOn": ["^build", "@personallife/prisma#generate"]
+    },
+    "@personallife/api#typecheck": {
+      "dependsOn": ["^build", "@personallife/prisma#generate"]
+    },
+    "@personallife/api#test": {
+      "dependsOn": ["^build", "@personallife/prisma#generate"]
+    },
+    "@personallife/api#test:int": {
+      "dependsOn": ["^build", "@personallife/prisma#generate"],
+      "cache": false
+    },
+    "@personallife/prisma#lint": {
+      "dependsOn": ["^build", "@personallife/prisma#generate"]
+    },
+    "@personallife/prisma#typecheck": {
+      "dependsOn": ["^build", "@personallife/prisma#generate"]
+    },
+    "@personallife/prisma#test": {
+      "dependsOn": ["^build", "@personallife/prisma#generate"]
+    }
+  }
+}

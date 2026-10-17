@@ -1,83 +1,15 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { SessionPage } from '@personallife/contracts';
-import type { TrainingSession } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { t, tError } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
+import { SessionCard } from '../training/SessionCard.tsx';
 import { linkHistoryQueryKey, useLinkSheet } from './useLinkSheet.ts';
 
 const PAGE_SIZE = 20;
-
-const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
-export function formatSessionDate(iso: string): string {
-  return dateFormat.format(new Date(iso));
-}
-
-export interface SessionCardProps {
-  session: TrainingSession;
-  exerciseName: (exerciseId: string) => string;
-}
-
-/** One session of the history, with the sets behind a disclosure. */
-export function SessionCard({ session, exerciseName }: SessionCardProps) {
-  const groups = new Map<string, TrainingSession['sets']>();
-  for (const set of session.sets) {
-    const list = groups.get(set.exerciseId) ?? [];
-    list.push(set);
-    groups.set(set.exerciseId, list);
-  }
-  return (
-    <li className="rounded-card border border-border bg-surface-raised p-4 shadow-card">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-semibold text-text">{session.workoutName}</p>
-        <p className="text-sm text-text-muted">{formatSessionDate(session.startedAt)}</p>
-      </div>
-      <p className="text-sm text-text-muted">
-        {t('training.historySets', { count: session.sets.length })}
-        {' · '}
-        {session.finishedAt === null
-          ? t('training.historyOpen')
-          : session.perceivedEffort !== null
-            ? t('training.historyEffort', { value: session.perceivedEffort })
-            : session.mode === 'IN_PERSON'
-              ? t('training.modeInPerson')
-              : t('training.modeSelfGuided')}
-        {session.recordedBy === 'TRAINER' ? ` · ${t('training.historyRecordedByTrainer')}` : ''}
-      </p>
-      {session.sets.length > 0 && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-sm font-medium text-primary">
-            {t('training.historyDetails')}
-          </summary>
-          <ul className="mt-2 flex flex-col gap-2">
-            {[...groups.entries()].map(([exerciseId, sets]) => (
-              <li key={exerciseId} className="text-sm text-text">
-                <p className="font-medium">{exerciseName(exerciseId)}</p>
-                <ul className="pl-3 text-text-muted">
-                  {sets
-                    .slice()
-                    .sort((a, b) => a.setNumber - b.setNumber)
-                    .map((set) => (
-                      <li key={set.id}>
-                        {t('training.setLabel', { number: set.setNumber })}:{' '}
-                        {set.loadKg === null
-                          ? t('training.setValuesNoLoad', { reps: set.reps ?? 0 })
-                          : t('training.setValues', { reps: set.reps ?? 0, load: set.loadKg })}
-                      </li>
-                    ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </li>
-  );
-}
 
 export interface HistoryTabProps {
   container: Container;

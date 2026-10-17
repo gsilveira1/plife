@@ -1,4 +1,4 @@
-import { randomBytes, createHash, randomUUID } from 'node:crypto';
+import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { consoleLogger, createSeedClient } from './lib/db';
 import { hashSecret, seedRoles } from './lib/platform';
 
@@ -6,12 +6,37 @@ import { hashSecret, seedRoles } from './lib/platform';
  * Development data: one tenant, one trainer (TENANT_OWNER + TRAINER), three clients (one for each modality)
  * with PIN 123456 and a CLIENT link each. Never runs in production.
  * Trainer login: trainer@personallife.local / Trainer123456!
+ * Admin login: admin@personallife.local / Admin123456!! with the TOTP secret `DEV_ADMIN_TOTP_SECRET`.
  */
 export const DEV_TENANT_ID = '00000000-0000-4000-8000-000000000001';
 export const DEV_TRAINER_ID = '00000000-0000-4000-8000-000000000002';
 export const DEV_TRAINER_EMAIL = 'trainer@personallife.local';
 export const DEV_TRAINER_PASSWORD = 'Trainer123456!';
 export const DEV_PIN = '123456';
+/**
+ * Platform admin with MFA enabled for the admin console (RN05). The TOTP secret is fixed so that the
+ * BDD and E2E suites can log in. The seed needs `ENCRYPTION_MASTER_KEY` (the same value as the API) to
+ * store the secret; without it the admin is created without MFA and the first login runs the setup.
+ */
+export const DEV_ADMIN_ID = '00000000-0000-4000-8000-000000000003';
+export const DEV_ADMIN_EMAIL = 'admin@personallife.local';
+export const DEV_ADMIN_PASSWORD = 'Admin123456!!';
+export const DEV_ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
+/** Same layout as `CryptoService.encryptWithMasterKey`: iv (12) + tag (16) + ciphertext, AAD `mfa:<userId>`. */
+function encryptMfaSecret(
+  masterKeyBase64: string,
+  userId: string,
+  secret: string,
+): Uint8Array<ArrayBuffer> {
+  const key = Buffer.from(masterKeyBase64, 'base64');
+  if (key.length !== 32) throw new Error('ENCRYPTION_MASTER_KEY must be the base64 of 32 bytes');
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(Buffer.from(`mfa:${userId}`, 'utf8'));
+  const ciphertext = Buffer.concat([cipher.update(Buffer.from(secret, 'utf8')), cipher.final()]);
+  return new Uint8Array(Buffer.concat([iv, cipher.getAuthTag(), ciphertext]));
+}
 const DEV_CLIENTS = [
   {
     id: '00000000-0000-4000-8000-000000000011',
@@ -149,7 +174,45 @@ async function main(): Promise<void> {
       }
     });
 
+    // Platform admin (outside the tenant transaction: platform rows have no tenant).
+    const masterKey = process.env['ENCRYPTION_MASTER_KEY'];
+    const adminPasswordHash = await hashSecret(DEV_ADMIN_PASSWORD);
+    const mfa = masterKey
+      ? {
+          mfaSecretCiphertext: encryptMfaSecret(masterKey, DEV_ADMIN_ID, DEV_ADMIN_TOTP_SECRET),
+          mfaEnabled: true,
+        }
+      : {};
+    if (!masterKey)
+      logger.warn('seed-dev: ENCRYPTION_MASTER_KEY not set, the dev admin starts without MFA');
+    await prisma.user.upsert({
+      where: { id: DEV_ADMIN_ID },
+      create: {
+        id: DEV_ADMIN_ID,
+        email: DEV_ADMIN_EMAIL,
+        name: 'Admin Demo',
+        passwordHash: adminPasswordHash,
+        ...mfa,
+      },
+      update: {
+        passwordHash: adminPasswordHash,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        ...mfa,
+      },
+    });
+    const adminRoleId = roleIds['PLATFORM_ADMIN']!;
+    const adminMembership = await prisma.membership.findFirst({
+      where: { userId: DEV_ADMIN_ID, tenantId: null, roleId: adminRoleId },
+    });
+    if (!adminMembership)
+      await prisma.membership.create({
+        data: { userId: DEV_ADMIN_ID, tenantId: null, roleId: adminRoleId },
+      });
+
     logger.info('seed-dev: done', {
+      admin: DEV_ADMIN_EMAIL,
+      adminMfa: Boolean(masterKey),
       tenantId: DEV_TENANT_ID,
       trainer: DEV_TRAINER_EMAIL,
       clients: DEV_CLIENTS.length,

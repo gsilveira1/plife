@@ -13,6 +13,7 @@
 app = "personallife-api"
 primary_region = "gru"
 kill_signal = "SIGTERM"
+# The job runner drains for JOBS_SHUTDOWN_TIMEOUT_SECONDS (default 20 s), less than this timeout.
 kill_timeout = "30s"
 
 [build]
@@ -21,7 +22,9 @@ kill_timeout = "30s"
 [deploy]
   # Runs in a temporary machine with the secrets of the app before the new version is released.
   # The script must exist in the image: see infra/docker/api.Dockerfile.
-  release_command = "pnpm --filter @personallife/api db:migrate"
+  # `db:release` runs `prisma migrate deploy` and then the pg-boss install (`db:jobs:install`), both with
+  # DATABASE_URL_MIGRATE. The API role cannot create the pg-boss objects (no CREATE privilege).
+  release_command = "pnpm --filter @personallife/api db:release"
   strategy = "rolling"
 
 [env]

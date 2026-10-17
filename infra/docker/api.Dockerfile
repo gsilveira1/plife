@@ -13,7 +13,8 @@
 #
 # The runtime image keeps a minimal workspace (/app/package.json, /app/pnpm-workspace.yaml,
 # /app/apps/api, /app/prisma) so that the release command of Fly can run
-# `pnpm --filter @personallife/api db:migrate`. For this to work:
+# `pnpm --filter @personallife/api db:release` (the migrations, then the pg-boss install from `dist`).
+# For this to work:
 #   - the script `db:migrate` of apps/api must run `prisma migrate deploy` against the root
 #     `prisma/` folder (path relative to apps/api: ../../prisma), and
 #   - the `prisma` CLI must be a runtime dependency of @personallife/api, because the

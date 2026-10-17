@@ -1,0 +1,15 @@
+{
+  "extends": "@personallife/config/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": [
+    "src/browser.ts",
+    "src/browser.test.ts",
+    "src/web-vitals-span.ts",
+    "src/web-vitals-span.test.ts"
+  ]
+}

@@ -4,5 +4,11 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": [
+    "src/browser.ts",
+    "src/browser.test.ts",
+    "src/web-vitals-span.ts",
+    "src/web-vitals-span.test.ts"
+  ]
 }

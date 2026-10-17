@@ -9,7 +9,7 @@ export interface Toast {
   id: string;
   kind: ToastKind;
   message: string;
-  /** Milliseconds. 0 keeps the toast until the user dismisses it. */
+  /** Milliseconds. 0 keeps the toast until the user dismisses it. Error toasts always use 0 (WCAG 2.2.1). */
   durationMs: number;
 }
 
@@ -80,10 +80,12 @@ export function createUiStore(
     updateAvailable: false,
     offlineReady: false,
 
-    pushToast: (message, kind = 'info', durationMs = kind === 'error' ? 8000 : 4000) => {
+    pushToast: (message, kind = 'info', durationMs = 4000) => {
       seq += 1;
       const id = `toast-${seq}`;
-      set((s) => ({ toasts: [...s.toasts, { id, kind, message, durationMs }] }));
+      // An error must stay until the user closes it: the user can need more time to read it.
+      const duration = kind === 'error' ? 0 : durationMs;
+      set((s) => ({ toasts: [...s.toasts, { id, kind, message, durationMs: duration }] }));
       return id;
     },
     dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),

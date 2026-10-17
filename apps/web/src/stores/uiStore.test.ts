@@ -16,10 +16,11 @@ describe('uiStore', () => {
     expect(store.getState().toasts).toHaveLength(0);
   });
 
-  it('gives error toasts a longer default duration', () => {
+  it('keeps error toasts until the user closes them, also with an explicit duration', () => {
     const store = createUiStore(undefined);
     store.getState().pushToast('x', 'error');
-    expect(store.getState().toasts[0]?.durationMs).toBe(8000);
+    store.getState().pushToast('y', 'error', 3000);
+    expect(store.getState().toasts.map((toast) => toast.durationMs)).toEqual([0, 0]);
   });
 
   it('opens and closes a modal by id', () => {

@@ -180,10 +180,7 @@ describe('clients module (phase 1)', () => {
       await createClient(trainer.accessToken, { name, modality });
     }
     const daniel = (
-      await request(app.http)
-        .get('/v1/clients?q=dan')
-        .set(auth(trainer.accessToken))
-        .expect(200)
+      await request(app.http).get('/v1/clients?q=dan').set(auth(trainer.accessToken)).expect(200)
     ).body.items[0];
     await request(app.http)
       .put(`/v1/clients/${daniel.id}`)
@@ -276,7 +273,9 @@ describe('clients module (phase 1)', () => {
       .get('/v1/clients')
       .set(auth(colleague.token))
       .expect(200);
-    expect(colleagueList.body.items.map((i: { id: string }) => i.id)).toEqual([colleaguesClient.id]);
+    expect(colleagueList.body.items.map((i: { id: string }) => i.id)).toEqual([
+      colleaguesClient.id,
+    ]);
     const askedForOwner = await request(app.http)
       .get(`/v1/clients?trainerId=${owner.userId}`)
       .set(auth(colleague.token))
@@ -600,7 +599,8 @@ describe('clients module (phase 1)', () => {
     );
 
     // Retention: nothing before 30 days, then the data is replaced once.
-    const { ClientsService, ANONYMIZED_NAME } = await import('../../src/clients/clients.service.js');
+    const { ClientsService, ANONYMIZED_NAME } =
+      await import('../../src/clients/clients.service.js');
     const service = app.app.get(ClientsService);
     await expect(service.anonymizeClient(owner.tenantId, created.id)).resolves.toBe(true);
     const anonymized = await db.owner.client.findUniqueOrThrow({ where: { id: created.id } });
@@ -617,7 +617,10 @@ describe('clients module (phase 1)', () => {
       /Only a deleted client/,
     );
 
-    const second = await createClient(owner.accessToken, { name: 'Excluída 2', phone: '+55 11 91111-1111' });
+    const second = await createClient(owner.accessToken, {
+      name: 'Excluída 2',
+      phone: '+55 11 91111-1111',
+    });
     await request(app.http)
       .delete(`/v1/clients/${second.id}`)
       .set(auth(owner.accessToken))

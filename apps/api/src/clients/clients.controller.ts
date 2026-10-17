@@ -71,7 +71,9 @@ export class ClientsController {
 
   @RequirePermission('client:read:own')
   @Get()
-  @ApiOperation({ summary: 'Lists the clients the user may see, ordered by name (cursor pagination).' })
+  @ApiOperation({
+    summary: 'Lists the clients the user may see, ordered by name (cursor pagination).',
+  })
   @ApiOkResponse({ type: ClientPageDto })
   list(
     @Req() request: RequestWithPrincipal,
@@ -153,7 +155,8 @@ export class ClientsController {
   @Delete(':id')
   @HttpCode(204)
   @ApiOperation({
-    summary: 'LGPD: soft delete. Revokes the links; the anonymization script removes the data later.',
+    summary:
+      'LGPD: soft delete. Revokes the links; the anonymization script removes the data later.',
   })
   @ApiNoContentResponse()
   async remove(

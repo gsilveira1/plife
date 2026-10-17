@@ -101,7 +101,13 @@ export class ClientsService {
             })),
           },
           modalityHistory: {
-            create: { tenantId, from: null, to: input.modality, changedBy: user.userId, changedAt: now },
+            create: {
+              tenantId,
+              from: null,
+              to: input.modality,
+              changedBy: user.userId,
+              changedAt: now,
+            },
           },
         },
         select: { id: true },
@@ -138,7 +144,9 @@ export class ClientsService {
     return {
       items: page.map(toClientSummary),
       nextCursor:
-        rows.length > query.limit && last ? encodeClientCursor({ name: last.name, id: last.id }) : null,
+        rows.length > query.limit && last
+          ? encodeClientCursor({ name: last.name, id: last.id })
+          : null,
     };
   }
 
@@ -180,7 +188,8 @@ export class ClientsService {
           actorId: user.userId,
           action: 'client.update',
           targetId: id,
-          reason: input.status && input.status !== existing.status ? `status:${input.status}` : null,
+          reason:
+            input.status && input.status !== existing.status ? `status:${input.status}` : null,
         },
         tx,
       );

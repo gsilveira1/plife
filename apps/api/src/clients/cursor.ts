@@ -7,7 +7,9 @@ export interface ClientCursor {
 }
 
 export function encodeClientCursor(cursor: ClientCursor): string {
-  return Buffer.from(JSON.stringify({ n: cursor.name, i: cursor.id }), 'utf8').toString('base64url');
+  return Buffer.from(JSON.stringify({ n: cursor.name, i: cursor.id }), 'utf8').toString(
+    'base64url',
+  );
 }
 
 /** Decodes a cursor. An unreadable cursor is a 400, not a 500. */
@@ -27,5 +29,7 @@ export function decodeClientCursor(raw: string): ClientCursor {
       { path: 'cursor', message: error instanceof Error ? error.message : 'Unreadable cursor' },
     ]);
   }
-  throw new ValidationError('Invalid cursor', [{ path: 'cursor', message: 'Unknown cursor shape' }]);
+  throw new ValidationError('Invalid cursor', [
+    { path: 'cursor', message: 'Unknown cursor shape' },
+  ]);
 }

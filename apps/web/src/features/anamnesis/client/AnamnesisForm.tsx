@@ -34,6 +34,13 @@ export interface AnamnesisFormProps {
 
 type FieldErrors = Record<string, string>;
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 /** Answers without `null` values, in the shape the API accepts. */
 function filledOf(answers: Record<string, AnswerValue>): AnamnesisAnswers {
   const out: AnamnesisAnswers = {};
@@ -224,7 +231,7 @@ export function AnamnesisForm({ container, token, now = () => Date.now() }: Anam
   function scrollTop() {
     const el = topRef.current;
     if (el && typeof el.scrollIntoView === 'function')
-      el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      el.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 
   function validateSection(): boolean {

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { LoggerService } from '@nestjs/common';
 import { trace } from '@opentelemetry/api';
 import pino from 'pino';
-import type { Logger } from 'pino';
+import type { DestinationStream, Logger } from 'pino';
 
 /**
  * Local pino logger (RC05). The orchestrator will swap this file for `@personallife/telemetry`.
@@ -34,11 +34,57 @@ export const REDACT_PATHS = [
   'password',
 ];
 
+/** Prisma error classes start with this prefix (`PrismaClientValidationError`, `PrismaClientKnownRequestError`). */
+const PRISMA_ERROR_PREFIX = 'PrismaClient';
+/** Depth limit of the `cause` chain, so that a cyclic chain cannot stop the logger. */
+const MAX_CAUSE_DEPTH = 5;
+
+function isPrismaError(value: unknown): value is Error & { code?: unknown; meta?: unknown } {
+  return value instanceof Error && value.name.startsWith(PRISMA_ERROR_PREFIX);
+}
+
+/**
+ * Prisma messages contain the query arguments (names, phones, answers). Keep only the class name, the
+ * error code, and the model name (S6, RC05). The message and the stack are never written. The class name
+ * goes in `type`, as in the standard serializer, because the redact path `*.name` removes a `name` key.
+ */
+function serializePrismaError(
+  error: Error & { code?: unknown; meta?: unknown },
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { type: error.name };
+  if (typeof error.code === 'string') out['code'] = error.code;
+  const meta = error.meta;
+  if (meta && typeof meta === 'object' && 'modelName' in meta) {
+    const modelName = (meta as { modelName?: unknown }).modelName;
+    if (typeof modelName === 'string') out['meta'] = { modelName };
+  }
+  return out;
+}
+
+/**
+ * pino `err` serializer. A Prisma error keeps only safe fields. A different error uses the standard
+ * serializer, but a Prisma error in its `cause` chain is replaced, because the standard serializer
+ * adds the messages of the causes to the message.
+ */
+export function serializeError(value: unknown, depth = 0): unknown {
+  if (isPrismaError(value)) return serializePrismaError(value);
+  if (!(value instanceof Error)) return value;
+  const cause = (value as { cause?: unknown }).cause;
+  if (cause === undefined || depth >= MAX_CAUSE_DEPTH) return pino.stdSerializers.err(value);
+  const copy = Object.create(Object.getPrototypeOf(value) as object) as Error;
+  Object.defineProperties(copy, Object.getOwnPropertyDescriptors(value));
+  Object.defineProperty(copy, 'cause', { value: undefined, enumerable: false, configurable: true });
+  const serialized = pino.stdSerializers.err(copy) as unknown as Record<string, unknown>;
+  serialized['cause'] = serializeError(cause, depth + 1);
+  return serialized;
+}
+
 let root: Logger | undefined;
 
-export function createRootLogger(level: string): Logger {
-  root = pino({
+export function createRootLogger(level: string, destination?: DestinationStream): Logger {
+  const options: pino.LoggerOptions = {
     level,
+    serializers: { err: serializeError },
     redact: { paths: REDACT_PATHS, censor: '[redacted]' },
     base: { service: 'personallife-api' },
     mixin() {
@@ -47,7 +93,8 @@ export function createRootLogger(level: string): Logger {
       const context = span.spanContext();
       return { traceId: context.traceId, spanId: context.spanId };
     },
-  });
+  };
+  root = destination ? pino(options, destination) : pino(options);
   return root;
 }
 

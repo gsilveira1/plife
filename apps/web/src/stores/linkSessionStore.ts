@@ -4,12 +4,8 @@
  */
 import { create, type StoreApi } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import {
-  UnlockResponse,
-  type LinkScope,
-  type LinkType,
-  type ClientModality,
-} from '@personallife/contracts';
+import type { ClientModality, LinkType } from '@personallife/contracts/enums';
+import { UnlockResponse, type LinkScope } from '@personallife/contracts/links';
 import { LINK_SESSIONS_STORAGE_KEY } from '../offline/db.ts';
 import { isHttpError } from '../services/http.ts';
 import type { StorePorts } from './ports.ts';

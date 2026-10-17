@@ -3,7 +3,8 @@
  * client-generated id, then a flush runs at once. Offline, the entries wait for the `online` event.
  * Each entry belongs to the current link session (finding A2): the sync store binding gives the owner.
  */
-import type { SessionMode, TrainingSession } from '@personallife/contracts';
+import type { SessionMode } from '@personallife/contracts/enums';
+import type { TrainingSession } from '@personallife/contracts/training-logs';
 import type { PersonalLifeDb } from '../../offline/db.ts';
 import { getDb } from '../../offline/db.ts';
 import { enqueue, flush, pendingCount } from '../../offline/outbox.ts';

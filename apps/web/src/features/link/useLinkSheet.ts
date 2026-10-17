@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { LinkSheetResponse } from '@personallife/contracts';
+import { LinkSheetResponse } from '@personallife/contracts/links';
 import type { Container } from '../../services/container.ts';
 
 /** Query key prefix of the link data. The token is part of the key so two links never share a cache. */

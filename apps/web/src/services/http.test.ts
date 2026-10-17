@@ -163,3 +163,61 @@ describe('createHttpClient()', () => {
     expect(new HttpError({ type: 'about:blank', title: 'x', status: 400 }).retryable).toBe(false);
   });
 });
+
+describe('idempotency replay (API returns only the id fields)', () => {
+  const Resource = z.object({ id: z.string(), name: z.string() });
+
+  function replayResponse(body: unknown, status = 201): Response {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json', 'Idempotency-Replayed': 'true' },
+    });
+  }
+
+  it('reads the resource again by its id when the response is a replay', async () => {
+    const fetchImpl = vi.fn(async () => replayResponse({ id: 'c1', tenantId: 't1' }));
+    const http = createHttpClient({ baseUrl: 'http://api', fetchImpl });
+    const reread = vi.fn(async (ids: Record<string, string>) => ({ id: ids['id']!, name: 'Bia' }));
+    const result = await http.post(
+      '/v1/clients',
+      { name: 'Bia' },
+      { schema: Resource, idempotencyKey: 'key-00000001', reread },
+    );
+    expect(reread).toHaveBeenCalledWith({ id: 'c1', tenantId: 't1' });
+    expect(result).toEqual({ id: 'c1', name: 'Bia' });
+  });
+
+  it('does not call the reread on a normal response', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(201, { id: 'c1', name: 'Bia' }));
+    const http = createHttpClient({ baseUrl: 'http://api', fetchImpl });
+    const reread = vi.fn();
+    await http.post(
+      '/v1/clients',
+      {},
+      { schema: Resource, idempotencyKey: 'key-00000001', reread },
+    );
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it('returns the id body of a replay when the caller has no schema (outbox)', async () => {
+    const fetchImpl = vi.fn(async () => replayResponse({ id: 's1' }, 200));
+    const http = createHttpClient({ baseUrl: 'http://api', fetchImpl });
+    expect(
+      await http.request('POST', '/v1/link/sessions', { idempotencyKey: 'key-00000001' }),
+    ).toEqual({ id: 's1' });
+  });
+
+  it('reports a replay that a schema cannot read and that has no reread', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fetchImpl = vi.fn(async () => replayResponse({ id: 'c1' }));
+    const http = createHttpClient({ baseUrl: 'http://api', fetchImpl });
+    await expect(
+      http.post('/v1/clients', {}, { schema: Resource, idempotencyKey: 'key-00000001' }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(error).toHaveBeenCalledWith(
+      '[http] replayed response has only ids and the caller has no reread',
+      { path: '/v1/clients' },
+    );
+    error.mockRestore();
+  });
+});

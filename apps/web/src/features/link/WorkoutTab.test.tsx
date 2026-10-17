@@ -108,12 +108,19 @@ beforeEach(() => {
   get = vi.fn();
   request = vi.fn(async () => ({}));
   const http = { get, request } as unknown as HttpClient;
+  const syncStore = createSyncStore();
+  // The outbox entries belong to the link session of this page (finding A2).
+  syncStore.getState().bindOutbox({
+    owner: () => TOKEN,
+    httpFor: () => http,
+    telemetry: noopTelemetry(),
+  });
   container = {
     surface: 'client',
     http,
     telemetry: noopTelemetry(),
     queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-    syncStore: createSyncStore(),
+    syncStore,
     uiStore: createUiStore(undefined),
     workoutSessionStore: createWorkoutSessionStore(),
   } as unknown as Container;

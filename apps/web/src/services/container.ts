@@ -1,12 +1,16 @@
 /**
  * Composition root of an island. Wires the telemetry, the http client, and the stores once per surface.
  * Components reach the stores through the hooks exported here. Tests build their own stores with the factories.
+ *
+ * This module does not import the auth store: the client page (`linkContainer.ts`) must not load the
+ * trainer session code (finding A3). The surfaces with a user session use `userContainer.ts`.
  */
 import { QueryClient } from '@tanstack/react-query';
 import { createDexieStorage } from '../offline/db.ts';
 import { createAnamnesisDraftStore } from '../stores/anamnesisDraftStore.ts';
-import { createAuthStore } from '../stores/authStore.ts';
+import type { createAuthStore } from '../stores/authStore.ts';
 import { createLinkSessionStore } from '../stores/linkSessionStore.ts';
+import type { StorePorts } from '../stores/ports.ts';
 import { createSyncStore } from '../stores/syncStore.ts';
 import { createUiStore } from '../stores/uiStore.ts';
 import { createWorkoutSessionStore } from '../stores/workoutSessionStore.ts';
@@ -27,34 +31,41 @@ export interface Container {
   anamnesisDraftStore: ReturnType<typeof createAnamnesisDraftStore>;
 }
 
+/** How a surface authenticates its requests: the user session or the link session. */
+export interface SurfaceAuth {
+  authStore: Container['authStore'];
+  getToken: () => string | null;
+  /** Called once on a 401. Returns a new token to retry with, or null. */
+  onUnauthorized: () => Promise<string | null>;
+}
+
+export interface SurfaceAuthParts {
+  ports: StorePorts;
+  linkSessionStore: Container['linkSessionStore'];
+}
+
+export type ContainerFactory = (surface: Surface) => Container;
+
 let current: Container | null = null;
 
-export function createContainer(surface: Surface): Container {
+/** Builds the parts that all surfaces share. `auth` gives the session of the surface. */
+export function composeContainer(
+  surface: Surface,
+  auth: (parts: SurfaceAuthParts) => SurfaceAuth,
+): Container {
   const telemetry = createTelemetry({ surface, version: env.appVersion, otlpUrl: env.otlpUrl });
   const ports = { http: () => container.http, telemetry: () => telemetry };
   const storage = createDexieStorage();
 
-  const authStore = createAuthStore(ports);
   const linkSessionStore = createLinkSessionStore(ports, { storage });
+  const { authStore, getToken, onUnauthorized } = auth({ ports, linkSessionStore });
 
-  const http = createHttpClient({
+  const httpOptions = {
     baseUrl: env.apiUrl,
     appVersion: env.appVersion,
     traceparent: () => telemetry.traceparent(),
-    // The client page sends the link session; the other surfaces send the user access token.
-    getToken: () =>
-      surface === 'client'
-        ? (linkSessionStore.getState().current()?.sessionToken ?? null)
-        : authStore.getState().accessToken,
-    onUnauthorized: async () => {
-      if (surface === 'client') {
-        // A 401 on the link means the link was revoked or the PIN changed (section 7.5): drop the session.
-        linkSessionStore.getState().leave();
-        return null;
-      }
-      return authStore.getState().refresh();
-    },
-  });
+  };
+  const http = createHttpClient({ ...httpOptions, getToken, onUnauthorized });
 
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -67,6 +78,38 @@ export function createContainer(surface: Surface): Container {
     },
   });
 
+  // The outbox of the client page belongs to the current link session (finding A2). Each owner gets
+  // an http client that sends the token of that session, never the token of another session.
+  const linkHttp = new Map<string, HttpClient>();
+  const httpFor = (owner: string): HttpClient => {
+    let client = linkHttp.get(owner);
+    if (!client) {
+      client = createHttpClient({
+        ...httpOptions,
+        getToken: () => {
+          const session = linkSessionStore.getState().sessions[owner];
+          return session && session.expiresAt > Date.now() ? session.sessionToken : null;
+        },
+        onUnauthorized: async () => {
+          linkSessionStore.getState().clearSession(owner);
+          return null;
+        },
+      });
+      linkHttp.set(owner, client);
+    }
+    return client;
+  };
+  const syncStore = createSyncStore();
+  syncStore.getState().bindOutbox({
+    owner: () => {
+      if (surface !== 'client') return null;
+      const link = linkSessionStore.getState();
+      return link.current() ? link.token : null;
+    },
+    httpFor,
+    telemetry,
+  });
+
   const container: Container = {
     surface,
     telemetry,
@@ -74,7 +117,7 @@ export function createContainer(surface: Surface): Container {
     queryClient,
     authStore,
     linkSessionStore,
-    syncStore: createSyncStore(),
+    syncStore,
     uiStore: createUiStore(),
     workoutSessionStore: createWorkoutSessionStore(storage),
     anamnesisDraftStore: createAnamnesisDraftStore(storage),
@@ -83,9 +126,9 @@ export function createContainer(surface: Surface): Container {
 }
 
 /** Sets the active container. Each island calls it once before the first render. */
-export function bootContainer(surface: Surface): Container {
+export function bootContainer(surface: Surface, create: ContainerFactory): Container {
   if (current && current.surface === surface) return current;
-  current = createContainer(surface);
+  current = create(surface);
   return current;
 }
 

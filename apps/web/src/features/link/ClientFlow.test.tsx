@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientFlow } from './ClientFlow.tsx';
 import { createAnamnesisDraftStore } from '../../stores/anamnesisDraftStore.ts';
 import { createLinkSessionStore } from '../../stores/linkSessionStore.ts';
+import { createWorkoutSessionStore } from '../../stores/workoutSessionStore.ts';
 import { createSyncStore } from '../../stores/syncStore.ts';
 import { createUiStore } from '../../stores/uiStore.ts';
 import { HttpError, type HttpClient } from '../../services/http.ts';
@@ -54,6 +55,7 @@ beforeEach(() => {
     syncStore: createSyncStore(),
     uiStore: createUiStore(undefined),
     anamnesisDraftStore: createAnamnesisDraftStore(),
+    workoutSessionStore: createWorkoutSessionStore(),
   } as unknown as Container;
   setContainer(container);
 });
@@ -112,6 +114,35 @@ describe('ClientFlow', () => {
     });
     renderFlow(TOKEN);
     expect(await screen.findByRole('link', { name: 'Avaliações' })).toBeInTheDocument();
+  });
+
+  it('switches the tabs without a router and keeps the page URL', async () => {
+    container.linkSessionStore.getState().selectToken(TOKEN);
+    container.linkSessionStore.getState().setSession(TOKEN, {
+      ...unlock,
+      expiresAt: Date.now() + 1000,
+      consentRequired: false,
+    } as never);
+    const activeSheet = {
+      id: '99999999-9999-4999-8999-999999999999',
+      name: 'Hipertrofia',
+      goal: null,
+      workouts: [],
+      exercises: [],
+    };
+    get.mockImplementation(async (path: string) =>
+      path.startsWith('/v1/link/history')
+        ? { items: [], nextCursor: null }
+        : { ...sheetResponse, sheet: activeSheet },
+    );
+    renderFlow(TOKEN);
+    const before = window.location.href;
+    await userEvent.click(await screen.findByRole('link', { name: 'Histórico' }));
+    expect(await screen.findByText('Nenhum treino registrado')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Histórico' })).toHaveAttribute('aria-current', 'page');
+    expect(window.location.href).toBe(before);
+    await userEvent.click(screen.getByRole('link', { name: 'Treino' }));
+    expect(screen.getByRole('link', { name: 'Treino' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('shows the lock message with the remaining time on PIN_LOCKED', async () => {

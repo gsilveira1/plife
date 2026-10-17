@@ -7,6 +7,7 @@ import {
   type HttpMethod,
   type RequestOptions,
 } from '../../services/http.ts';
+import { noopTelemetry } from '../../services/telemetry.ts';
 import { createSyncStore } from '../../stores/syncStore.ts';
 import { createWorkoutSessionStore } from '../../stores/workoutSessionStore.ts';
 import {
@@ -29,6 +30,7 @@ let counter = 0;
 let online = true;
 let calls: Call[];
 let ports: WorkoutPorts;
+let owner: string | null;
 
 beforeEach(async () => {
   counter += 1;
@@ -55,6 +57,12 @@ beforeEach(async () => {
     },
     now: () => 1_700_000_000_000 + seq,
   };
+  owner = 'token-a';
+  ports.syncStore.getState().bindOutbox({
+    owner: () => owner,
+    httpFor: () => http,
+    telemetry: noopTelemetry(),
+  });
 });
 
 describe('workout actions with the outbox (section 6.3)', () => {
@@ -136,6 +144,23 @@ describe('workout actions with the outbox (section 6.3)', () => {
     });
     expect(calls[2]?.body).toMatchObject({ perceivedEffort: 7 });
     expect(await pendingCount(() => db, 'link')).toBe(0);
+  });
+
+  it('binds each entry to the current link session (A2)', async () => {
+    online = false;
+    await startWorkout(ports, { sheetId: 'sheet-1', workoutId: 'w-a' });
+    const entries = await db.outbox.toArray();
+    expect(entries.map((e) => e.owner)).toEqual(['token-a']);
+    expect(await pendingCount(() => db, 'link', 'token-a')).toBe(1);
+    expect(await pendingCount(() => db, 'link', 'token-b')).toBe(0);
+  });
+
+  it('refuses a write when no link session owns the outbox', async () => {
+    owner = null;
+    await expect(startWorkout(ports, { sheetId: 'sheet-1', workoutId: 'w-a' })).rejects.toThrow(
+      /link session/,
+    );
+    expect(await db.outbox.count()).toBe(0);
   });
 
   it('refuses a set without a session in progress', async () => {

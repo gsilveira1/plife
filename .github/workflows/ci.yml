@@ -116,6 +116,9 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       - name: Build
         run: pnpm build
+      # Size budget of the client page (architecture section 6, finding A3).
+      - name: Client page size budget
+        run: pnpm --filter @personallife/web size
       - name: Generate the OpenAPI document
         run: pnpm --filter @personallife/api openapi
       - name: Upload the web build

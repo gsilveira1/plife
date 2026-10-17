@@ -8,7 +8,7 @@ import {
   TrainingSession,
   type StartSessionRequest,
 } from '@personallife/contracts';
-import type { HttpClient } from '../../services/http.ts';
+import { rereadById, type HttpClient } from '../../services/http.ts';
 
 export const dashboardQueryKey = ['dashboard'] as const;
 
@@ -89,6 +89,17 @@ export function recordSession(
   return http.post(`/v1/clients/${clientId}/sessions`, body, {
     schema: TrainingSession,
     idempotencyKey: body.id,
+    // A replay has only the ids. There is no GET by session id: read the list at the start time.
+    reread: rereadById(async (id) => {
+      const at = body.startedAt;
+      const page = await http.get(
+        `/v1/clients/${clientId}/sessions${query({ sheetId: body.sheetId, from: at, to: at })}`,
+        { schema: SessionPage },
+      );
+      const session = page.items.find((item) => item.id === id);
+      if (!session) throw new Error('The replayed session is not in the session list');
+      return session;
+    }),
   });
 }
 

@@ -1,4 +1,19 @@
-import { ptBR, type Dictionary } from './pt-BR.ts';
+/**
+ * Typed translation function. The keys come from the full pt-BR `Dictionary`, but an island loads
+ * only the texts that it needs: `core` is always active, and `registerMessages` adds the parts of the
+ * island at boot (finding A3). The client page does not load the trainer texts.
+ */
+import { core } from './core.ts';
+import type { Dictionary } from './pt-BR.ts';
+
+export type { Dictionary };
+
+/** A part of the dictionary, for example one namespace or a part of one namespace. */
+export type Messages = DeepPartial<Dictionary>;
+
+type DeepPartial<T> = {
+  readonly [K in keyof T]?: T[K] extends string ? T[K] : DeepPartial<T[K]>;
+};
 
 type Leaves<T, Prefix extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${Prefix}${K}` : Leaves<T[K], `${Prefix}${K}.`>;
@@ -9,11 +24,29 @@ export type TranslationKey = Leaves<Dictionary>;
 
 export type Interpolation = Record<string, string | number>;
 
-let dictionary: Dictionary = ptBR;
+let dictionary: Messages = core;
 
 /** Replaces the active dictionary. Only pt-BR exists today; tests use this to inject a fixture. */
 export function setDictionary(next: Dictionary): void {
   dictionary = next;
+}
+
+/** Deep merge of two parts. Texts of `part` replace texts of `base` with the same key. */
+export function mergeMessages(base: Messages, part: Messages): Messages {
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(part)) {
+    const current = out[key];
+    out[key] =
+      value !== null && typeof value === 'object' && current !== null && typeof current === 'object'
+        ? mergeMessages(current as Messages, value as Messages)
+        : value;
+  }
+  return out as Messages;
+}
+
+/** Adds parts of the dictionary to the active texts. Each island calls it once at boot. */
+export function registerMessages(...parts: readonly Messages[]): void {
+  for (const part of parts) dictionary = mergeMessages(dictionary, part);
 }
 
 function lookup(key: string): string | undefined {

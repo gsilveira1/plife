@@ -1,15 +1,21 @@
 /**
  * Offline outbox (section 6.3).
- * - `enqueue` stores a write with a client UUID and an idempotency key.
- * - `flush` sends the entries in order. A network error stops the flush and keeps the entry.
- *   A retryable HTTP error (5xx, 408, 429) counts one attempt and stops. A non-retryable HTTP error
- *   stops the flush, keeps the entry, and surfaces the error so the user can discard it.
- *   A 409 `IDEMPOTENCY_KEY_REUSED` means the server already has the write: the entry is removed.
+ * - `enqueue` stores a write with a client UUID, an idempotency key, and the link session that owns it.
+ * - `flush` sends the entries of one owner in order. A shared device can keep entries of more than one
+ *   link session: a flush sends only the entries of the current session, and the entries of the other
+ *   sessions stay queued until their session is current again (finding A2).
+ *   A network error stops the flush and keeps the entry. A retryable HTTP error (5xx, 408, 429) counts
+ *   one attempt and stops. A non-retryable HTTP error stops the flush, keeps the entry, and surfaces the
+ *   error so the user can discard it.
+ *   A 422 `IDEMPOTENCY_KEY_REUSED` means that the server already stored a write with this key and a
+ *   different body. A retry can never succeed, so the entry is removed and the event goes to telemetry.
+ * - Blocked entries, retries, removed entries, and discards go to telemetry (ids, counts, and codes only).
  * - `startOutboxTriggers` flushes on `online`, on `visibilitychange` (visible), on app boot,
  *   on a Background Sync message from the service worker, and registers the sync tag when available.
  */
 import type { HttpClient, HttpMethod } from '../services/http.ts';
 import { HttpError, NetworkError } from '../services/http.ts';
+import type { Telemetry } from '../services/telemetry.ts';
 import { getDb, type OutboxEntry, type PersonalLifeDb } from './db.ts';
 
 export const OUTBOX_SYNC_TAG = 'personallife-outbox';
@@ -20,6 +26,8 @@ export interface EnqueueInput {
   body?: unknown;
   idempotencyKey?: string;
   scope?: OutboxEntry['scope'];
+  /** Link session that makes the write. Mandatory for a `link` entry. */
+  owner?: string | null;
   id?: string;
 }
 
@@ -39,9 +47,13 @@ export type FlushResult =
 
 export interface OutboxDeps {
   db?: () => PersonalLifeDb;
+  /** Sends the entries. For `link` entries it must send with the token of `owner`. */
   http: HttpClient;
   /** Only entries of this scope are sent. Default: all. */
   scope?: OutboxEntry['scope'];
+  /** Key of the current link session. Only `link` entries of this owner are sent. */
+  owner?: string | null;
+  telemetry?: Telemetry;
   onProgress?: (pending: number) => void;
 }
 
@@ -55,11 +67,31 @@ function uuid(): string {
   });
 }
 
+/** Short id of an entry for telemetry. The scrubber redacts long token-like values. */
+export function telemetryId(id: string): string {
+  return id.slice(0, 8);
+}
+
+/** Path template for telemetry: ids become `:id`. */
+export function telemetryPath(path: string): string {
+  return path.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id');
+}
+
+/** True when `owner` may send or discard the entry. */
+function ownedBy(entry: OutboxEntry, owner: string | null | undefined): boolean {
+  if (entry.scope === 'user') return true;
+  return owner !== undefined && owner !== null && entry.owner === owner;
+}
+
 export async function enqueue(
   input: EnqueueInput,
   db: () => PersonalLifeDb = getDb,
 ): Promise<OutboxEntry> {
   const id = input.id ?? uuid();
+  const scope = input.scope ?? 'link';
+  const owner = scope === 'link' ? (input.owner ?? null) : null;
+  if (scope === 'link' && !owner)
+    throw new Error('A link outbox entry needs the owner link session');
   const entry: OutboxEntry = {
     id,
     createdAt: Date.now(),
@@ -69,41 +101,70 @@ export async function enqueue(
     idempotencyKey: input.idempotencyKey ?? id,
     attempts: 0,
     lastError: null,
-    scope: input.scope ?? 'link',
+    scope,
+    owner,
   };
   await db().outbox.add(entry);
   return entry;
 }
 
+/** Number of entries in the outbox. With `owner`, only the `link` entries of that session count. */
 export async function pendingCount(
   db: () => PersonalLifeDb = getDb,
   scope?: OutboxEntry['scope'],
+  owner?: string | null,
 ): Promise<number> {
   if (!scope) return db().outbox.count();
   return db()
-    .outbox.filter((e) => e.scope === scope)
+    .outbox.filter(
+      (e) => e.scope === scope && (scope === 'user' || owner === undefined || e.owner === owner),
+    )
     .count();
 }
 
-export async function discard(id: string, db: () => PersonalLifeDb = getDb): Promise<void> {
-  await db().outbox.delete(id);
+export interface DiscardOptions {
+  db?: () => PersonalLifeDb;
+  /** Current link session. A session can discard only its own entries. */
+  owner: string | null;
+  telemetry?: Telemetry;
 }
 
-let inFlight: Promise<FlushResult> | null = null;
-
-/** Sends the pending entries in creation order. Concurrent calls share one run. */
-export function flush(deps: OutboxDeps): Promise<FlushResult> {
-  if (inFlight) return inFlight;
-  inFlight = run(deps).finally(() => {
-    inFlight = null;
+/** Removes one entry after the user decides to give it up. Throws if the entry is of another session. */
+export async function discard(id: string, options: DiscardOptions): Promise<void> {
+  const db = options.db ?? getDb;
+  const entry = await db().outbox.get(id);
+  if (!entry) return;
+  if (!ownedBy(entry, options.owner))
+    throw new Error('The outbox entry belongs to another session and cannot be discarded');
+  await db().outbox.delete(id);
+  options.telemetry?.trackEvent('outbox.discard', {
+    'outbox.entry': telemetryId(entry.id),
+    'http.method': entry.method,
+    'http.path': telemetryPath(entry.path),
   });
-  return inFlight;
+}
+
+const inFlight = new Map<string, Promise<FlushResult>>();
+
+/** Sends the pending entries in creation order. Concurrent calls for the same owner share one run. */
+export function flush(deps: OutboxDeps): Promise<FlushResult> {
+  const key = `${deps.scope ?? '*'}:${deps.owner ?? ''}`;
+  const running = inFlight.get(key);
+  if (running) return running;
+  const next = run(deps).finally(() => {
+    inFlight.delete(key);
+  });
+  inFlight.set(key, next);
+  return next;
 }
 
 async function run(deps: OutboxDeps): Promise<FlushResult> {
   const db = deps.db ?? getDb;
-  let entries = await db().outbox.orderBy('createdAt').toArray();
-  if (deps.scope) entries = entries.filter((e) => e.scope === deps.scope);
+  let all = await db().outbox.orderBy('createdAt').toArray();
+  if (deps.scope) all = all.filter((e) => e.scope === deps.scope);
+  const orphans = all.filter((e) => e.scope === 'link' && e.owner === null).length;
+  if (orphans > 0) deps.telemetry?.trackEvent('outbox.orphaned', { 'outbox.size': orphans });
+  const entries = all.filter((e) => ownedBy(e, deps.owner));
   if (entries.length === 0) return { status: 'idle', sent: 0 };
   let sent = 0;
   for (const entry of entries) {
@@ -120,21 +181,33 @@ async function run(deps: OutboxDeps): Promise<FlushResult> {
       if (error instanceof NetworkError) {
         return { status: 'offline', sent, pending };
       }
+      const attributes = {
+        'outbox.entry': telemetryId(entry.id),
+        'outbox.size': pending,
+        'http.method': entry.method,
+        'http.path': telemetryPath(entry.path),
+        'http.status': error instanceof HttpError ? error.status : undefined,
+        'error.code': error instanceof HttpError ? error.code : undefined,
+      };
       if (error instanceof HttpError && error.code === 'IDEMPOTENCY_KEY_REUSED') {
-        // The server already has this write (an earlier attempt got lost after the server stored it).
+        // The server keeps a different write under this key (422). The stored write wins.
         await db().outbox.delete(entry.id);
+        deps.telemetry?.trackEvent('outbox.key-reused', attributes);
         sent += 1;
         continue;
       }
       const message = error instanceof Error ? error.message : String(error);
       await db().outbox.update(entry.id, { attempts: entry.attempts + 1, lastError: message });
       if (error instanceof HttpError && error.retryable) {
+        deps.telemetry?.trackEvent('outbox.retry-later', attributes);
         return { status: 'retry-later', sent, pending, entryId: entry.id, message };
       }
-      console.error('[outbox] entry blocked by a non-retryable error', {
-        entryId: entry.id,
-        message,
-      });
+      if (deps.telemetry) deps.telemetry.trackError(error, { ...attributes, component: 'outbox' });
+      else
+        console.error('[outbox] entry blocked by a non-retryable error', {
+          entryId: entry.id,
+          message,
+        });
       return {
         status: 'blocked',
         sent,

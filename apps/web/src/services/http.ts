@@ -6,9 +6,14 @@
  * - Sends cookies (`credentials: 'include'`) so the refresh cookie travels on `/v1/auth/refresh`.
  * - On 401, calls `onUnauthorized` once (silent refresh) and retries the request with the new token.
  * - Never swallows an error: a network failure becomes `NetworkError`.
+ * - An idempotency replay (`Idempotency-Replayed: true`) has only the id fields of the first response.
+ *   With `reread`, the client reads the resource again by its id and returns it.
  */
 import { HEADERS, ProblemDetails, type ErrorCode } from '@personallife/contracts';
 import type { ZodType } from 'zod';
+
+/** Response header of an idempotency replay. The API exposes it through CORS. */
+export const IDEMPOTENCY_REPLAYED_HEADER = 'Idempotency-Replayed';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -50,6 +55,20 @@ export interface RequestOptions<T> {
   signal?: AbortSignal;
   /** Skip the Authorization header (login, register, unlock). */
   anonymous?: boolean;
+  /**
+   * Reads the resource again when the response is an idempotency replay. It gets the top-level `id`
+   * and `...Id` string fields of the replay body.
+   */
+  reread?: (ids: Record<string, string>) => Promise<T>;
+}
+
+/** Top-level string fields `id` and `...Id` of a replay body. */
+export function replayIds(body: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return out;
+  for (const [field, value] of Object.entries(body as Record<string, unknown>))
+    if ((field === 'id' || field.endsWith('Id')) && typeof value === 'string') out[field] = value;
+  return out;
 }
 
 export interface HttpClientOptions {
@@ -151,13 +170,21 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
     if (!response.ok) throw new HttpError(await parseProblem(response, path));
     if (response.status === 204) return undefined as T;
     const json: unknown = await response.json();
+    const replayed = response.headers.get(IDEMPOTENCY_REPLAYED_HEADER) === 'true';
+    if (replayed && opts.reread) return opts.reread(replayIds(json));
     if (opts.schema) {
       const parsed = opts.schema.safeParse(json);
-      if (!parsed.success) {
+      if (!parsed.success && replayed) {
+        console.error('[http] replayed response has only ids and the caller has no reread', {
+          path,
+        });
+      } else if (!parsed.success) {
         console.error('[http] response does not match the contract', {
           path,
           issues: parsed.error.issues,
         });
+      }
+      if (!parsed.success) {
         throw new HttpError({
           type: 'about:blank',
           title: 'Contract mismatch',
@@ -187,4 +214,15 @@ export function isHttpError(error: unknown, code?: ErrorCode): error is HttpErro
 
 export function isNetworkError(error: unknown): error is NetworkError {
   return error instanceof NetworkError;
+}
+
+/** `reread` that reads the resource again by its `id` field. A replay without an id is a defect. */
+export function rereadById<T>(
+  read: (id: string) => Promise<T>,
+): (ids: Record<string, string>) => Promise<T> {
+  return (ids) => {
+    const id = ids['id'];
+    if (!id) return Promise.reject(new Error('The idempotency replay has no id to read again'));
+    return read(id);
+  };
 }

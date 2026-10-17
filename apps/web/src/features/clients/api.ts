@@ -16,7 +16,7 @@ import {
   type UpdateClientRequest,
   type UpdateEntitlementsRequest,
 } from '@personallife/contracts';
-import type { HttpClient } from '../../services/http.ts';
+import { rereadById, type HttpClient } from '../../services/http.ts';
 
 export interface ClientListFilters {
   q?: string | undefined;
@@ -44,7 +44,12 @@ export function clientsApi(http: HttpClient) {
       http.get(listPath(filters, cursor), { schema: ClientPage }),
     get: (id: string) => http.get(`/v1/clients/${id}`, { schema: Client }),
     create: (body: CreateClientRequest, idempotencyKey: string) =>
-      http.post('/v1/clients', body, { schema: Client, idempotencyKey }),
+      http.post('/v1/clients', body, {
+        schema: Client,
+        idempotencyKey,
+        // A replay has only the id: read the client again.
+        reread: rereadById((id) => http.get(`/v1/clients/${id}`, { schema: Client })),
+      }),
     update: (id: string, body: UpdateClientRequest) =>
       http.put(`/v1/clients/${id}`, body, { schema: Client }),
     changeModality: (id: string, body: ChangeModalityRequest) =>

@@ -4,12 +4,9 @@
  */
 import { create, type StoreApi } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import {
-  UnlockResponse,
-  type LinkScope,
-  type LinkType,
-  type ClientModality,
-} from '@personallife/contracts';
+import type { ClientModality, LinkType } from '@personallife/contracts/enums';
+import { UnlockResponse, type LinkScope } from '@personallife/contracts/links';
+import { LINK_SESSIONS_STORAGE_KEY } from '../offline/db.ts';
 import { isHttpError } from '../services/http.ts';
 import type { StorePorts } from './ports.ts';
 import { memoryStorage, type PersistedStore } from './persisted.ts';
@@ -63,7 +60,7 @@ export type LinkSessionStore = LinkSessionState &
   LinkSessionSelectors &
   LinkSessionActions;
 
-export const LINK_SESSIONS_STORAGE_KEY = 'personallife:link-sessions';
+export { LINK_SESSIONS_STORAGE_KEY };
 export const PIN_LOCK_MS = 15 * 60 * 1000;
 
 const initial: LinkSessionState = {

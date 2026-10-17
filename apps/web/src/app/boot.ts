@@ -3,7 +3,7 @@
  */
 import { registerMessages, type Messages } from '../i18n/index.ts';
 import { startOutboxTriggers, flush, registerBackgroundSync } from '../offline/outbox.ts';
-import { bootContainer, type Container } from '../services/container.ts';
+import { bootContainer, type Container, type ContainerFactory } from '../services/container.ts';
 import type { Surface } from '../services/telemetry.ts';
 import { applyThemeToDocument } from '../stores/uiStore.ts';
 import { bindOnlineEvents } from '../stores/syncStore.ts';
@@ -15,12 +15,19 @@ export interface BootOptions {
   outboxScope?: 'link' | 'user';
   /** Texts of the island in addition to the `core` texts (the client page loads only its own texts). */
   messages: readonly Messages[];
+  /** Builds the container of the surface (`createUserContainer` or `createLinkContainer`). */
+  createContainer: ContainerFactory;
 }
 
 const booted = new Set<Surface>();
 
-export function bootIsland({ surface, outboxScope, messages }: BootOptions): Container {
-  const container = bootContainer(surface);
+export function bootIsland({
+  surface,
+  outboxScope,
+  messages,
+  createContainer,
+}: BootOptions): Container {
+  const container = bootContainer(surface, createContainer);
   if (booted.has(surface)) return container;
   booted.add(surface);
   registerMessages(...messages);

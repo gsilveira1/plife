@@ -63,6 +63,8 @@ describe('texts of the client page (A3)', () => {
     const names = files.map((f) => f.replace(SRC, ''));
     expect(names).toContain(join('/features', 'link', 'ClientShell.tsx'));
     expect(names).toContain(join('/features', 'anamnesis', 'client', 'AnamnesisForm.tsx'));
+    // The client container has no auth store (finding A3).
+    expect(names).not.toContain(join('/stores', 'authStore.ts'));
   });
 
   it('has a text in the client dictionary for each key that the client code uses', () => {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createContainer } from './container.ts';
+import { createLinkContainer, unavailableAuthStore } from './linkContainer.ts';
+import { createUserContainer } from './userContainer.ts';
 
 function session(token: string) {
   return {
@@ -21,7 +22,7 @@ describe('client container outbox binding (A2)', () => {
   it('the current link session owns the outbox; each owner sends its own token', async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
-    const container = createContainer('client');
+    const container = createLinkContainer();
     const link = container.linkSessionStore.getState();
     link.setSession('token-a', session('jwt-a'));
     link.setSession('token-b', session('jwt-b'));
@@ -46,7 +47,7 @@ describe('client container outbox binding (A2)', () => {
       'fetch',
       vi.fn(async () => new Response(null, { status: 401 })),
     );
-    const container = createContainer('client');
+    const container = createLinkContainer();
     const link = container.linkSessionStore.getState();
     link.setSession('token-a', session('jwt-a'));
     link.setSession('token-b', session('jwt-b'));
@@ -58,7 +59,20 @@ describe('client container outbox binding (A2)', () => {
   });
 
   it('a surface without link sessions has no owner', () => {
-    const container = createContainer('trainer');
+    const container = createUserContainer('trainer');
     expect(container.syncStore.getState().outboxOwner()).toBeNull();
+  });
+});
+
+describe('client container without the auth store (A3)', () => {
+  it('throws a clear error when code uses the auth store on the client page', () => {
+    const container = createLinkContainer();
+    expect(() => container.authStore.getState()).toThrow(/not available on the client page/);
+    expect(() => unavailableAuthStore().subscribe).toThrow(/subscribe/);
+  });
+
+  it('the user container has the auth store', () => {
+    const container = createUserContainer('trainer');
+    expect(container.authStore.getState().accessToken).toBeNull();
   });
 });

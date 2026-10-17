@@ -6,6 +6,8 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { inject } from 'vitest';
+import { generate } from 'otplib';
+import { Clock } from '../../src/common/clock';
 import { PrismaClient } from '../../src/generated/prisma/client';
 import type { PgTestContext } from './global-setup';
 
@@ -121,6 +123,24 @@ export function cookieFrom(response: request.Response, name: string): string | u
   const cookies: string[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
   const match = cookies.find((cookie) => cookie.startsWith(`${name}=`));
   return match?.split(';')[0];
+}
+
+/**
+ * Clock with an offset. The API refuses a second use of one TOTP step (review S4), so a test that
+ * verifies two codes moves the clock to the next step (`nextTotpStep`) and does not wait 30 s.
+ */
+export class OffsetClock extends Clock {
+  offsetMs = 0;
+  override now(): Date {
+    return new Date(Date.now() + this.offsetMs);
+  }
+  nextTotpStep(): void {
+    this.offsetMs += 30_000;
+  }
+  /** TOTP code of the current step of this clock. */
+  totp(secret: string): Promise<string> {
+    return generate({ secret, epoch: Math.floor(this.now().getTime() / 1000) });
+  }
 }
 
 let counter = 0;

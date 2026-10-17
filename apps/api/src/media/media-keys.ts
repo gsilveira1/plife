@@ -12,6 +12,31 @@ export const EXTENSION_BY_CONTENT_TYPE: Record<MediaContentType, string> = {
   'video/mp4': 'mp4',
 };
 
+/**
+ * Review S7: the content types that each purpose accepts. `EXERCISE_MEDIA` stays in the frozen contract
+ * enum (a removal is not additive), but no module uses it, so the API accepts no type for it.
+ */
+export const CONTENT_TYPES_BY_PURPOSE: Record<MediaPurpose, readonly MediaContentType[]> = {
+  POSTURE_PHOTO: ['image/jpeg', 'image/png', 'image/webp'],
+  EXERCISE_MEDIA: [],
+};
+
+/** The reason to refuse an upload of this purpose and type, as a validation error item. Null when it is allowed. */
+export function uploadRefusal(
+  purpose: MediaPurpose,
+  contentType: MediaContentType,
+): { path: 'purpose' | 'contentType'; message: string } | null {
+  const allowed = CONTENT_TYPES_BY_PURPOSE[purpose];
+  if (allowed.length === 0)
+    return { path: 'purpose', message: `Uploads of purpose ${purpose} are not enabled` };
+  if (!allowed.includes(contentType))
+    return {
+      path: 'contentType',
+      message: `Purpose ${purpose} accepts only ${allowed.join(', ')}`,
+    };
+  return null;
+}
+
 const CONTENT_TYPE_BY_EXTENSION: Record<string, MediaContentType> = Object.fromEntries(
   Object.entries(EXTENSION_BY_CONTENT_TYPE).map(([type, ext]) => [ext, type as MediaContentType]),
 );
@@ -48,8 +73,13 @@ export function buildObjectKey(
   return `tenants/${tenantId}/${purpose}/${randomUUID()}.${EXTENSION_BY_CONTENT_TYPE[contentType]}`;
 }
 
-/** True when the key has the valid shape and belongs to the tenant and to the purpose. */
+/** True when the key has the valid shape, belongs to the tenant and to the purpose, and has a type of the purpose. */
 export function keyBelongsTo(key: string, tenantId: string, purpose: MediaPurpose): boolean {
   const parsed = parseObjectKey(key);
-  return parsed !== null && parsed.tenantId === tenantId && parsed.purpose === purpose;
+  return (
+    parsed !== null &&
+    parsed.tenantId === tenantId &&
+    parsed.purpose === purpose &&
+    uploadRefusal(purpose, parsed.contentType) === null
+  );
 }

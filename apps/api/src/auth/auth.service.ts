@@ -14,7 +14,7 @@ import type {
 import type { Response } from 'express';
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
-import { LOGIN_LOCK_POLICY, isLocked, retryAfterSeconds } from '../common/attempt-lock';
+import { LOGIN_LOCK_POLICY, isLocked } from '../common/attempt-lock';
 import { Clock } from '../common/clock';
 import {
   ConflictError,
@@ -31,13 +31,19 @@ import type { User } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { getLogger } from '../telemetry/logger';
+import { accountLockedError } from './account-locked';
 import { MAIL_PORT } from './mail.port';
 import type { MailPort } from './mail.port';
+import { MfaChallengeService } from './mfa-challenge.service';
 import { MfaService } from './mfa.service';
+import { withMinimumDuration } from './minimum-duration';
 import { RefreshTokenService } from './refresh-token.service';
 import { TokenService } from './token.service';
 
 export const REFRESH_COOKIE = 'pl_refresh';
+
+/** Fixed floor of `POST /v1/auth/password/forgot` (review S8). It is longer than the work for a known e-mail. */
+export const FORGOT_PASSWORD_FLOOR_MS = 400;
 
 interface MembershipRow {
   tenantId: string | null;
@@ -72,6 +78,7 @@ export class AuthService {
     private readonly tenancy: TenancyService,
     private readonly audit: AuditService,
     private readonly mfa: MfaService,
+    private readonly mfaChallenge: MfaChallengeService,
     private readonly clock: Clock,
     @Inject(MAIL_PORT) private readonly mail: MailPort,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -118,12 +125,12 @@ export class AuthService {
       throw new UnauthenticatedError('Invalid credentials', 'CREDENTIALS_INVALID');
     }
     if (isLocked({ failedAttempts: user.failedLoginAttempts, lockedUntil: user.lockedUntil }, now))
-      throw this.lockedError(user, now);
+      throw accountLockedError(user.lockedUntil, now);
 
     const reserved = await this.reserveLoginAttempt(user.id, now);
     if (!reserved) {
       const fresh = await this.prisma.base.user.findUniqueOrThrow({ where: { id: user.id } });
-      throw this.lockedError(fresh, now);
+      throw accountLockedError(fresh.lockedUntil, now);
     }
 
     const valid = await this.passwords.verify(user.passwordHash, input.password);
@@ -136,7 +143,7 @@ export class AuthService {
           action: 'auth.login_locked',
         });
         this.logger.warn({ userId: user.id }, 'login locked after repeated failures');
-        throw this.lockedError(reserved, now);
+        throw accountLockedError(reserved.lockedUntil, now);
       }
       throw new UnauthenticatedError('Invalid credentials', 'CREDENTIALS_INVALID');
     }
@@ -158,16 +165,6 @@ export class AuthService {
     }
     const session = await this.issueSession(user, response, shape);
     return { mfaRequired: false, ...session };
-  }
-
-  private lockedError(
-    state: { failedAttempts?: number; failedLoginAttempts?: number; lockedUntil: Date | null },
-    now: Date,
-  ): DomainError {
-    const retry = retryAfterSeconds({ failedAttempts: 0, lockedUntil: state.lockedUntil }, now);
-    return new DomainError('ACCOUNT_LOCKED', 429, 'Account locked after repeated failures', {
-      retryAfterSeconds: retry,
-    });
   }
 
   /** Atomic reserve: increments the counter and locks at the limit. Returns null when the account is locked. */
@@ -208,16 +205,7 @@ export class AuthService {
     const user = await this.prisma.base.user.findUnique({ where: { id: claims.sub } });
     if (!user || !user.mfaEnabled || !user.mfaSecretCiphertext)
       throw new UnauthenticatedError('MFA is not enabled', 'MFA_INVALID');
-    const secret = this.mfa.decryptSecret(user.id, user.mfaSecretCiphertext);
-    if (!(await this.mfa.verifyCode(secret, code))) {
-      await this.audit.record({
-        tenantId: null,
-        actorType: 'USER',
-        actorId: user.id,
-        action: 'auth.mfa_failed',
-      });
-      throw new UnauthenticatedError('Invalid MFA code', 'MFA_INVALID');
-    }
+    await this.mfaChallenge.check(user, code);
     return this.issueSession(user, response);
   }
 
@@ -242,9 +230,7 @@ export class AuthService {
     if (user.mfaEnabled) throw new ConflictError('MFA is already enabled');
     if (!user.mfaSecretCiphertext)
       throw new DomainError('MFA_INVALID', 409, 'Run the MFA setup first');
-    const secret = this.mfa.decryptSecret(user.id, user.mfaSecretCiphertext);
-    if (!(await this.mfa.verifyCode(secret, code)))
-      throw new UnauthenticatedError('Invalid MFA code', 'MFA_INVALID');
+    await this.mfaChallenge.check(user, code);
     const updated = await this.prisma.base.user.update({
       where: { id: user.id },
       data: { mfaEnabled: true },
@@ -294,24 +280,42 @@ export class AuthService {
   // Password
   // ---------------------------------------------------------------------------
 
+  /**
+   * Review S8: the answer is the same for a known and an unknown e-mail, and it comes after the same
+   * fixed floor. The mail transport runs after the answer, so that its time is not visible either.
+   */
   async forgotPassword(email: string): Promise<void> {
-    const user = await this.prisma.base.user.findUnique({
-      where: { email },
-      select: { id: true, email: true },
+    await withMinimumDuration(FORGOT_PASSWORD_FLOOR_MS, async () => {
+      const token = randomToken();
+      const tokenHash = sha256Hex(token);
+      const user = await this.prisma.base.user.findUnique({
+        where: { email },
+        select: { id: true, email: true },
+      });
+      if (!user) return;
+      const expiresAt = new Date(
+        this.clock.now().getTime() + this.config.PASSWORD_RESET_TTL_MINUTES * 60_000,
+      );
+      await this.prisma.base.passwordResetToken.create({
+        data: { userId: user.id, tokenHash, expiresAt },
+      });
+      this.sendResetMail(user.id, user.email, token);
     });
-    if (!user) return;
-    const token = randomToken();
-    const expiresAt = new Date(
-      this.clock.now().getTime() + this.config.PASSWORD_RESET_TTL_MINUTES * 60_000,
-    );
-    await this.prisma.base.passwordResetToken.create({
-      data: { userId: user.id, tokenHash: sha256Hex(token), expiresAt },
-    });
-    await this.mail.send({
-      to: user.email,
-      template: 'password-reset',
-      data: { url: `${this.config.PUBLIC_WEB_URL}/reset-password?token=${token}` },
-    });
+  }
+
+  /** Sends the reset e-mail without a wait in the request. A transport failure is logged with the user id only (RC05). */
+  private sendResetMail(userId: string, to: string, token: string): void {
+    Promise.resolve()
+      .then(() =>
+        this.mail.send({
+          to,
+          template: 'password-reset',
+          data: { url: `${this.config.PUBLIC_WEB_URL}/reset-password?token=${token}` },
+        }),
+      )
+      .catch((error: unknown) => {
+        this.logger.error({ err: error, userId }, 'password reset e-mail could not be sent');
+      });
   }
 
   async resetPassword(input: PasswordResetConfirm): Promise<void> {

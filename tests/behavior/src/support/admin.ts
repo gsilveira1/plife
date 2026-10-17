@@ -24,6 +24,36 @@ export interface AdminState {
 
 const states = new WeakMap<ApiWorld, AdminState>();
 
+const TOTP_STEP_MS = 30_000;
+/** Renew the shared admin session this long before its expiry. */
+const SESSION_MARGIN_MS = 60_000;
+
+/**
+ * The API refuses a second use of one TOTP step (review S4), and the scenarios use one fixed secret.
+ * Thus the run keeps one admin session for all the scenarios, and a new login waits for a new step.
+ */
+let runSession: { token: string; expiresAt: number } | undefined;
+let lastUsedStep: number | undefined;
+
+function currentStep(): number {
+  return Math.floor(Date.now() / TOTP_STEP_MS);
+}
+
+/** A TOTP code of a step that this run did not use. Waits for the next step when necessary (at most 30 s). */
+async function freshTotp(secret: string): Promise<string> {
+  if (lastUsedStep !== undefined && currentStep() <= lastUsedStep) {
+    const waitMs = (lastUsedStep + 1) * TOTP_STEP_MS - Date.now() + 50;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  lastUsedStep = currentStep();
+  return totp(secret);
+}
+
+function keepSession(token: string, expiresInSeconds: number): string {
+  runSession = { token, expiresAt: Date.now() + expiresInSeconds * 1000 };
+  return token;
+}
+
 export function adminState(world: ApiWorld): AdminState {
   let state = states.get(world);
   if (!state) {
@@ -50,6 +80,10 @@ export function requestAs(
 export async function loginAsAdmin(world: ApiWorld): Promise<string> {
   const state = adminState(world);
   if (state.adminToken) return state.adminToken;
+  if (runSession && runSession.expiresAt - SESSION_MARGIN_MS > Date.now()) {
+    state.adminToken = runSession.token;
+    return state.adminToken;
+  }
   const { email, password, totpSecret } = adminCredentials();
   const login = await world.request('POST', '/v1/auth/login', { email, password }, { auth: false });
   if (login.status === 403) {
@@ -61,10 +95,11 @@ export async function loginAsAdmin(world: ApiWorld): Promise<string> {
     if (setup.status !== 200) throw new Error(`mfa setup failed: ${setup.status}`);
     const secret = (setup.body as { secret: string }).secret;
     const enabled = await requestAs(world, body.mfaToken, 'POST', '/v1/auth/mfa/enable', {
-      code: totp(secret),
+      code: await freshTotp(secret),
     });
     if (enabled.status !== 200) throw new Error(`mfa enable failed: ${enabled.status}`);
-    state.adminToken = (enabled.body as { accessToken: string }).accessToken;
+    const session = enabled.body as { accessToken: string; expiresIn: number };
+    state.adminToken = keepSession(session.accessToken, session.expiresIn);
     world.log('admin MFA enabled on first login; set BDD_ADMIN_TOTP_SECRET to the new secret');
     return state.adminToken;
   }
@@ -77,14 +112,15 @@ export async function loginAsAdmin(world: ApiWorld): Promise<string> {
   const verified = await world.request(
     'POST',
     '/v1/auth/mfa/verify',
-    { mfaToken: payload.mfaToken, code: totp(totpSecret) },
+    { mfaToken: payload.mfaToken, code: await freshTotp(totpSecret) },
     { auth: false },
   );
   if (verified.status !== 200)
     throw new Error(
       `mfa verify failed with status ${verified.status}: ${JSON.stringify(verified.body)}`,
     );
-  state.adminToken = (verified.body as { accessToken: string }).accessToken;
+  const session = verified.body as { accessToken: string; expiresIn: number };
+  state.adminToken = keepSession(session.accessToken, session.expiresIn);
   return state.adminToken;
 }
 

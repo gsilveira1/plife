@@ -201,6 +201,11 @@ model User {
   mfaEnabled          Boolean   @default(false)
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
+  /// MFA failure counter (review S4). Five failures lock the TOTP check for 15 minutes.
+  failedMfaAttempts   Int       @default(0)
+  mfaLockedUntil      DateTime?
+  /// Last accepted TOTP time step (30 s). A code of this step or an earlier step is refused (replay).
+  mfaLastTimeStep     Int?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 

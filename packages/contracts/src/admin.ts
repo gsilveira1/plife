@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CursorQuery, isoDateTime, page, uuid } from './common.js';
 import { AuditActorType, Plan } from './enums.js';
 import { Email, Password } from './auth.js';
+import { TemplateSchema } from './anamnesis.js';
 
 export const AdminTenant = z.object({
   id: uuid,
@@ -12,6 +13,23 @@ export const AdminTenant = z.object({
   createdAt: isoDateTime,
 });
 export type AdminTenant = z.infer<typeof AdminTenant>;
+
+/** Additive (wave 2, admin-console): a member of a tenant, as the admin console shows it. */
+export const AdminTenantMember = z.object({
+  userId: uuid,
+  email: z.string(),
+  name: z.string(),
+  mfaEnabled: z.boolean(),
+  roleKeys: z.array(z.string()),
+  createdAt: isoDateTime,
+});
+export type AdminTenantMember = z.infer<typeof AdminTenantMember>;
+
+export const AdminTenantDetail = AdminTenant.extend({
+  updatedAt: isoDateTime,
+  members: z.array(AdminTenantMember),
+});
+export type AdminTenantDetail = z.infer<typeof AdminTenantDetail>;
 
 export const ListTenantsQuery = CursorQuery.extend({
   q: z.string().trim().max(120).optional(),
@@ -35,6 +53,10 @@ export const TenantAccessResponse = z.object({
   accessToken: z.string(),
   expiresIn: z.number().int(),
   auditId: uuid,
+  /** Additive (wave 2, admin-console): the PWA shows the tenant and the end of the access in the banner. */
+  tenantId: uuid,
+  tenantName: z.string(),
+  expiresAt: isoDateTime,
 });
 export type TenantAccessResponse = z.infer<typeof TenantAccessResponse>;
 
@@ -99,3 +121,53 @@ export const CreatePlatformUserRequest = z.object({
   roleKey: z.enum(['PLATFORM_ADMIN', 'PLATFORM_SUPPORT']),
 });
 export type CreatePlatformUserRequest = z.infer<typeof CreatePlatformUserRequest>;
+
+/** Additive (wave 2, admin-console): counters of the operations page. */
+export const PlatformStats = z.object({
+  tenantsByPlan: z.object({
+    FREE: z.number().int(),
+    START: z.number().int(),
+    PRO: z.number().int(),
+    STUDIO: z.number().int(),
+  }),
+  users: z.number().int(),
+  activeClients: z.number().int(),
+  sessionsLast24h: z.number().int(),
+});
+export type PlatformStats = z.infer<typeof PlatformStats>;
+
+/** Additive (wave 2, admin-console): a platform membership row, for the removal route. */
+export const PlatformMembership = z.object({
+  id: uuid,
+  roleKey: z.string(),
+  createdAt: isoDateTime,
+});
+export type PlatformMembership = z.infer<typeof PlatformMembership>;
+
+export const AdminUserDetail = AdminUser.extend({ memberships: z.array(PlatformMembership) });
+export type AdminUserDetail = z.infer<typeof AdminUserDetail>;
+export const AdminUserPage = page(AdminUserDetail);
+export type AdminUserPage = z.infer<typeof AdminUserPage>;
+
+/** Additive (wave 2, admin-console): the platform exercise library. `includeInactive` accepts `true` or `false`. */
+export const ListExerciseLibraryQuery = CursorQuery.extend({
+  q: z.string().trim().max(120).optional(),
+  includeInactive: z.stringbool().default(false),
+});
+export type ListExerciseLibraryQuery = z.infer<typeof ListExerciseLibraryQuery>;
+
+/** Additive (wave 2, admin-console): result of `POST /v1/admin/exercise-library/import`. */
+export const ExerciseImportResult = z.object({
+  total: z.number().int(),
+  imported: z.number().int(),
+  rejected: z.number().int(),
+  unmappedValues: z.record(z.string(), z.number().int()),
+});
+export type ExerciseImportResult = z.infer<typeof ExerciseImportResult>;
+
+/** Additive (wave 2, admin-console): a new version of the platform anamnesis template (`tenantId = null`). */
+export const SavePlatformTemplateRequest = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  schema: TemplateSchema,
+});
+export type SavePlatformTemplateRequest = z.infer<typeof SavePlatformTemplateRequest>;

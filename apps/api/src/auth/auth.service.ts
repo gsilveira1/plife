@@ -36,10 +36,14 @@ import { MAIL_PORT } from './mail.port';
 import type { MailPort } from './mail.port';
 import { MfaChallengeService } from './mfa-challenge.service';
 import { MfaService } from './mfa.service';
+import { withMinimumDuration } from './minimum-duration';
 import { RefreshTokenService } from './refresh-token.service';
 import { TokenService } from './token.service';
 
 export const REFRESH_COOKIE = 'pl_refresh';
+
+/** Fixed floor of `POST /v1/auth/password/forgot` (review S8). It is longer than the work for a known e-mail. */
+export const FORGOT_PASSWORD_FLOOR_MS = 400;
 
 interface MembershipRow {
   tenantId: string | null;
@@ -276,24 +280,42 @@ export class AuthService {
   // Password
   // ---------------------------------------------------------------------------
 
+  /**
+   * Review S8: the answer is the same for a known and an unknown e-mail, and it comes after the same
+   * fixed floor. The mail transport runs after the answer, so that its time is not visible either.
+   */
   async forgotPassword(email: string): Promise<void> {
-    const user = await this.prisma.base.user.findUnique({
-      where: { email },
-      select: { id: true, email: true },
+    await withMinimumDuration(FORGOT_PASSWORD_FLOOR_MS, async () => {
+      const token = randomToken();
+      const tokenHash = sha256Hex(token);
+      const user = await this.prisma.base.user.findUnique({
+        where: { email },
+        select: { id: true, email: true },
+      });
+      if (!user) return;
+      const expiresAt = new Date(
+        this.clock.now().getTime() + this.config.PASSWORD_RESET_TTL_MINUTES * 60_000,
+      );
+      await this.prisma.base.passwordResetToken.create({
+        data: { userId: user.id, tokenHash, expiresAt },
+      });
+      this.sendResetMail(user.id, user.email, token);
     });
-    if (!user) return;
-    const token = randomToken();
-    const expiresAt = new Date(
-      this.clock.now().getTime() + this.config.PASSWORD_RESET_TTL_MINUTES * 60_000,
-    );
-    await this.prisma.base.passwordResetToken.create({
-      data: { userId: user.id, tokenHash: sha256Hex(token), expiresAt },
-    });
-    await this.mail.send({
-      to: user.email,
-      template: 'password-reset',
-      data: { url: `${this.config.PUBLIC_WEB_URL}/reset-password?token=${token}` },
-    });
+  }
+
+  /** Sends the reset e-mail without a wait in the request. A transport failure is logged with the user id only (RC05). */
+  private sendResetMail(userId: string, to: string, token: string): void {
+    Promise.resolve()
+      .then(() =>
+        this.mail.send({
+          to,
+          template: 'password-reset',
+          data: { url: `${this.config.PUBLIC_WEB_URL}/reset-password?token=${token}` },
+        }),
+      )
+      .catch((error: unknown) => {
+        this.logger.error({ err: error, userId }, 'password reset e-mail could not be sent');
+      });
   }
 
   async resetPassword(input: PasswordResetConfirm): Promise<void> {

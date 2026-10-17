@@ -1,13 +1,16 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MAIL_PORT } from '../../src/auth/mail.port';
+import type { MailMessage } from '../../src/auth/mail.port';
 import { Clock } from '../../src/common/clock';
 import { OffsetClock, createTestApp, createTestDatabase, registerTrainer } from './harness';
 import type { TestApp, TestDatabase, TrainerSession } from './harness';
 
 const STEP_MS = 30_000;
 const LOCK_MS = 15 * 60_000;
+const sent: MailMessage[] = [];
 
-describe('auth hardening (review finding S4)', () => {
+describe('auth hardening (review findings S4 and S8)', () => {
   const clock = new OffsetClock();
   let db: TestDatabase;
   let app: TestApp;
@@ -21,7 +24,12 @@ describe('auth hardening (review finding S4)', () => {
   beforeAll(async () => {
     db = await createTestDatabase();
     app = await createTestApp(db, {
-      override: (builder) => builder.overrideProvider(Clock).useValue(clock),
+      override: (builder) =>
+        builder
+          .overrideProvider(Clock)
+          .useValue(clock)
+          .overrideProvider(MAIL_PORT)
+          .useValue({ send: async (message: MailMessage) => void sent.push(message) }),
     });
   });
 
@@ -205,5 +213,30 @@ describe('auth hardening (review finding S4)', () => {
     expect(locked.body.code).toBe('ACCOUNT_LOCKED');
     const row = await db.owner.user.findUniqueOrThrow({ where: { id: session.userId } });
     expect(row.mfaEnabled).toBe(false);
+  });
+
+  it('S8: forgot password gives the same response and about the same time for a known and an unknown e-mail', async () => {
+    const session = await registerTrainer(app.http, 'forgot-timing');
+    const timed = async (email: string) => {
+      const started = process.hrtime.bigint();
+      const response = await request(app.http).post('/v1/auth/password/forgot').send({ email });
+      return { response, ms: Number(process.hrtime.bigint() - started) / 1e6 };
+    };
+    // Warm the routes once, so that the first measure does not include the cold path.
+    await timed('warm@test.local');
+    const known = await timed(session.email);
+    const unknown = await timed(`ghost-${Date.now()}@test.local`);
+    expect(known.response.status).toBe(202);
+    expect(unknown.response.status).toBe(202);
+    expect(known.response.body).toEqual(unknown.response.body);
+    expect(known.response.text).toBe(unknown.response.text);
+    expect(Object.keys(known.response.headers).sort()).toEqual(
+      Object.keys(unknown.response.headers).sort(),
+    );
+    // Both answers wait for the fixed floor of the route.
+    expect(known.ms).toBeGreaterThanOrEqual(400);
+    expect(unknown.ms).toBeGreaterThanOrEqual(400);
+    expect(Math.abs(known.ms - unknown.ms)).toBeLessThan(150);
+    expect(sent.some((message) => message.to === session.email)).toBe(true);
   });
 });

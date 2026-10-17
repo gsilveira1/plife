@@ -16,6 +16,7 @@ import { MagicLinksModule } from './magic-links/magic-links.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { TenantContext } from './tenancy/tenant-context';
+import { TrainingLogsModule } from './training-logs/training-logs.module';
 import { UsersModule } from './users/users.module';
 
 /**
@@ -42,6 +43,7 @@ import { UsersModule } from './users/users.module';
     MagicLinksModule,
     AuthzModule,
     UsersModule,
+    TrainingLogsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

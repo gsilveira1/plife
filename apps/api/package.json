@@ -32,6 +32,7 @@
     "@opentelemetry/auto-instrumentations-node": "^0.81.0",
     "@opentelemetry/exporter-trace-otlp-http": "^0.223.0",
     "@opentelemetry/sdk-node": "^0.223.0",
+    "@personallife/assessments": "workspace:*",
     "@personallife/authz": "workspace:*",
     "@personallife/contracts": "workspace:*",
     "@personallife/prisma": "workspace:*",

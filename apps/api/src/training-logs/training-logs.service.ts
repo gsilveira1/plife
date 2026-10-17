@@ -1,0 +1,531 @@
+import { Injectable } from '@nestjs/common';
+import type {
+  AppendSetsRequest,
+  CursorQuery,
+  FinishSessionRequest,
+  LinkSheetResponse,
+  ListSessionsQuery,
+  ProgressQuery,
+  ProgressResponse,
+  SessionMode,
+  SessionPage,
+  SessionRecorder,
+  SetLogInput,
+  StartSessionRequest,
+  TrainerDashboard,
+  TrainingSession,
+} from '@personallife/contracts';
+import { PolicyService } from '../authz/policies';
+import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
+import { Clock } from '../common/clock';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '../common/errors/domain-error';
+import { Prisma } from '../generated/prisma/client';
+import type { Client } from '../generated/prisma/client';
+import { PrismaService } from '../tenancy/prisma.service';
+import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
+import { getLogger } from '../telemetry/logger';
+import { decodeSessionCursor, encodeSessionCursor } from './domain/cursor';
+import { clientsInactiveFor, planLimitOf, SESSIONS_WINDOW_DAYS } from './domain/dashboard';
+import { aggregateProgress } from './domain/progress';
+import type { ProgressSetRow } from './domain/progress';
+import {
+  assertSessionAllowed,
+  modalityAt,
+  nextWorkoutIdOf,
+  sheetAcceptsSessionAt,
+} from './domain/session-rules';
+import { SheetReadRepository } from './sheet-read.repository';
+import type { SheetRow } from './sheet-read.repository';
+import {
+  SESSION_INCLUDE,
+  SESSION_SUMMARY_INCLUDE,
+  toRecentSessionDto,
+  toSessionDto,
+} from './training-logs.mapper';
+import type { SessionWithSets } from './training-logs.mapper';
+
+const RECENT_SESSIONS = 10;
+
+export interface StartResult {
+  session: TrainingSession;
+  /** False when the session id already existed (idempotent replay). */
+  created: boolean;
+}
+
+interface StartCommand {
+  clientId: string;
+  input: StartSessionRequest;
+  recordedBy: SessionRecorder;
+  recordedById: string;
+  defaultMode: SessionMode;
+}
+
+/** Sessions and sets (RN21, RN22, RN25), the client history, the progress, and the trainer dashboard. */
+@Injectable()
+export class TrainingLogsService {
+  private readonly logger = getLogger('training-logs');
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sheets: SheetReadRepository,
+    private readonly policies: PolicyService,
+    private readonly clock: Clock,
+  ) {}
+
+  // ---------------------------------------------------------------------------
+  // Client link
+  // ---------------------------------------------------------------------------
+
+  /** `GET /link/sheet`: the active sheet, the workout of the day (RN21), the open session (RN22). */
+  async linkSheet(principal: LinkPrincipal): Promise<LinkSheetResponse> {
+    const db = this.prisma.forTenant(principal.tenantId);
+    const clientId = principal.clientId;
+    const sheet = await this.sheets.activeSheetOf(principal.tenantId, clientId);
+    let nextWorkoutId: string | null = null;
+    let openSession: LinkSheetResponse['openSession'] = null;
+    if (sheet) {
+      const lastFinished = await db.trainingSession.findFirst({
+        where: { clientId, sheetId: sheet.id, finishedAt: { not: null } },
+        orderBy: [{ finishedAt: 'desc' }, { id: 'desc' }],
+        select: { workoutId: true },
+      });
+      nextWorkoutId = nextWorkoutIdOf(sheet.workouts, lastFinished?.workoutId ?? null);
+      const open = await db.trainingSession.findFirst({
+        where: { clientId, sheetId: sheet.id, finishedAt: null },
+        orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+        include: SESSION_SUMMARY_INCLUDE,
+      });
+      openSession = open ? toRecentSessionDto(open) : null;
+    }
+    const recent = await db.trainingSession.findMany({
+      where: { clientId },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      take: RECENT_SESSIONS,
+      include: SESSION_SUMMARY_INCLUDE,
+    });
+    const entitlements = await db.clientEntitlement.findMany({
+      where: { clientId },
+      select: { feature: true, enabled: true },
+    });
+    const enabled = (feature: 'POSTURE_ASSESSMENT' | 'SKINFOLD_ASSESSMENT') =>
+      entitlements.some((e) => e.feature === feature && e.enabled);
+    return {
+      sheet,
+      nextWorkoutId,
+      openSession,
+      recentSessions: recent.map(toRecentSessionDto),
+      entitlements: {
+        POSTURE_ASSESSMENT: enabled('POSTURE_ASSESSMENT'),
+        SKINFOLD_ASSESSMENT: enabled('SKINFOLD_ASSESSMENT'),
+      },
+    };
+  }
+
+  /** `POST /link/sessions`: the client starts a session (RN25: recorded by the link, SELF_GUIDED by default). */
+  startFromLink(principal: LinkPrincipal, input: StartSessionRequest): Promise<StartResult> {
+    return this.startSession(this.prisma.forTenant(principal.tenantId), {
+      clientId: principal.clientId,
+      input,
+      recordedBy: 'CLIENT_LINK',
+      recordedById: principal.linkId,
+      defaultMode: 'SELF_GUIDED',
+    });
+  }
+
+  appendSetsFromLink(
+    principal: LinkPrincipal,
+    sessionId: string,
+    input: AppendSetsRequest,
+  ): Promise<TrainingSession> {
+    return this.appendSets(
+      this.prisma.forTenant(principal.tenantId),
+      principal.clientId,
+      sessionId,
+      input.sets,
+    );
+  }
+
+  finishFromLink(
+    principal: LinkPrincipal,
+    sessionId: string,
+    input: FinishSessionRequest,
+  ): Promise<TrainingSession> {
+    return this.finish(
+      this.prisma.forTenant(principal.tenantId),
+      principal.clientId,
+      sessionId,
+      input,
+    );
+  }
+
+  /** `GET /link/history`: every session of the client, newest first. */
+  linkHistory(principal: LinkPrincipal, query: CursorQuery): Promise<SessionPage> {
+    return this.page(
+      this.prisma.forTenant(principal.tenantId),
+      { clientId: principal.clientId },
+      query,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Trainer
+  // ---------------------------------------------------------------------------
+
+  /** `POST /clients/:id/sessions`: an in-person session recorded by the trainer (RN25). */
+  async startFromTrainer(
+    user: UserPrincipal,
+    clientId: string,
+    input: StartSessionRequest,
+  ): Promise<StartResult> {
+    const db = this.prisma.forTenant(this.requireTenant(user));
+    const client = await this.requireClient(db, clientId);
+    this.policies.requireClientRead(user, client);
+    return this.startSession(db, {
+      clientId,
+      input,
+      recordedBy: 'TRAINER',
+      recordedById: user.userId,
+      defaultMode: 'IN_PERSON',
+    });
+  }
+
+  async listSessions(
+    user: UserPrincipal,
+    clientId: string,
+    query: ListSessionsQuery,
+  ): Promise<SessionPage> {
+    const db = this.prisma.forTenant(this.requireTenant(user));
+    const client = await this.requireClient(db, clientId);
+    this.policies.requireClientRead(user, client);
+    const where: Prisma.TrainingSessionWhereInput = { clientId };
+    if (query.sheetId) where.sheetId = query.sheetId;
+    if (query.from || query.to) {
+      where.startedAt = {
+        ...(query.from ? { gte: new Date(query.from) } : {}),
+        ...(query.to ? { lte: new Date(query.to) } : {}),
+      };
+    }
+    return this.page(db, where, query);
+  }
+
+  /** `GET /clients/:id/progress?exerciseId=`: one point for each finished session (best load, volume). */
+  async progress(
+    user: UserPrincipal,
+    clientId: string,
+    query: ProgressQuery,
+  ): Promise<ProgressResponse> {
+    const db = this.prisma.forTenant(this.requireTenant(user));
+    const client = await this.requireClient(db, clientId);
+    this.policies.requireClientRead(user, client);
+    const from = query.from ? new Date(query.from) : null;
+    const to = query.to ? new Date(query.to) : null;
+    // Tenant-scoped raw query: the set rows of the finished sessions of this client and exercise.
+    const rows = await db.$queryRaw<ProgressSetRow[]>`
+      SELECT s."id" AS "sessionId",
+             COALESCE(s."finishedAt", s."startedAt") AS "date",
+             l."reps" AS "reps",
+             l."loadKg"::float8 AS "loadKg",
+             l."done" AS "done"
+      FROM "set_logs" l
+      JOIN "training_sessions" s ON s."id" = l."sessionId"
+      WHERE s."clientId" = ${clientId}::uuid
+        AND l."exerciseId" = ${query.exerciseId}::uuid
+        AND s."finishedAt" IS NOT NULL
+        AND (${from}::timestamptz IS NULL OR s."startedAt" >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR s."startedAt" <= ${to}::timestamptz)
+      ORDER BY "date" ASC, l."loggedAt" ASC`;
+    return { exerciseId: query.exerciseId, points: aggregateProgress(rows) };
+  }
+
+  /** `GET /dashboard`: the numbers of the trainer (or of the tenant with `client:read:tenant`). */
+  async dashboard(user: UserPrincipal): Promise<TrainerDashboard> {
+    const tenantId = this.requireTenant(user);
+    const db = this.prisma.forTenant(tenantId);
+    const now = this.clock.now();
+    const scope: Prisma.ClientWhereInput = this.policies.has(user, 'client:read:tenant')
+      ? {}
+      : { trainerId: user.userId };
+    const clients = await db.client.findMany({
+      where: { deletedAt: null, ...scope },
+      select: { id: true, name: true, status: true },
+    });
+    const activeClients = clients.filter((c) => c.status === 'ACTIVE');
+    const allIds = clients.map((c) => c.id);
+    const activeIds = activeClients.map((c) => c.id);
+
+    const [tenant, config] = await Promise.all([
+      this.prisma.base.tenant.findUnique({ where: { id: tenantId }, select: { plan: true } }),
+      this.prisma.base.platformConfig.findUnique({ where: { key: 'default' } }),
+    ]);
+    const since = new Date(now.getTime() - SESSIONS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const [sessionsLast7Days, pendingAnamneses, activeSheets, lastSessions] = await Promise.all([
+      db.trainingSession.count({ where: { clientId: { in: allIds }, startedAt: { gte: since } } }),
+      db.anamnesis.count({ where: { clientId: { in: allIds }, status: 'PENDING' } }),
+      db.workoutSheet.findMany({
+        where: { clientId: { in: activeIds }, status: 'ACTIVE' },
+        select: { clientId: true },
+      }),
+      db.trainingSession.groupBy({
+        by: ['clientId'],
+        where: { clientId: { in: activeIds } },
+        _max: { startedAt: true },
+      }),
+    ]);
+    const withSheet = new Set(activeSheets.map((s) => s.clientId));
+    const lastSessionAt = new Map<string, Date>();
+    for (const row of lastSessions) {
+      if (row._max.startedAt) lastSessionAt.set(row.clientId, row._max.startedAt);
+    }
+    return {
+      activeClients: activeClients.length,
+      inactiveClients: clients.length - activeClients.length,
+      planLimit: planLimitOf(config?.value, tenant?.plan ?? 'FREE'),
+      sessionsLast7Days,
+      pendingAnamneses,
+      clientsWithoutActiveSheet: activeIds.filter((id) => !withSheet.has(id)).length,
+      clientsInactiveFor14Days: clientsInactiveFor(activeClients, lastSessionAt, now),
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Shared rules
+  // ---------------------------------------------------------------------------
+
+  private async startSession(db: TenantPrisma, command: StartCommand): Promise<StartResult> {
+    const { clientId, input, recordedBy, recordedById } = command;
+    const existing = await db.trainingSession.findUnique({
+      where: { id: input.id },
+      include: SESSION_INCLUDE,
+    });
+    if (existing) return { session: this.sessionOfClient(existing, clientId), created: false };
+
+    const sheet = await this.sheets.sheetById(db, input.sheetId);
+    if (!sheet || sheet.clientId !== clientId) throw new NotFoundError('Sheet not found');
+    const startedAt = new Date(input.startedAt);
+    if (!sheetAcceptsSessionAt(sheet, startedAt)) {
+      throw new ConflictError(
+        'The sheet was not active when the session started',
+        'SHEET_NOT_ACTIVE',
+      );
+    }
+    const workout = sheet.workouts.find((w) => w.id === input.workoutId);
+    if (!workout) {
+      throw new ValidationError('Workout does not belong to the sheet', [
+        { path: 'workoutId', message: 'Unknown workout for this sheet' },
+      ]);
+    }
+    const mode = input.mode ?? command.defaultMode;
+    const client = await this.requireClient(db, clientId);
+    const history = await db.clientModalityChange.findMany({
+      where: { clientId },
+      select: { from: true, to: true, changedAt: true },
+    });
+    assertSessionAllowed(modalityAt(history, client.modality, startedAt), recordedBy, mode);
+    this.assertSetsBelongToWorkout(sheet, workout.id, input.sets);
+    const finishedAt = input.finishedAt ? new Date(input.finishedAt) : null;
+    if (finishedAt && finishedAt.getTime() < startedAt.getTime()) {
+      throw new ValidationError('finishedAt is before startedAt', [
+        { path: 'finishedAt', message: 'Must be after startedAt' },
+      ]);
+    }
+
+    try {
+      const row = await db.$transaction(async (tx) => {
+        await tx.trainingSession.create({
+          data: {
+            id: input.id,
+            tenantId: db.tenantId,
+            clientId,
+            sheetId: sheet.id,
+            workoutId: workout.id,
+            startedAt,
+            finishedAt,
+            perceivedEffort: input.perceivedEffort ?? null,
+            recordedBy,
+            recordedById,
+            mode,
+          },
+        });
+        if (input.sets.length > 0) {
+          await tx.setLog.createMany({
+            data: input.sets.map((set) => this.toSetRow(db.tenantId, input.id, set)),
+            skipDuplicates: true,
+          });
+        }
+        return tx.trainingSession.findUniqueOrThrow({
+          where: { id: input.id },
+          include: SESSION_INCLUDE,
+        });
+      });
+      this.logger.info(
+        { tenantId: db.tenantId, sessionId: row.id, recordedBy, mode, sets: input.sets.length },
+        'training session started',
+      );
+      return { session: toSessionDto(row), created: true };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        // A concurrent request with the same id won the race: the session exists now.
+        this.logger.warn(
+          { tenantId: db.tenantId, sessionId: input.id },
+          'session created concurrently',
+        );
+        const row = await db.trainingSession.findUniqueOrThrow({
+          where: { id: input.id },
+          include: SESSION_INCLUDE,
+        });
+        return { session: this.sessionOfClient(row, clientId), created: false };
+      }
+      throw error;
+    }
+  }
+
+  /** RN22: sets are only added. A set id that already exists is ignored, never overwritten. */
+  private async appendSets(
+    db: TenantPrisma,
+    clientId: string,
+    sessionId: string,
+    sets: SetLogInput[],
+  ): Promise<TrainingSession> {
+    const session = await db.trainingSession.findUnique({
+      where: { id: sessionId },
+      include: { workout: { include: { items: { select: { exerciseId: true } } } } },
+    });
+    if (!session || session.clientId !== clientId) throw new NotFoundError('Session not found');
+    if (session.finishedAt) throw new ConflictError('Session is already finished');
+    const allowed = new Set(session.workout.items.map((i) => i.exerciseId));
+    this.assertExerciseIds(allowed, sets);
+    const row = await db.$transaction(async (tx) => {
+      await tx.setLog.createMany({
+        data: sets.map((set) => this.toSetRow(db.tenantId, sessionId, set)),
+        skipDuplicates: true,
+      });
+      return tx.trainingSession.findUniqueOrThrow({
+        where: { id: sessionId },
+        include: SESSION_INCLUDE,
+      });
+    });
+    return toSessionDto(row);
+  }
+
+  /** Idempotent finish: a repeat with the same time returns the session; a different time is a conflict. */
+  private async finish(
+    db: TenantPrisma,
+    clientId: string,
+    sessionId: string,
+    input: FinishSessionRequest,
+  ): Promise<TrainingSession> {
+    const session = await db.trainingSession.findUnique({
+      where: { id: sessionId },
+      include: SESSION_INCLUDE,
+    });
+    if (!session || session.clientId !== clientId) throw new NotFoundError('Session not found');
+    const finishedAt = new Date(input.finishedAt);
+    if (finishedAt.getTime() < session.startedAt.getTime()) {
+      throw new ValidationError('finishedAt is before startedAt', [
+        { path: 'finishedAt', message: 'Must be after startedAt' },
+      ]);
+    }
+    if (session.finishedAt) {
+      if (session.finishedAt.getTime() === finishedAt.getTime()) return toSessionDto(session);
+      throw new ConflictError('Session is already finished with a different time');
+    }
+    const row = await db.trainingSession.update({
+      where: { id: sessionId },
+      data: { finishedAt, perceivedEffort: input.perceivedEffort ?? session.perceivedEffort },
+      include: SESSION_INCLUDE,
+    });
+    this.logger.info({ tenantId: db.tenantId, sessionId }, 'training session finished');
+    return toSessionDto(row);
+  }
+
+  private async page(
+    db: TenantPrisma,
+    where: Prisma.TrainingSessionWhereInput,
+    query: CursorQuery,
+  ): Promise<SessionPage> {
+    const cursor = query.cursor ? decodeSessionCursor(query.cursor) : null;
+    const rows = await db.trainingSession.findMany({
+      where: cursor
+        ? {
+            AND: [
+              where,
+              {
+                OR: [
+                  { startedAt: { lt: cursor.startedAt } },
+                  { startedAt: cursor.startedAt, id: { lt: cursor.id } },
+                ],
+              },
+            ],
+          }
+        : where,
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      include: SESSION_INCLUDE,
+    });
+    const items = rows.slice(0, query.limit);
+    const last = items[items.length - 1];
+    return {
+      items: items.map(toSessionDto),
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeSessionCursor({ startedAt: last.startedAt, id: last.id })
+          : null,
+    };
+  }
+
+  private sessionOfClient(row: SessionWithSets, clientId: string): TrainingSession {
+    if (row.clientId !== clientId) {
+      throw new ConflictError('Session id is already in use');
+    }
+    return toSessionDto(row);
+  }
+
+  private assertSetsBelongToWorkout(sheet: SheetRow, workoutId: string, sets: SetLogInput[]): void {
+    const workout = sheet.workouts.find((w) => w.id === workoutId);
+    const allowed = new Set((workout?.items ?? []).map((i) => i.exerciseId));
+    this.assertExerciseIds(allowed, sets);
+  }
+
+  private assertExerciseIds(allowed: ReadonlySet<string>, sets: SetLogInput[]): void {
+    const unknown = sets.filter((set) => !allowed.has(set.exerciseId));
+    if (unknown.length > 0) {
+      throw new ValidationError('A set references an exercise that is not in the workout', [
+        { path: 'sets', message: `Unknown exercise ids: ${unknown.length}` },
+      ]);
+    }
+  }
+
+  private toSetRow(
+    tenantId: string,
+    sessionId: string,
+    set: SetLogInput,
+  ): Prisma.SetLogCreateManyInput {
+    return {
+      id: set.id,
+      tenantId,
+      sessionId,
+      exerciseId: set.exerciseId,
+      setNumber: set.setNumber,
+      reps: set.reps ?? null,
+      loadKg: set.loadKg === undefined ? null : new Prisma.Decimal(set.loadKg),
+      done: set.done,
+      loggedAt: new Date(set.loggedAt),
+    };
+  }
+
+  private requireTenant(user: UserPrincipal): string {
+    if (!user.tenantId) throw new ForbiddenError('No active tenant');
+    return user.tenantId;
+  }
+
+  private async requireClient(db: TenantTx, clientId: string): Promise<Client> {
+    const client = await db.client.findUnique({ where: { id: clientId } });
+    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
+    return client;
+  }
+}

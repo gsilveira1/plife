@@ -11,6 +11,12 @@ const pem = z
 
 const bool = z.enum(['true', 'false']).transform((value) => value === 'true');
 
+/** A cron expression with five fields (minute precision) or six fields (with seconds), in UTC. */
+const cron = z
+  .string()
+  .trim()
+  .regex(/^\S+(\s+\S+){4,5}$/, 'must be a cron expression with five or six fields');
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -89,6 +95,22 @@ const EnvSchema = z
       .default(
         'https://raw.githubusercontent.com/gugeldev/exercicios-bd-ptbr/main/exercises/exercises-ptbr-full-translation.json',
       ),
+    /** Job runner (pg-boss, finding A6). Default: `true`, but `false` when `NODE_ENV=test`. */
+    JOBS_ENABLED: bool.optional(),
+    /** Retries of a job after a transient error. Then the job goes to the dead-letter queue. */
+    JOBS_RETRY_LIMIT: z.coerce.number().int().min(0).max(10).default(3),
+    /** First delay before a retry. pg-boss doubles it for each retry (backoff). */
+    JOBS_RETRY_DELAY_SECONDS: z.coerce.number().int().min(1).max(3600).default(30),
+    /** Time between two fetches of a worker. pg-boss accepts 0.5 or more. */
+    JOBS_POLL_INTERVAL_SECONDS: z.coerce.number().min(0.5).max(60).default(2),
+    /** Time that the shutdown waits for the active jobs (keep it below `kill_timeout` of Fly, 30 s). */
+    JOBS_SHUTDOWN_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(20),
+    /** Schedules (UTC). Each schedule sends the primary job of its type. */
+    JOBS_CRON_ANAMNESIS_EXPIRE: cron.default('5 * * * *'),
+    JOBS_CRON_CLIENTS_ANONYMIZE: cron.default('30 3 * * *'),
+    JOBS_CRON_IDEMPOTENCY_PURGE: cron.default('15 4 * * *'),
+    /** LGPD retention of a soft-deleted client before the anonymization (section 9). Default: 30 days. */
+    CLIENT_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.MEDIA_STORAGE === 's3') {
@@ -117,6 +139,8 @@ const EnvSchema = z
 
 export type AppConfig = z.infer<typeof EnvSchema> & {
   isProduction: boolean;
+  /** `JOBS_ENABLED`, or `NODE_ENV !== 'test'` when it is not set. */
+  jobsEnabled: boolean;
   corsOrigins: string[];
   /** `PUBLIC_API_URL` or `http://localhost:<PORT>`, without a trailing slash. */
   publicApiUrl: string;
@@ -142,6 +166,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     ...config,
     isProduction: config.NODE_ENV === 'production',
+    jobsEnabled: config.JOBS_ENABLED ?? config.NODE_ENV !== 'test',
     corsOrigins: [...corsOrigins],
     publicApiUrl: (config.PUBLIC_API_URL ?? `http://localhost:${config.PORT}`).replace(/\/$/, ''),
   };

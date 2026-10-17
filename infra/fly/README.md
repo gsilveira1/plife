@@ -78,7 +78,7 @@ The entrypoint refuses to start the production database without the WAL-G secret
 4. Deploy the database: `flyctl deploy . --config infra/fly/fly.db.toml --dockerfile infra/fly/db/Dockerfile --ha=false`.
 5. Deploy PgBouncer: `flyctl deploy . --config infra/fly/fly.pgbouncer.toml --ha=false`.
 6. Deploy the collector: `flyctl deploy . --config infra/fly/fly.collector.toml --dockerfile infra/fly/collector/Dockerfile --ha=false`.
-7. Deploy the API: `flyctl deploy . --config infra/fly/fly.api.toml --dockerfile infra/docker/api.Dockerfile`. The release command runs the migrations.
+7. Deploy the API: `flyctl deploy . --config infra/fly/fly.api.toml --dockerfile infra/docker/api.Dockerfile`. The release command runs the migrations and the pg-boss install (`db:release`).
 8. Seed the data: `flyctl ssh console --app personallife-api -C "pnpm --filter @personallife/api db:seed"`.
 9. Scale the API to two machines: `flyctl scale count 2 --app personallife-api --region gru`.
 10. Deploy the web: `flyctl deploy . --config infra/fly/fly.web.toml --dockerfile infra/docker/web.Dockerfile`.

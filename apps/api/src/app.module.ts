@@ -23,6 +23,8 @@ import { TenancyModule } from './tenancy/tenancy.module';
 import { TenantContext } from './tenancy/tenant-context';
 import { UsersModule } from './users/users.module';
 import { TrainingLogsModule } from './training-logs/training-logs.module';
+import { ClientDataModule } from './client-data/client-data.module';
+import { JobsModule } from './jobs/jobs.module';
 import { WorkoutSheetsModule } from './workout-sheets/workout-sheets.module';
 
 /**
@@ -56,6 +58,8 @@ import { WorkoutSheetsModule } from './workout-sheets/workout-sheets.module';
     ExercisesModule,
     WorkoutSheetsModule,
     TrainingLogsModule,
+    ClientDataModule,
+    JobsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

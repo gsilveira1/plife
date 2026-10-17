@@ -5,7 +5,7 @@
 #   up       Start db, pgbouncer, otel-collector and mailpit (profile dev).
 #   down     Stop the stack. Add -v to remove the database volume.
 #   logs     Follow the logs of the stack.
-#   migrate  Run the Prisma migrations with the admin role.
+#   migrate  Run the Prisma migrations and the pg-boss install with the admin role.
 #   seed     Run the seed script of the API.
 #   psql     Open psql as the superuser.
 #   config   Print the resolved compose file.
@@ -51,6 +51,8 @@ case "$cmd" in
   migrate)
     export_db_urls
     (cd "$ROOT_DIR" && pnpm --filter @personallife/api db:migrate "$@")
+    # The pg-boss schema of the job runner (from the sources, so that no build is necessary).
+    (cd "$ROOT_DIR" && pnpm --filter @personallife/api exec tsx src/scripts/install-jobs-schema.ts)
     ;;
   seed)
     export_db_urls

@@ -3,7 +3,7 @@
 - Date: 2026-10-17
 - Scope: `git diff main..develop` at `53f9921` (all six wave 2 slices, the route wiring, and the e2e fixes).
 - Reviewers: architecture, security (OWASP and zero trust), accessibility (WCAG 2.2 AA). All three reviews were read-only.
-- Verdict: **CHANGES_REQUESTED**. No cross-tenant IDOR, no route without an access decorator, and no tenant table without RLS were found. The LGPD gaps and the outbox binding must be fixed before the `v0.1.0` tag.
+- Verdict: **CHANGES_REQUESTED**, then **APPROVED** for `v0.1.0` after the fixes of section 3. No cross-tenant IDOR, no route without an access decorator, and no tenant table without RLS were found. The LGPD gaps and the outbox binding must be fixed before the `v0.1.0` tag.
 
 ## 1. Findings
 
@@ -62,3 +62,20 @@ IDs: `A` = architecture, `S` = security, `X` = accessibility. Status values: `op
 - Global Zod pipe, `ParseUUIDPipe`, body limits, JSON only. Media key regex and timing-safe HMAC. Actor-scoped idempotency keys.
 - AES-256-GCM anamnesis answers with a tenant data key and audited reads.
 - Web: access token only in memory, no `dangerouslySetInnerHTML`, telemetry allow-list, strict CSP. `lang="pt-BR"`, skip links, native `<dialog>`, chart data tables, no hard-coded strings, HSL tokens with a contrast test.
+
+## 3. Fixes and follow-ups
+
+Six fix branches, merged into `develop` on 2026-10-17: `bugfix/auth-hardening`, `bugfix/lgpd-privacy`, `feature/jobs-runner`, `feature/db-performance`, `bugfix/a11y-fixes`, `bugfix/outbox-client-bundle`. After the merges, the full gate, 46 BDD scenarios, and 25 e2e tests (`chromium-mobile`, `desktop`) pass. The client page loads 172 KB of gzipped JavaScript (before: 211 KB), and CI checks a budget of 188 KB.
+
+Follow-ups (not in `v0.1.0`):
+
+1. A10: copied logic (`requireClient`, the sheet mapper, cursor codecs).
+2. A14: the long functions `unlock` and `startSession`.
+3. S7: orphan uploads. A cleanup needs a staging prefix or a table of issued uploads.
+4. S8: `POST /v1/auth/register` still returns 409 for a known e-mail. A fix needs a product rule (for example the same 202 and a notice e-mail).
+5. The reset e-mail goes out after the answer; a send failure is only logged. Move it to a pg-boss job.
+6. The admin anamnesis template save still writes its audit row through `@Audited` (same class as A12).
+7. Shared device: `workoutSessionStore` keeps one session for each device. Client B overwrites the local workout state of client A (no leak: the screen shows a session only for its own sheet, and the sets of A stay in the outbox).
+8. Some field errors still use `role="alert"` (`features/exercises/Select.tsx`, `features/admin/fields.tsx`), and `Select.tsx` uses `border-border`.
+9. The nginx CSP blocks the inline theme script of `Base.astro` (`script-src 'self'` without a hash), so the theme can flash on load.
+10. `webkit-mobile` e2e did not run locally (WebKit is not installed). CI runs it.

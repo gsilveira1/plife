@@ -5,9 +5,11 @@
 import { adminConsole } from './admin-console.ts';
 import { anamnesis } from './anamnesis.ts';
 import { assessments } from './assessments.ts';
+import { clients } from './clients.ts';
 import { training } from './training.ts';
 
 export const ptBR = {
+  ...clients,
   ...adminConsole,
   ...anamnesis,
   ...assessments,

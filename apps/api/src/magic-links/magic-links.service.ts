@@ -150,6 +150,38 @@ export class MagicLinksService {
     });
   }
 
+  /**
+   * Wave 2 entry point (clients): revokes every valid link of a client inside the caller transaction (RN17).
+   * Used by the soft delete of a client. Returns the number of revoked links.
+   */
+  async revokeClientLinks(
+    tx: TenantTx,
+    input: { tenantId: string; clientId: string; actorId: string; now: Date },
+  ): Promise<number> {
+    const links = await tx.magicLink.findMany({
+      where: { clientId: input.clientId, revokedAt: null },
+      select: { id: true },
+    });
+    if (links.length === 0) return 0;
+    await tx.magicLink.updateMany({
+      where: { clientId: input.clientId, revokedAt: null },
+      data: { revokedAt: input.now, version: { increment: 1 } },
+    });
+    for (const link of links) {
+      await this.audit.record(
+        {
+          tenantId: input.tenantId,
+          actorType: 'USER',
+          actorId: input.actorId,
+          action: 'link.revoke',
+          targetId: link.id,
+        },
+        tx,
+      );
+    }
+    return links.length;
+  }
+
   /** Wave 2 entry point: creates the ANAMNESIS link inside the caller transaction. */
   createAnamnesisLink(
     tx: TenantTx,

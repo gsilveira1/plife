@@ -68,4 +68,74 @@ describe('RestTimer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Pular descanso' }));
     expect(onSkip).toHaveBeenCalledTimes(1);
   });
+
+  it('announces only the start and the end through a status region that stays mounted', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    vi.setSystemTime(new Date('2026-10-17T12:00:00Z'));
+    function Harness({ until }: { until: number | null }) {
+      return (
+        <RestTimer
+          until={until}
+          onFinish={onFinish}
+          onSkip={() => undefined}
+          vibrate={() => undefined}
+        />
+      );
+    }
+    let current: number | null = null;
+    const onFinish = vi.fn(() => {
+      current = null;
+      rerender(<Harness until={current} />);
+    });
+    const { rerender } = render(<Harness until={null} />);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('');
+
+    current = Date.now() + 2000;
+    rerender(<Harness until={current} />);
+    expect(status).toHaveTextContent('Descanso de 2 s iniciado');
+    // The countdown is not live: the timer has `aria-live="off"`, and the status does not change each second.
+    expect(screen.getByRole('timer')).toHaveAttribute('aria-live', 'off');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(status).toHaveTextContent('Descanso de 2 s iniciado');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    // Same element: the region was not unmounted when the timer closed.
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent('Descanso terminado');
+  });
+
+  it('clears the start message when the user skips the rest', () => {
+    const view = render(
+      <RestTimer
+        until={null}
+        onFinish={() => undefined}
+        onSkip={() => undefined}
+        vibrate={() => undefined}
+      />,
+    );
+    view.rerender(
+      <RestTimer
+        until={Date.now() + 60_000}
+        onFinish={() => undefined}
+        onSkip={() => undefined}
+        vibrate={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Descanso de 1 min iniciado');
+    view.rerender(
+      <RestTimer
+        until={null}
+        onFinish={() => undefined}
+        onSkip={() => undefined}
+        vibrate={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('');
+  });
 });

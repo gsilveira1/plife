@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button.tsx';
-import { t } from '../../i18n/index.ts';
+import { formatDuration, t } from '../../i18n/index.ts';
 
 export interface RestTimerProps {
   /** Epoch milliseconds when the rest ends. Null hides the timer. */
@@ -26,7 +26,11 @@ function defaultVibrate(pattern: number[]): void {
   }
 }
 
-/** Rest countdown after a set (section 6.1). Vibrates when available and announces the end. */
+/**
+ * Rest countdown after a set (section 6.1). Vibrates when available.
+ * The visible countdown is not a live region (a screen reader would speak each second). A polite
+ * status region stays mounted and announces only two events: the start and the end of the rest.
+ */
 export function RestTimer({
   until,
   onFinish,
@@ -37,9 +41,18 @@ export function RestTimer({
   // The clock of the display. Reset during render when a new rest starts (no setState in the effect).
   const [tickAt, setTickAt] = useState(() => now());
   const [seenUntil, setSeenUntil] = useState(until);
+  const [announcement, setAnnouncement] = useState('');
+  const finishedText = t('training.restFinished');
   if (until !== seenUntil) {
+    const at = now();
     setSeenUntil(until);
-    setTickAt(now());
+    setTickAt(at);
+    if (until !== null) {
+      setAnnouncement(t('training.restStarted', { time: formatDuration((until - at) / 1000) }));
+    } else if (announcement !== finishedText) {
+      // A skip clears the start message. The end message stays until the next rest.
+      setAnnouncement('');
+    }
   }
   const remaining = until === null ? 0 : until - tickAt;
   /** The `until` value whose end was already announced: a re-render never fires it twice. */
@@ -54,6 +67,7 @@ export function RestTimer({
         clearInterval(handle);
         if (firedFor.current === until) return;
         firedFor.current = until;
+        setAnnouncement(t('training.restFinished'));
         vibrate([200, 100, 200]);
         onFinish();
       }
@@ -61,23 +75,32 @@ export function RestTimer({
     return () => clearInterval(handle);
   }, [until, now, vibrate, onFinish]);
 
-  if (until === null) return null;
   return (
-    <div
-      role="timer"
-      aria-live="polite"
-      className="flex items-center justify-between gap-3 rounded-card border border-border bg-primary-soft px-4 py-3 text-primary-soft-fg"
-    >
-      <div>
-        <p className="text-sm font-medium">{t('training.restTitle')}</p>
-        <p className="text-3xl font-bold tabular-nums">{formatCountdown(remaining)}</p>
-        <p className="sr-only">
-          {t('training.restRemaining', { time: formatCountdown(remaining) })}
-        </p>
-      </div>
-      <Button variant="secondary" onClick={onSkip}>
-        {t('training.restSkip')}
-      </Button>
-    </div>
+    <>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+      {until !== null && (
+        <div
+          role="timer"
+          aria-live="off"
+          aria-label={t('training.restTitle')}
+          className="flex items-center justify-between gap-3 rounded-card border border-border bg-primary-soft px-4 py-3 text-primary-soft-fg"
+        >
+          <div>
+            <p className="text-sm font-medium">{t('training.restTitle')}</p>
+            <p className="text-3xl font-bold tabular-nums">
+              <span aria-hidden="true">{formatCountdown(remaining)}</span>
+              <span className="sr-only">
+                {t('training.restRemaining', { time: formatDuration(Math.ceil(remaining / 1000)) })}
+              </span>
+            </p>
+          </div>
+          <Button variant="secondary" onClick={onSkip}>
+            {t('training.restSkip')}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }

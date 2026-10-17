@@ -31,6 +31,8 @@ export const training = {
     restTitle: 'Descanso',
     restRemaining: 'Faltam {time}',
     restSkip: 'Pular descanso',
+    restStarted: 'Descanso de {time} iniciado',
+    restFinished: 'Descanso terminado',
     restDone: 'Descanso concluído. Próxima série!',
     finishWorkout: 'Concluir treino',
     finishTitle: 'Como foi o treino?',

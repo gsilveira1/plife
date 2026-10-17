@@ -10,7 +10,9 @@
             "description": ""
           }
         },
-        "tags": ["health"]
+        "tags": [
+          "health"
+        ]
       }
     },
     "/health/ready": {
@@ -22,7 +24,9 @@
             "description": ""
           }
         },
-        "tags": ["health"]
+        "tags": [
+          "health"
+        ]
       }
     },
     "/v1/auth/register": {
@@ -62,7 +66,9 @@
           }
         },
         "summary": "Creates the trainer account and the tenant (RN04)",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/login": {
@@ -102,7 +108,9 @@
           }
         },
         "summary": "Login with e-mail and password. MFA users receive an mfaToken. A platform user without MFA gets 403 MFA_REQUIRED with an mfaToken for the setup.",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/mfa/verify": {
@@ -141,7 +149,9 @@
             }
           }
         },
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/mfa/setup": {
@@ -175,7 +185,9 @@
             "bearer": []
           }
         ],
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/mfa/enable": {
@@ -220,7 +232,9 @@
           }
         ],
         "summary": "Confirms the TOTP code, enables MFA, and returns a full session",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/refresh": {
@@ -250,7 +264,9 @@
           }
         },
         "summary": "Rotates the refresh cookie and returns a new access token",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/logout": {
@@ -272,7 +288,9 @@
             }
           }
         },
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/password/forgot": {
@@ -305,7 +323,9 @@
           }
         },
         "summary": "Always 202. Sends a reset e-mail when the account exists. Alias: POST /v1/auth/password-reset.",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/password-reset": {
@@ -338,7 +358,9 @@
           }
         },
         "summary": "Always 202. Sends a reset e-mail when the account exists. Alias: POST /v1/auth/password-reset.",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/password/reset": {
@@ -371,7 +393,9 @@
           }
         },
         "summary": "Sets a new password with the e-mailed token. Alias: POST /v1/auth/password-reset/confirm.",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/password-reset/confirm": {
@@ -404,7 +428,9 @@
           }
         },
         "summary": "Sets a new password with the e-mailed token. Alias: POST /v1/auth/password-reset/confirm.",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/password": {
@@ -441,7 +467,9 @@
             "bearer": []
           }
         ],
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/auth/me": {
@@ -475,7 +503,9 @@
             "bearer": []
           }
         ],
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/v1/clients/{id}/link": {
@@ -519,7 +549,9 @@
           }
         ],
         "summary": "Creates or regenerates the CLIENT link. The plain URL is returned only here.",
-        "tags": ["magic-links"]
+        "tags": [
+          "magic-links"
+        ]
       }
     },
     "/v1/links/{id}": {
@@ -555,7 +587,9 @@
             "bearer": []
           }
         ],
-        "tags": ["magic-links"]
+        "tags": [
+          "magic-links"
+        ]
       }
     },
     "/v1/clients/{id}/pin": {
@@ -602,7 +636,9 @@
           }
         ],
         "summary": "Sets the six-digit PIN. Resets the failure counter and ends the open link sessions.",
-        "tags": ["magic-links"]
+        "tags": [
+          "magic-links"
+        ]
       }
     },
     "/v1/link/unlock": {
@@ -642,7 +678,9 @@
           }
         },
         "summary": "Validates the URL token and the PIN. Returns the 30-day link session.",
-        "tags": ["link"]
+        "tags": [
+          "link"
+        ]
       }
     },
     "/v1/link/consent": {
@@ -680,7 +718,9 @@
           }
         ],
         "summary": "Accepts the terms and the health data consent (RN20)",
-        "tags": ["link"]
+        "tags": [
+          "link"
+        ]
       }
     },
     "/v1/link/manifest.webmanifest": {
@@ -724,7 +764,9 @@
           }
         ],
         "summary": "Manifest of the installed page, scoped to /l/<token> (section 6.4)",
-        "tags": ["link"]
+        "tags": [
+          "link"
+        ]
       }
     },
     "/v1/users/me": {
@@ -758,7 +800,9 @@
             "bearer": []
           }
         ],
-        "tags": ["users"]
+        "tags": [
+          "users"
+        ]
       },
       "put": {
         "operationId": "UsersController_update",
@@ -800,7 +844,496 @@
             "bearer": []
           }
         ],
-        "tags": ["users"]
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/v1/assessments/skinfold/preview": {
+      "post": {
+        "operationId": "AssessmentsController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkinfoldPreviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkinfoldResultDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Calculates the skinfold result (JP7 + Siri) without a write",
+        "tags": [
+          "assessments"
+        ]
+      }
+    },
+    "/v1/clients/{id}/assessments/skinfold": {
+      "post": {
+        "operationId": "AssessmentsController_createSkinfold",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSkinfoldAssessmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Records a skinfold assessment. The sex comes from the client; the age from the birth date when absent.",
+        "tags": [
+          "assessments"
+        ]
+      }
+    },
+    "/v1/clients/{id}/assessments/posture": {
+      "post": {
+        "operationId": "AssessmentsController_createPosture",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePostureAssessmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Records a posture assessment (checklist of section 8.5 and photos)",
+        "tags": [
+          "assessments"
+        ]
+      }
+    },
+    "/v1/clients/{id}/assessments": {
+      "get": {
+        "operationId": "AssessmentsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SKINFOLD",
+                "POSTURE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentPageDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "History of the client, newest first. A flag off does not hide rows (RN30).",
+        "tags": [
+          "assessments"
+        ]
+      }
+    },
+    "/v1/clients/{id}/assessments/skinfold/evolution": {
+      "get": {
+        "operationId": "AssessmentsController_evolution",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkinfoldEvolutionDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fat percentage and weight over time (RN35), oldest first",
+        "tags": [
+          "assessments"
+        ]
+      }
+    },
+    "/v1/assessments/{id}": {
+      "get": {
+        "operationId": "AssessmentsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "assessments"
+        ]
+      },
+      "delete": {
+        "operationId": "AssessmentsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deletes one assessment (audit `assessment.delete`)",
+        "tags": [
+          "assessments"
+        ]
+      }
+    },
+    "/v1/link/assessments": {
+      "get": {
+        "operationId": "LinkAssessmentsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAssessmentsResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Assessments of the client: only the types whose flag is on (RN35)",
+        "tags": [
+          "link"
+        ]
+      }
+    },
+    "/v1/link/assessments/skinfold/evolution": {
+      "get": {
+        "operationId": "LinkAssessmentsController_evolution",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkinfoldEvolutionDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Evolution of fat percentage and weight for the client (RN35)",
+        "tags": [
+          "link"
+        ]
+      }
+    },
+    "/v1/media/uploads": {
+      "post": {
+        "operationId": "MediaController_createUpload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadTargetDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issues a pre-signed PUT URL for one file. The browser uploads directly to the object storage.",
+        "tags": [
+          "media"
+        ]
       }
     }
   },
@@ -857,14 +1390,20 @@
                   "type": "string"
                 }
               },
-              "required": ["path", "message"]
+              "required": [
+                "path",
+                "message"
+              ]
             }
           },
           "traceId": {
             "type": "string"
           }
         },
-        "required": ["title", "status"]
+        "required": [
+          "title",
+          "status"
+        ]
       },
       "RegisterDto": {
         "type": "object",
@@ -895,7 +1434,12 @@
             "minLength": 1
           }
         },
-        "required": ["name", "email", "password", "acceptedTermsVersion"]
+        "required": [
+          "name",
+          "email",
+          "password",
+          "acceptedTermsVersion"
+        ]
       },
       "TokenResponseDto": {
         "type": "object",
@@ -937,11 +1481,20 @@
                       "nullable": true
                     },
                     "tenantName": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "plan": {
                       "type": "string",
-                      "enum": ["FREE", "START", "PRO", "STUDIO", null],
+                      "enum": [
+                        "FREE",
+                        "START",
+                        "PRO",
+                        "STUDIO",
+                        null
+                      ],
                       "nullable": true
                     },
                     "roleKey": {
@@ -949,10 +1502,19 @@
                     },
                     "roleScope": {
                       "type": "string",
-                      "enum": ["PLATFORM", "TENANT"]
+                      "enum": [
+                        "PLATFORM",
+                        "TENANT"
+                      ]
                     }
                   },
-                  "required": ["tenantId", "tenantName", "plan", "roleKey", "roleScope"]
+                  "required": [
+                    "tenantId",
+                    "tenantName",
+                    "plan",
+                    "roleKey",
+                    "roleScope"
+                  ]
                 }
               },
               "permissions": {
@@ -979,7 +1541,11 @@
             ]
           }
         },
-        "required": ["accessToken", "expiresIn", "user"]
+        "required": [
+          "accessToken",
+          "expiresIn",
+          "user"
+        ]
       },
       "LoginDto": {
         "type": "object",
@@ -996,7 +1562,10 @@
             "maxLength": 128
           }
         },
-        "required": ["email", "password"]
+        "required": [
+          "email",
+          "password"
+        ]
       },
       "LoginResponseDto": {
         "oneOf": [
@@ -1005,7 +1574,9 @@
             "properties": {
               "mfaRequired": {
                 "type": "boolean",
-                "enum": [false]
+                "enum": [
+                  false
+                ]
               },
               "accessToken": {
                 "type": "string"
@@ -1044,11 +1615,20 @@
                           "nullable": true
                         },
                         "tenantName": {
-                          "type": ["string", "null"]
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "plan": {
                           "type": "string",
-                          "enum": ["FREE", "START", "PRO", "STUDIO", null],
+                          "enum": [
+                            "FREE",
+                            "START",
+                            "PRO",
+                            "STUDIO",
+                            null
+                          ],
                           "nullable": true
                         },
                         "roleKey": {
@@ -1056,10 +1636,19 @@
                         },
                         "roleScope": {
                           "type": "string",
-                          "enum": ["PLATFORM", "TENANT"]
+                          "enum": [
+                            "PLATFORM",
+                            "TENANT"
+                          ]
                         }
                       },
-                      "required": ["tenantId", "tenantName", "plan", "roleKey", "roleScope"]
+                      "required": [
+                        "tenantId",
+                        "tenantName",
+                        "plan",
+                        "roleKey",
+                        "roleScope"
+                      ]
                     }
                   },
                   "permissions": {
@@ -1086,20 +1675,30 @@
                 ]
               }
             },
-            "required": ["mfaRequired", "accessToken", "expiresIn", "user"]
+            "required": [
+              "mfaRequired",
+              "accessToken",
+              "expiresIn",
+              "user"
+            ]
           },
           {
             "type": "object",
             "properties": {
               "mfaRequired": {
                 "type": "boolean",
-                "enum": [true]
+                "enum": [
+                  true
+                ]
               },
               "mfaToken": {
                 "type": "string"
               }
             },
-            "required": ["mfaRequired", "mfaToken"]
+            "required": [
+              "mfaRequired",
+              "mfaToken"
+            ]
           }
         ]
       },
@@ -1115,7 +1714,10 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": ["mfaToken", "code"]
+        "required": [
+          "mfaToken",
+          "code"
+        ]
       },
       "MfaSetupResponseDto": {
         "type": "object",
@@ -1127,7 +1729,10 @@
             "type": "string"
           }
         },
-        "required": ["otpauthUrl", "secret"]
+        "required": [
+          "otpauthUrl",
+          "secret"
+        ]
       },
       "MfaEnableDto": {
         "type": "object",
@@ -1137,7 +1742,9 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": ["code"]
+        "required": [
+          "code"
+        ]
       },
       "PasswordResetRequestDto": {
         "type": "object",
@@ -1149,7 +1756,9 @@
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           }
         },
-        "required": ["email"]
+        "required": [
+          "email"
+        ]
       },
       "PasswordResetConfirmDto": {
         "type": "object",
@@ -1164,7 +1773,10 @@
             "maxLength": 128
           }
         },
-        "required": ["token", "password"]
+        "required": [
+          "token",
+          "password"
+        ]
       },
       "ChangePasswordDto": {
         "type": "object",
@@ -1179,7 +1791,10 @@
             "maxLength": 128
           }
         },
-        "required": ["currentPassword", "newPassword"]
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
       },
       "AuthUserDto": {
         "type": "object",
@@ -1210,11 +1825,20 @@
                   "nullable": true
                 },
                 "tenantName": {
-                  "type": ["string", "null"]
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "plan": {
                   "type": "string",
-                  "enum": ["FREE", "START", "PRO", "STUDIO", null],
+                  "enum": [
+                    "FREE",
+                    "START",
+                    "PRO",
+                    "STUDIO",
+                    null
+                  ],
                   "nullable": true
                 },
                 "roleKey": {
@@ -1222,10 +1846,19 @@
                 },
                 "roleScope": {
                   "type": "string",
-                  "enum": ["PLATFORM", "TENANT"]
+                  "enum": [
+                    "PLATFORM",
+                    "TENANT"
+                  ]
                 }
               },
-              "required": ["tenantId", "tenantName", "plan", "roleKey", "roleScope"]
+              "required": [
+                "tenantId",
+                "tenantName",
+                "plan",
+                "roleKey",
+                "roleScope"
+              ]
             }
           },
           "permissions": {
@@ -1241,7 +1874,15 @@
             "nullable": true
           }
         },
-        "required": ["id", "email", "name", "mfaEnabled", "memberships", "permissions", "tenantId"]
+        "required": [
+          "id",
+          "email",
+          "name",
+          "mfaEnabled",
+          "memberships",
+          "permissions",
+          "tenantId"
+        ]
       },
       "LinkCreatedDto": {
         "type": "object",
@@ -1261,7 +1902,10 @@
               },
               "type": {
                 "type": "string",
-                "enum": ["CLIENT", "ANAMNESIS"]
+                "enum": [
+                  "CLIENT",
+                  "ANAMNESIS"
+                ]
               },
               "anamnesisId": {
                 "type": "string",
@@ -1314,7 +1958,10 @@
             "type": "string"
           }
         },
-        "required": ["link", "url"]
+        "required": [
+          "link",
+          "url"
+        ]
       },
       "SetPinDto": {
         "type": "object",
@@ -1324,7 +1971,9 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": ["pin"]
+        "required": [
+          "pin"
+        ]
       },
       "UnlockDto": {
         "type": "object",
@@ -1339,7 +1988,10 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": ["token", "pin"]
+        "required": [
+          "token",
+          "pin"
+        ]
       },
       "UnlockResponseDto": {
         "type": "object",
@@ -1354,7 +2006,10 @@
           },
           "linkType": {
             "type": "string",
-            "enum": ["CLIENT", "ANAMNESIS"]
+            "enum": [
+              "CLIENT",
+              "ANAMNESIS"
+            ]
           },
           "scopes": {
             "type": "array",
@@ -1379,10 +2034,17 @@
               },
               "modality": {
                 "type": "string",
-                "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
+                "enum": [
+                  "PRESENCIAL",
+                  "CONSULTORIA",
+                  "HIBRIDO"
+                ]
               }
             },
-            "required": ["firstName", "modality"]
+            "required": [
+              "firstName",
+              "modality"
+            ]
           },
           "consentRequired": {
             "type": "boolean"
@@ -1406,7 +2068,9 @@
         "properties": {
           "accepted": {
             "type": "boolean",
-            "enum": [true]
+            "enum": [
+              true
+            ]
           },
           "termsVersion": {
             "type": "string",
@@ -1414,10 +2078,16 @@
           },
           "healthDataConsent": {
             "type": "boolean",
-            "enum": [true]
+            "enum": [
+              true
+            ]
           }
         },
-        "required": ["accepted", "termsVersion", "healthDataConsent"]
+        "required": [
+          "accepted",
+          "termsVersion",
+          "healthDataConsent"
+        ]
       },
       "LinkManifestDto": {
         "type": "object",
@@ -1436,7 +2106,9 @@
           },
           "display": {
             "type": "string",
-            "enum": ["standalone"]
+            "enum": [
+              "standalone"
+            ]
           },
           "background_color": {
             "type": "string"
@@ -1462,7 +2134,11 @@
                   "type": "string"
                 }
               },
-              "required": ["src", "sizes", "type"]
+              "required": [
+                "src",
+                "sizes",
+                "type"
+              ]
             }
           }
         },
@@ -1500,7 +2176,13 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
-        "required": ["id", "email", "name", "mfaEnabled", "createdAt"]
+        "required": [
+          "id",
+          "email",
+          "name",
+          "mfaEnabled",
+          "createdAt"
+        ]
       },
       "UpdateProfileDto": {
         "type": "object",
@@ -1511,7 +2193,1692 @@
             "maxLength": 120
           }
         },
-        "required": ["name"]
+        "required": [
+          "name"
+        ]
+      },
+      "SkinfoldPreviewDto": {
+        "type": "object",
+        "properties": {
+          "sex": {
+            "type": "string",
+            "enum": [
+              "MALE",
+              "FEMALE"
+            ]
+          },
+          "ageYears": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 120
+          },
+          "heightCm": {
+            "type": "number",
+            "minimum": 100,
+            "maximum": 250
+          },
+          "weightKg": {
+            "type": "number",
+            "minimum": 20,
+            "maximum": 400
+          },
+          "targetFatPct": {
+            "type": "number",
+            "minimum": 3,
+            "maximum": 60
+          },
+          "folds": {
+            "type": "object",
+            "properties": {
+              "chest": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "triceps": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "midaxillary": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "subscapular": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "thigh": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "suprailiac": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "abdominal": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "biceps": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "supraspinale": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "calf": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "chest",
+              "triceps",
+              "midaxillary",
+              "subscapular",
+              "thigh",
+              "suprailiac",
+              "abdominal"
+            ]
+          }
+        },
+        "required": [
+          "sex",
+          "ageYears",
+          "heightCm",
+          "weightKg",
+          "folds"
+        ]
+      },
+      "SkinfoldResultDto": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "JP7_SIRI"
+            ]
+          },
+          "formulaVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "targetFatPct": {
+            "type": "number"
+          },
+          "sumFoldsMm": {
+            "type": "number"
+          },
+          "bodyDensity": {
+            "type": "number"
+          },
+          "fatPct": {
+            "type": "number"
+          },
+          "fatMassKg": {
+            "type": "number"
+          },
+          "leanMassKg": {
+            "type": "number"
+          },
+          "idealWeightKg": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "protocol",
+          "formulaVersion",
+          "targetFatPct",
+          "sumFoldsMm",
+          "bodyDensity",
+          "fatPct",
+          "fatMassKg",
+          "leanMassKg",
+          "idealWeightKg"
+        ]
+      },
+      "CreateSkinfoldAssessmentDto": {
+        "type": "object",
+        "properties": {
+          "performedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "ageYears": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 120
+          },
+          "heightCm": {
+            "type": "number",
+            "minimum": 100,
+            "maximum": 250
+          },
+          "weightKg": {
+            "type": "number",
+            "minimum": 20,
+            "maximum": 400
+          },
+          "targetFatPct": {
+            "type": "number",
+            "minimum": 3,
+            "maximum": 60
+          },
+          "folds": {
+            "type": "object",
+            "properties": {
+              "chest": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "triceps": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "midaxillary": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "subscapular": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "thigh": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "suprailiac": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "abdominal": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "biceps": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "supraspinale": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "calf": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "chest",
+              "triceps",
+              "midaxillary",
+              "subscapular",
+              "thigh",
+              "suprailiac",
+              "abdominal"
+            ]
+          },
+          "girths": {
+            "default": {},
+            "type": "object",
+            "properties": {
+              "armRelaxed": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "armFlexed": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "forearm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "chest": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "waist": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "hip": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "thigh": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "calf": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              }
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "performedAt",
+          "heightCm",
+          "weightKg",
+          "folds"
+        ]
+      },
+      "AssessmentDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "clientId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "trainerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "SKINFOLD"
+                ]
+              },
+              "performedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "notes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "sex": {
+                "type": "string",
+                "enum": [
+                  "MALE",
+                  "FEMALE"
+                ]
+              },
+              "ageYears": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "heightCm": {
+                "type": "number"
+              },
+              "weightKg": {
+                "type": "number"
+              },
+              "folds": {
+                "type": "object",
+                "properties": {
+                  "chest": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "triceps": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "midaxillary": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "subscapular": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "thigh": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "suprailiac": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "abdominal": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "biceps": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "supraspinale": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "calf": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "chest",
+                  "triceps",
+                  "midaxillary",
+                  "subscapular",
+                  "thigh",
+                  "suprailiac",
+                  "abdominal"
+                ]
+              },
+              "girths": {
+                "type": "object",
+                "properties": {
+                  "armRelaxed": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 300
+                  },
+                  "armFlexed": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 300
+                  },
+                  "forearm": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 300
+                  },
+                  "chest": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 300
+                  },
+                  "waist": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 300
+                  },
+                  "hip": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 300
+                  },
+                  "thigh": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 300
+                  },
+                  "calf": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 300
+                  }
+                }
+              },
+              "result": {
+                "type": "object",
+                "properties": {
+                  "protocol": {
+                    "type": "string",
+                    "enum": [
+                      "JP7_SIRI"
+                    ]
+                  },
+                  "formulaVersion": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "targetFatPct": {
+                    "type": "number"
+                  },
+                  "sumFoldsMm": {
+                    "type": "number"
+                  },
+                  "bodyDensity": {
+                    "type": "number"
+                  },
+                  "fatPct": {
+                    "type": "number"
+                  },
+                  "fatMassKg": {
+                    "type": "number"
+                  },
+                  "leanMassKg": {
+                    "type": "number"
+                  },
+                  "idealWeightKg": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "protocol",
+                  "formulaVersion",
+                  "targetFatPct",
+                  "sumFoldsMm",
+                  "bodyDensity",
+                  "fatPct",
+                  "fatMassKg",
+                  "leanMassKg",
+                  "idealWeightKg"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "clientId",
+              "trainerId",
+              "type",
+              "performedAt",
+              "notes",
+              "createdAt",
+              "sex",
+              "ageYears",
+              "heightCm",
+              "weightKg",
+              "folds",
+              "girths",
+              "result"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "clientId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "trainerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "POSTURE"
+                ]
+              },
+              "performedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "notes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "checklistVersion": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "view": {
+                      "type": "string",
+                      "enum": [
+                        "ANTERIOR",
+                        "POSTERIOR",
+                        "LATERAL_R",
+                        "LATERAL_L"
+                      ]
+                    },
+                    "deviation": {
+                      "type": "string",
+                      "enum": [
+                        "HEAD_TILTED",
+                        "HEAD_ROTATED",
+                        "SHOULDER_ELEVATED",
+                        "KNEE_VALGUS",
+                        "KNEE_VARUS",
+                        "FLAT_FOOT",
+                        "CAVUS_FOOT",
+                        "WINGED_SCAPULA",
+                        "SCOLIOSIS",
+                        "PELVIC_OBLIQUITY",
+                        "CALCANEUS_VALGUS",
+                        "CALCANEUS_VARUS",
+                        "HEAD_FORWARD",
+                        "SHOULDERS_PROTRACTED",
+                        "THORACIC_HYPERKYPHOSIS",
+                        "LUMBAR_HYPERLORDOSIS",
+                        "LUMBAR_FLATTENING",
+                        "PELVIS_ANTERIOR_TILT",
+                        "PELVIS_POSTERIOR_TILT",
+                        "KNEE_HYPEREXTENSION"
+                      ]
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "MILD",
+                        "MODERATE",
+                        "SEVERE"
+                      ]
+                    },
+                    "note": {
+                      "type": "string",
+                      "maxLength": 500
+                    }
+                  },
+                  "required": [
+                    "view",
+                    "deviation",
+                    "severity"
+                  ]
+                }
+              },
+              "photos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "url"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "clientId",
+              "trainerId",
+              "type",
+              "performedAt",
+              "notes",
+              "createdAt",
+              "checklistVersion",
+              "findings",
+              "photos"
+            ]
+          }
+        ]
+      },
+      "CreatePostureAssessmentDto": {
+        "type": "object",
+        "properties": {
+          "performedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "findings": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "view": {
+                  "type": "string",
+                  "enum": [
+                    "ANTERIOR",
+                    "POSTERIOR",
+                    "LATERAL_R",
+                    "LATERAL_L"
+                  ]
+                },
+                "deviation": {
+                  "type": "string",
+                  "enum": [
+                    "HEAD_TILTED",
+                    "HEAD_ROTATED",
+                    "SHOULDER_ELEVATED",
+                    "KNEE_VALGUS",
+                    "KNEE_VARUS",
+                    "FLAT_FOOT",
+                    "CAVUS_FOOT",
+                    "WINGED_SCAPULA",
+                    "SCOLIOSIS",
+                    "PELVIC_OBLIQUITY",
+                    "CALCANEUS_VALGUS",
+                    "CALCANEUS_VARUS",
+                    "HEAD_FORWARD",
+                    "SHOULDERS_PROTRACTED",
+                    "THORACIC_HYPERKYPHOSIS",
+                    "LUMBAR_HYPERLORDOSIS",
+                    "LUMBAR_FLATTENING",
+                    "PELVIS_ANTERIOR_TILT",
+                    "PELVIS_POSTERIOR_TILT",
+                    "KNEE_HYPEREXTENSION"
+                  ]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "MILD",
+                    "MODERATE",
+                    "SEVERE"
+                  ]
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "view",
+                "deviation",
+                "severity"
+              ]
+            }
+          },
+          "photoKeys": {
+            "default": [],
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "performedAt",
+          "findings"
+        ]
+      },
+      "AssessmentPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "clientId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "trainerId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "SKINFOLD"
+                      ]
+                    },
+                    "performedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "notes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "sex": {
+                      "type": "string",
+                      "enum": [
+                        "MALE",
+                        "FEMALE"
+                      ]
+                    },
+                    "ageYears": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "heightCm": {
+                      "type": "number"
+                    },
+                    "weightKg": {
+                      "type": "number"
+                    },
+                    "folds": {
+                      "type": "object",
+                      "properties": {
+                        "chest": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "triceps": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "midaxillary": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "subscapular": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "thigh": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "suprailiac": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "abdominal": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "biceps": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "supraspinale": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "calf": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        }
+                      },
+                      "required": [
+                        "chest",
+                        "triceps",
+                        "midaxillary",
+                        "subscapular",
+                        "thigh",
+                        "suprailiac",
+                        "abdominal"
+                      ]
+                    },
+                    "girths": {
+                      "type": "object",
+                      "properties": {
+                        "armRelaxed": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "armFlexed": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "forearm": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "chest": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "waist": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "hip": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "thigh": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "calf": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        }
+                      }
+                    },
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "protocol": {
+                          "type": "string",
+                          "enum": [
+                            "JP7_SIRI"
+                          ]
+                        },
+                        "formulaVersion": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "targetFatPct": {
+                          "type": "number"
+                        },
+                        "sumFoldsMm": {
+                          "type": "number"
+                        },
+                        "bodyDensity": {
+                          "type": "number"
+                        },
+                        "fatPct": {
+                          "type": "number"
+                        },
+                        "fatMassKg": {
+                          "type": "number"
+                        },
+                        "leanMassKg": {
+                          "type": "number"
+                        },
+                        "idealWeightKg": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "protocol",
+                        "formulaVersion",
+                        "targetFatPct",
+                        "sumFoldsMm",
+                        "bodyDensity",
+                        "fatPct",
+                        "fatMassKg",
+                        "leanMassKg",
+                        "idealWeightKg"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "clientId",
+                    "trainerId",
+                    "type",
+                    "performedAt",
+                    "notes",
+                    "createdAt",
+                    "sex",
+                    "ageYears",
+                    "heightCm",
+                    "weightKg",
+                    "folds",
+                    "girths",
+                    "result"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "clientId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "trainerId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "POSTURE"
+                      ]
+                    },
+                    "performedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "notes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "checklistVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "view": {
+                            "type": "string",
+                            "enum": [
+                              "ANTERIOR",
+                              "POSTERIOR",
+                              "LATERAL_R",
+                              "LATERAL_L"
+                            ]
+                          },
+                          "deviation": {
+                            "type": "string",
+                            "enum": [
+                              "HEAD_TILTED",
+                              "HEAD_ROTATED",
+                              "SHOULDER_ELEVATED",
+                              "KNEE_VALGUS",
+                              "KNEE_VARUS",
+                              "FLAT_FOOT",
+                              "CAVUS_FOOT",
+                              "WINGED_SCAPULA",
+                              "SCOLIOSIS",
+                              "PELVIC_OBLIQUITY",
+                              "CALCANEUS_VALGUS",
+                              "CALCANEUS_VARUS",
+                              "HEAD_FORWARD",
+                              "SHOULDERS_PROTRACTED",
+                              "THORACIC_HYPERKYPHOSIS",
+                              "LUMBAR_HYPERLORDOSIS",
+                              "LUMBAR_FLATTENING",
+                              "PELVIS_ANTERIOR_TILT",
+                              "PELVIS_POSTERIOR_TILT",
+                              "KNEE_HYPEREXTENSION"
+                            ]
+                          },
+                          "severity": {
+                            "type": "string",
+                            "enum": [
+                              "MILD",
+                              "MODERATE",
+                              "SEVERE"
+                            ]
+                          },
+                          "note": {
+                            "type": "string",
+                            "maxLength": 500
+                          }
+                        },
+                        "required": [
+                          "view",
+                          "deviation",
+                          "severity"
+                        ]
+                      }
+                    },
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "url"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "clientId",
+                    "trainerId",
+                    "type",
+                    "performedAt",
+                    "notes",
+                    "createdAt",
+                    "checklistVersion",
+                    "findings",
+                    "photos"
+                  ]
+                }
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "SkinfoldEvolutionDto": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "assessmentId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "performedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "weightKg": {
+                  "type": "number"
+                },
+                "fatPct": {
+                  "type": "number"
+                },
+                "leanMassKg": {
+                  "type": "number"
+                },
+                "girths": {
+                  "type": "object",
+                  "properties": {
+                    "armRelaxed": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 300
+                    },
+                    "armFlexed": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 300
+                    },
+                    "forearm": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 300
+                    },
+                    "chest": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 300
+                    },
+                    "waist": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 300
+                    },
+                    "hip": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 300
+                    },
+                    "thigh": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 300
+                    },
+                    "calf": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 300
+                    }
+                  }
+                }
+              },
+              "required": [
+                "assessmentId",
+                "performedAt",
+                "weightKg",
+                "fatPct",
+                "leanMassKg",
+                "girths"
+              ]
+            }
+          }
+        },
+        "required": [
+          "points"
+        ]
+      },
+      "LinkAssessmentsResponseDto": {
+        "type": "object",
+        "properties": {
+          "assessments": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "clientId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "trainerId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "SKINFOLD"
+                      ]
+                    },
+                    "performedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "notes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "sex": {
+                      "type": "string",
+                      "enum": [
+                        "MALE",
+                        "FEMALE"
+                      ]
+                    },
+                    "ageYears": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "heightCm": {
+                      "type": "number"
+                    },
+                    "weightKg": {
+                      "type": "number"
+                    },
+                    "folds": {
+                      "type": "object",
+                      "properties": {
+                        "chest": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "triceps": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "midaxillary": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "subscapular": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "thigh": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "suprailiac": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "abdominal": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "biceps": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "supraspinale": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "calf": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        }
+                      },
+                      "required": [
+                        "chest",
+                        "triceps",
+                        "midaxillary",
+                        "subscapular",
+                        "thigh",
+                        "suprailiac",
+                        "abdominal"
+                      ]
+                    },
+                    "girths": {
+                      "type": "object",
+                      "properties": {
+                        "armRelaxed": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "armFlexed": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "forearm": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "chest": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "waist": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "hip": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "thigh": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        },
+                        "calf": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 300
+                        }
+                      }
+                    },
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "protocol": {
+                          "type": "string",
+                          "enum": [
+                            "JP7_SIRI"
+                          ]
+                        },
+                        "formulaVersion": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "targetFatPct": {
+                          "type": "number"
+                        },
+                        "sumFoldsMm": {
+                          "type": "number"
+                        },
+                        "bodyDensity": {
+                          "type": "number"
+                        },
+                        "fatPct": {
+                          "type": "number"
+                        },
+                        "fatMassKg": {
+                          "type": "number"
+                        },
+                        "leanMassKg": {
+                          "type": "number"
+                        },
+                        "idealWeightKg": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "protocol",
+                        "formulaVersion",
+                        "targetFatPct",
+                        "sumFoldsMm",
+                        "bodyDensity",
+                        "fatPct",
+                        "fatMassKg",
+                        "leanMassKg",
+                        "idealWeightKg"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "clientId",
+                    "trainerId",
+                    "type",
+                    "performedAt",
+                    "notes",
+                    "createdAt",
+                    "sex",
+                    "ageYears",
+                    "heightCm",
+                    "weightKg",
+                    "folds",
+                    "girths",
+                    "result"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "clientId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "trainerId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "POSTURE"
+                      ]
+                    },
+                    "performedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "notes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "checklistVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "view": {
+                            "type": "string",
+                            "enum": [
+                              "ANTERIOR",
+                              "POSTERIOR",
+                              "LATERAL_R",
+                              "LATERAL_L"
+                            ]
+                          },
+                          "deviation": {
+                            "type": "string",
+                            "enum": [
+                              "HEAD_TILTED",
+                              "HEAD_ROTATED",
+                              "SHOULDER_ELEVATED",
+                              "KNEE_VALGUS",
+                              "KNEE_VARUS",
+                              "FLAT_FOOT",
+                              "CAVUS_FOOT",
+                              "WINGED_SCAPULA",
+                              "SCOLIOSIS",
+                              "PELVIC_OBLIQUITY",
+                              "CALCANEUS_VALGUS",
+                              "CALCANEUS_VARUS",
+                              "HEAD_FORWARD",
+                              "SHOULDERS_PROTRACTED",
+                              "THORACIC_HYPERKYPHOSIS",
+                              "LUMBAR_HYPERLORDOSIS",
+                              "LUMBAR_FLATTENING",
+                              "PELVIS_ANTERIOR_TILT",
+                              "PELVIS_POSTERIOR_TILT",
+                              "KNEE_HYPEREXTENSION"
+                            ]
+                          },
+                          "severity": {
+                            "type": "string",
+                            "enum": [
+                              "MILD",
+                              "MODERATE",
+                              "SEVERE"
+                            ]
+                          },
+                          "note": {
+                            "type": "string",
+                            "maxLength": 500
+                          }
+                        },
+                        "required": [
+                          "view",
+                          "deviation",
+                          "severity"
+                        ]
+                      }
+                    },
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "url"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "clientId",
+                    "trainerId",
+                    "type",
+                    "performedAt",
+                    "notes",
+                    "createdAt",
+                    "checklistVersion",
+                    "findings",
+                    "photos"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "assessments"
+        ]
+      },
+      "CreateUploadDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "POSTURE_PHOTO",
+              "EXERCISE_MEDIA"
+            ]
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "video/mp4"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 26214400
+          }
+        },
+        "required": [
+          "purpose",
+          "contentType",
+          "sizeBytes"
+        ]
+      },
+      "UploadTargetDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "key",
+          "uploadUrl",
+          "headers",
+          "expiresAt"
+        ]
       }
     }
   }

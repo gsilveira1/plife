@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { RouterProvider } from '@tanstack/react-router';
+import { createRoute, redirect, RouterProvider, type AnyRoute } from '@tanstack/react-router';
 import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '@personallife/contracts';
@@ -9,8 +9,54 @@ import { createUiStore } from '../stores/uiStore.ts';
 import { noopTelemetry } from '../services/telemetry.ts';
 import { setContainer, type Container } from '../services/container.ts';
 import type { HttpClient } from '../services/http.ts';
-import { adminNavItems, createAdminRouter } from './admin.tsx';
-import { createTrainerRouter, trainerNavItems } from './trainer.tsx';
+import { Placeholder } from '../features/shell/Placeholder.tsx';
+import { ADMIN_SECTIONS, adminNavItems, createAdminRouter } from './admin.tsx';
+import { requirePermission } from './guards.ts';
+import {
+  createTrainerRouter,
+  TRAINER_SECTIONS,
+  trainerNavItems,
+  type RouteFactory,
+} from './trainer.tsx';
+
+interface StubSection {
+  path: string;
+  title: () => string;
+  permission?: Parameters<typeof requirePermission>[2];
+}
+
+/**
+ * A stub feature: one heading page for each navigation section, with the same guard as the real
+ * features (a forbidden route gets a toast and goes to `/`). The real pages need the API.
+ */
+function stubFeature(sections: StubSection[], toastKey: string): RouteFactory {
+  return (parent: () => AnyRoute, c: Container) =>
+    sections
+      .filter((section) => section.path !== '/account')
+      .map((section) =>
+        createRoute({
+          getParentRoute: parent,
+          path: section.path,
+          beforeLoad: () => {
+            if (!section.permission) return;
+            const result = requirePermission(
+              c.authStore.getState(),
+              section.path,
+              section.permission,
+              '/',
+            );
+            if (!result.allow && result.reason === 'forbidden') {
+              c.uiStore.getState().pushToast(toastKey, 'warning');
+              throw redirect({ to: result.redirectTo });
+            }
+          },
+          component: () => <Placeholder title={section.title()} />,
+        }),
+      );
+}
+
+const trainerStub = stubFeature(TRAINER_SECTIONS, 'Sua conta não tem acesso a esta área.');
+const adminStub = stubFeature(ADMIN_SECTIONS, 'forbidden');
 
 const trainerUser: AuthUser = {
   id: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f60',
@@ -48,10 +94,37 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/app/');
 });
 
+describe('route wiring', () => {
+  it('mounts the feature routes of every slice in the trainer area', () => {
+    const paths = Object.keys(createTrainerRouter(container).routesByPath);
+    for (const path of [
+      '/dashboard',
+      '/clients',
+      '/clients/$clientId',
+      '/clients/$clientId/sessions',
+      '/clients/$clientId/anamneses',
+      '/clients/$clientId/assessments',
+      '/clients/$clientId/sheets',
+      '/sheets/$sheetId/edit',
+      '/exercises',
+      '/anamnesis-templates',
+      '/assessments/$assessmentId',
+      '/account',
+    ])
+      expect(paths).toContain(path);
+    for (const section of TRAINER_SECTIONS) expect(paths).toContain(section.path);
+  });
+
+  it('mounts every admin page and has a route for each navigation entry', () => {
+    const paths = Object.keys(createAdminRouter(container).routesByPath);
+    for (const section of ADMIN_SECTIONS) expect(paths).toContain(section.path);
+  });
+});
+
 describe('trainer router', () => {
   it('renders the shell with the sections the user can access', async () => {
     container.authStore.getState().setSession('tok', 900, trainerUser);
-    const router = createTrainerRouter(container);
+    const router = createTrainerRouter(container, [trainerStub]);
     render(<RouterProvider router={router} />);
     expect(
       await screen.findByRole('navigation', { name: 'Navegação principal' }),
@@ -74,7 +147,7 @@ describe('trainer router', () => {
       writable: true,
       configurable: true,
     });
-    const router = createTrainerRouter(container);
+    const router = createTrainerRouter(container, [trainerStub]);
     render(<RouterProvider router={router} />);
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?next=%2Fapp%2F'));
     Object.defineProperty(window, 'location', {
@@ -89,7 +162,7 @@ describe('trainer router', () => {
     container.authStore
       .getState()
       .setSession('tok', 900, { ...trainerUser, permissions: ['training-log:read'] });
-    const router = createTrainerRouter(container);
+    const router = createTrainerRouter(container, [trainerStub]);
     render(<RouterProvider router={router} />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument();
     expect(container.uiStore.getState().toasts[0]?.message).toBe(
@@ -115,7 +188,7 @@ describe('admin router', () => {
       writable: true,
       configurable: true,
     });
-    const router = createAdminRouter(container);
+    const router = createAdminRouter(container, [adminStub]);
     render(<RouterProvider router={router} />);
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/app'));
     Object.defineProperty(window, 'location', {
@@ -141,9 +214,11 @@ describe('admin router', () => {
       ],
       permissions: ['platform:tenants:read', 'platform:audit:read'],
     });
-    const router = createAdminRouter(container);
+    const router = createAdminRouter(container, [adminStub]);
     render(<RouterProvider router={router} />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tenants' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Visão geral' }),
+    ).toBeInTheDocument();
     expect(adminNavItems((p) => p === 'platform:audit:read').map((i) => i.label)).toEqual([
       'Auditoria',
     ]);

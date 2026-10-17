@@ -1,6 +1,6 @@
 /**
  * Route tree of the trainer area (`/app`). Browser history with the `/app` basepath.
- * Wave 2 agents export their own route trees; the orchestrator adds them here.
+ * Each feature exports a route factory; `TRAINER_FEATURES` mounts them under the root route.
  */
 import {
   createBrowserHistory,
@@ -12,11 +12,17 @@ import {
 } from '@tanstack/react-router';
 import type { Permission } from '@personallife/authz';
 import type { NavItem } from '../components/NavBar.tsx';
+import { anamnesisRoutes } from '../features/anamnesis/routes.tsx';
+import { assessmentsRoutes } from '../features/assessments/routes.tsx';
+import { clientsRoutes } from '../features/clients/routes.tsx';
+import { exercisesRoutes } from '../features/exercises/routes.tsx';
+import { sheetsRoutes } from '../features/sheets/routes.tsx';
+import { trainingRoutes } from '../features/training/routes.tsx';
 import { t } from '../i18n/index.ts';
 import type { Container } from '../services/container.ts';
 import { Placeholder } from '../features/shell/Placeholder.tsx';
 import { Shell } from '../features/shell/Shell.tsx';
-import { requireAuth, requirePermission } from './guards.ts';
+import { requireAuth } from './guards.ts';
 
 export const TRAINER_BASE = '/app';
 
@@ -27,9 +33,22 @@ interface Section {
   permission?: Permission;
 }
 
+/** Builds the routes of one feature under the root route of an island. */
+export type RouteFactory = (parent: () => AnyRoute, container: Container) => AnyRoute[];
+
+export const TRAINER_FEATURES: RouteFactory[] = [
+  trainingRoutes,
+  clientsRoutes,
+  sheetsRoutes,
+  exercisesRoutes,
+  anamnesisRoutes,
+  assessmentsRoutes,
+];
+
+/** Navigation entries. A feature route serves each path, except the placeholder `/account`. */
 export const TRAINER_SECTIONS: Section[] = [
   {
-    path: '/',
+    path: '/dashboard',
     label: () => t('nav.dashboard'),
     title: () => t('trainer.dashboardTitle'),
     permission: 'training-log:read',
@@ -52,6 +71,12 @@ export const TRAINER_SECTIONS: Section[] = [
     title: () => t('trainer.exercisesTitle'),
     permission: 'exercise:read',
   },
+  {
+    path: '/anamnesis-templates',
+    label: () => t('nav.anamnesisTemplates'),
+    title: () => t('nav.anamnesisTemplates'),
+    permission: 'anamnesis-template:read',
+  },
   { path: '/account', label: () => t('nav.account'), title: () => t('trainer.accountTitle') },
 ];
 
@@ -62,7 +87,17 @@ export function trainerNavItems(can: (p: Permission) => boolean): NavItem[] {
   }));
 }
 
-export function createTrainerRouter(container: Container, extraRoutes: AnyRoute[] = []) {
+const ACCOUNT_PATH = '/account';
+
+/** Home of the trainer area: the first section that the user can open. */
+export function trainerHome(can: (p: Permission) => boolean): string {
+  return TRAINER_SECTIONS.find((s) => !s.permission || can(s.permission))?.path ?? ACCOUNT_PATH;
+}
+
+export function createTrainerRouter(
+  container: Container,
+  features: RouteFactory[] = TRAINER_FEATURES,
+) {
   const auth = container.authStore;
 
   const rootRoute = createRootRoute({
@@ -90,23 +125,25 @@ export function createTrainerRouter(container: Container, extraRoutes: AnyRoute[
     },
   });
 
-  const sectionRoutes = TRAINER_SECTIONS.map((section) =>
-    createRoute({
-      getParentRoute: () => rootRoute,
-      path: section.path,
-      beforeLoad: () => {
-        if (!section.permission) return;
-        const result = requirePermission(auth.getState(), section.path, section.permission, '/');
-        if (!result.allow && result.reason === 'forbidden') {
-          container.uiStore.getState().pushToast(t('trainer.noPermission'), 'warning');
-          throw redirect({ to: result.redirectTo });
-        }
-      },
-      component: () => <Placeholder title={section.title()} />,
-    }),
-  );
+  // The feature guards send a forbidden route to `/`. Thus `/` must not have a permission of its own.
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    beforeLoad: () => {
+      throw redirect({ to: trainerHome(auth.getState().can) });
+    },
+  });
 
-  const routeTree = rootRoute.addChildren([...sectionRoutes, ...extraRoutes]);
+  const accountSection = TRAINER_SECTIONS.find((s) => s.path === ACCOUNT_PATH);
+  const accountRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: ACCOUNT_PATH,
+    component: () => <Placeholder title={accountSection?.title() ?? ''} />,
+  });
+
+  const featureRoutes = features.flatMap((feature) => feature(() => rootRoute, container));
+
+  const routeTree = rootRoute.addChildren([indexRoute, accountRoute, ...featureRoutes]);
   return createRouter({
     routeTree,
     basepath: TRAINER_BASE,

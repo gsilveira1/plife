@@ -670,6 +670,30 @@ describe('training logs (phases 4 and 5)', () => {
     expect(dashboard.body.clientsInactiveFor14Days[1].clientId).toBe(active3);
   });
 
+  it('dashboard: a tenant with more clients than the bind parameter limit gets its numbers (A9)', async () => {
+    const big = await registerTrainer(app.http, 'dash-big');
+    // 70 000 ids in one `IN` list are more than the 65 535 bind parameters of PostgreSQL.
+    await db.ownerPool.query(
+      `INSERT INTO "clients" ("id", "tenantId", "trainerId", "name", "modality", "status", "updatedAt")
+       SELECT gen_random_uuid(), $1::uuid, $2::uuid, 'Cliente ' || n, 'PRESENCIAL', 'ACTIVE', now()
+       FROM generate_series(1, 70000) AS n`,
+      [big.tenantId, big.userId],
+    );
+    const dashboard = await request(app.http)
+      .get('/v1/dashboard')
+      .set(auth(big.accessToken))
+      .expect(200);
+    expect(dashboard.body).toMatchObject({
+      activeClients: 70000,
+      inactiveClients: 0,
+      sessionsLast7Days: 0,
+      pendingAnamneses: 0,
+      clientsWithoutActiveSheet: 70000,
+    });
+    expect(dashboard.body.clientsInactiveFor14Days).toHaveLength(50);
+    expect(dashboard.body.clientsInactiveFor14Days[0].lastSessionAt).toBeNull();
+  });
+
   it('isolation: another tenant gets 404, another trainer of the tenant gets 403, another link gets 404', async () => {
     const clientId = (await insertClient(db, trainer.tenantId, trainer.userId)).id;
     const sheet = await insertSheet(clientId);
@@ -718,6 +742,16 @@ describe('training logs (phases 4 and 5)', () => {
       .set(auth(signed.token))
       .expect(403);
     expect(forbidden.body.code).toBe('FORBIDDEN');
+    // The dashboard of a trainer without `client:read:tenant` counts only the own clients.
+    const colleagueDashboard = await request(app.http)
+      .get('/v1/dashboard')
+      .set(auth(signed.token))
+      .expect(200);
+    expect(colleagueDashboard.body).toMatchObject({
+      activeClients: 0,
+      sessionsLast7Days: 0,
+      clientsInactiveFor14Days: [],
+    });
     await request(app.http)
       .post(`/v1/clients/${clientId}/sessions`)
       .set(auth(signed.token))

@@ -31,7 +31,13 @@ import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { decodeSessionCursor, encodeSessionCursor } from './domain/cursor';
-import { clientsInactiveFor, SESSIONS_WINDOW_DAYS } from './domain/dashboard';
+import {
+  daysBefore,
+  INACTIVE_AFTER_DAYS,
+  INACTIVE_LIST_LIMIT,
+  SESSIONS_WINDOW_DAYS,
+} from './domain/dashboard';
+import type { InactiveClientRow } from './domain/dashboard';
 import { aggregateProgress } from './domain/progress';
 import type { ProgressSetRow } from './domain/progress';
 import {
@@ -244,54 +250,81 @@ export class TrainingLogsService {
     return { exerciseId: query.exerciseId, points: aggregateProgress(rows) };
   }
 
-  /** `GET /dashboard`: the numbers of the trainer (or of the tenant with `client:read:tenant`). */
+  /**
+   * `GET /dashboard`: the numbers of the trainer (or of the tenant with `client:read:tenant`).
+   * Review findings A4 and A9: one transaction with sequential aggregate queries (one connection),
+   * relation filters instead of `IN` lists, and a database limit on the list of inactive clients.
+   */
   async dashboard(user: UserPrincipal): Promise<TrainerDashboard> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
     const now = this.clock.now();
-    const scope: Prisma.ClientWhereInput = this.policies.has(user, 'client:read:tenant')
-      ? {}
-      : { trainerId: user.userId };
-    const clients = await db.client.findMany({
-      where: { deletedAt: null, ...scope },
-      select: { id: true, name: true, status: true },
-    });
-    const activeClients = clients.filter((c) => c.status === 'ACTIVE');
-    const allIds = clients.map((c) => c.id);
-    const activeIds = activeClients.map((c) => c.id);
+    const trainerId = this.policies.has(user, 'client:read:tenant') ? null : user.userId;
+    const scope: Prisma.ClientWhereInput = {
+      deletedAt: null,
+      ...(trainerId ? { trainerId } : {}),
+    };
+    const activeScope: Prisma.ClientWhereInput = { ...scope, status: 'ACTIVE' };
+    const since = daysBefore(now, SESSIONS_WINDOW_DAYS);
+    const inactiveSince = daysBefore(now, INACTIVE_AFTER_DAYS);
 
-    const tenant = await this.prisma.base.tenant.findUnique({
-      where: { id: tenantId },
-      select: { plan: true },
+    const numbers = await db.$transaction(async (tx) => {
+      const tenant = await tx.tenant.findUnique({
+        where: { id: tenantId },
+        select: { plan: true },
+      });
+      const byStatus = await tx.client.groupBy({
+        by: ['status'],
+        where: scope,
+        _count: { _all: true },
+      });
+      const sessionsLast7Days = await tx.trainingSession.count({
+        where: { startedAt: { gte: since }, client: scope },
+      });
+      const pendingAnamneses = await tx.anamnesis.count({
+        where: { status: 'PENDING', client: scope },
+      });
+      const clientsWithoutActiveSheet = await tx.client.count({
+        where: { ...activeScope, sheets: { none: { status: 'ACTIVE' } } },
+      });
+      // Tenant-scoped raw query (RLS): the active clients without a session since the threshold,
+      // the clients without any session first, then the oldest last session.
+      const inactive = await tx.$queryRaw<InactiveClientRow[]>`
+        SELECT c."id" AS "clientId", c."name" AS "name", MAX(s."startedAt") AS "lastSessionAt"
+        FROM "clients" c
+        LEFT JOIN "training_sessions" s ON s."clientId" = c."id"
+        WHERE c."tenantId" = ${tenantId}::uuid
+          AND c."deletedAt" IS NULL
+          AND c."status" = 'ACTIVE'
+          AND (${trainerId}::uuid IS NULL OR c."trainerId" = ${trainerId}::uuid)
+        GROUP BY c."id", c."name"
+        HAVING MAX(s."startedAt") IS NULL OR MAX(s."startedAt") <= ${inactiveSince}::timestamptz
+        ORDER BY MAX(s."startedAt") ASC NULLS FIRST, c."id" ASC
+        LIMIT ${INACTIVE_LIST_LIMIT}`;
+      return {
+        tenant,
+        byStatus,
+        sessionsLast7Days,
+        pendingAnamneses,
+        clientsWithoutActiveSheet,
+        inactive,
+      };
     });
-    const planLimit = await this.platformConfig.planLimitOf(tenant?.plan ?? 'FREE');
-    const since = new Date(now.getTime() - SESSIONS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-    const [sessionsLast7Days, pendingAnamneses, activeSheets, lastSessions] = await Promise.all([
-      db.trainingSession.count({ where: { clientId: { in: allIds }, startedAt: { gte: since } } }),
-      db.anamnesis.count({ where: { clientId: { in: allIds }, status: 'PENDING' } }),
-      db.workoutSheet.findMany({
-        where: { clientId: { in: activeIds }, status: 'ACTIVE' },
-        select: { clientId: true },
-      }),
-      db.trainingSession.groupBy({
-        by: ['clientId'],
-        where: { clientId: { in: activeIds } },
-        _max: { startedAt: true },
-      }),
-    ]);
-    const withSheet = new Set(activeSheets.map((s) => s.clientId));
-    const lastSessionAt = new Map<string, Date>();
-    for (const row of lastSessions) {
-      if (row._max.startedAt) lastSessionAt.set(row.clientId, row._max.startedAt);
-    }
+
+    const countOf = (status: 'ACTIVE' | 'INACTIVE') =>
+      numbers.byStatus.find((row) => row.status === status)?._count._all ?? 0;
     return {
-      activeClients: activeClients.length,
-      inactiveClients: clients.length - activeClients.length,
-      planLimit,
-      sessionsLast7Days,
-      pendingAnamneses,
-      clientsWithoutActiveSheet: activeIds.filter((id) => !withSheet.has(id)).length,
-      clientsInactiveFor14Days: clientsInactiveFor(activeClients, lastSessionAt, now),
+      activeClients: countOf('ACTIVE'),
+      inactiveClients: countOf('INACTIVE'),
+      planLimit: await this.platformConfig.planLimitOf(numbers.tenant?.plan ?? 'FREE'),
+      sessionsLast7Days: numbers.sessionsLast7Days,
+      pendingAnamneses: numbers.pendingAnamneses,
+      clientsWithoutActiveSheet: numbers.clientsWithoutActiveSheet,
+      clientsInactiveFor14Days: numbers.inactive.map((row) => ({
+        clientId: row.clientId,
+        name: row.name,
+        lastSessionAt: row.lastSessionAt ? row.lastSessionAt.toISOString() : null,
+      })),
     };
   }
 

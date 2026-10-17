@@ -22,6 +22,7 @@ import { TelemetryModule } from './telemetry/telemetry.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { TenantContext } from './tenancy/tenant-context';
 import { UsersModule } from './users/users.module';
+import { TrainingLogsModule } from './training-logs/training-logs.module';
 import { WorkoutSheetsModule } from './workout-sheets/workout-sheets.module';
 
 /**
@@ -54,6 +55,7 @@ import { WorkoutSheetsModule } from './workout-sheets/workout-sheets.module';
     AssessmentsModule,
     ExercisesModule,
     WorkoutSheetsModule,
+    TrainingLogsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

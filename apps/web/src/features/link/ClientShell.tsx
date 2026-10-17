@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -9,8 +8,7 @@ import {
   RouterProvider,
   useRouterState,
 } from '@tanstack/react-router';
-import { useMemo } from 'react';
-import { LinkSheetResponse } from '@personallife/contracts';
+import { useEffect, useMemo } from 'react';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { NavBar, type NavItem } from '../../components/NavBar.tsx';
 import { OfflineBanner } from '../../components/OfflineBanner.tsx';
@@ -21,31 +19,40 @@ import type { Container } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
 import { useLinkSession, useSync } from '../../app/hooks.ts';
 import { AssessmentsTab } from './AssessmentsTab.tsx';
+import { clearLinkCaches } from './cache.ts';
+import { HistoryTab } from './HistoryTab.tsx';
 import { InstallHint } from './InstallHint.tsx';
+import { linkSheetQueryKey, useLinkSheet } from './useLinkSheet.ts';
+import { WorkoutTab } from './WorkoutTab.tsx';
+
+export { linkSheetQueryKey };
 
 export interface ClientShellProps {
   container: Container;
   token: string;
 }
 
-export const linkSheetQueryKey = ['link', 'sheet'] as const;
-
-function useLinkSheet(container: Container) {
-  return useQuery({
-    queryKey: linkSheetQueryKey,
-    queryFn: () => container.http.get('/v1/link/sheet', { schema: LinkSheetResponse }),
-    // Offline: keep the cached sheet; the service worker also serves it stale-while-revalidate.
-    networkMode: 'offlineFirst',
-    staleTime: 60_000,
-  });
-}
-
 function ShellFrame({ container, token }: ClientShellProps) {
   const session = useLinkSession((s) => s.current());
   const leave = useLinkSession((s) => s.leave);
   const sync = useSync();
-  const sheet = useLinkSheet(container);
+  const sheet = useLinkSheet(container, token);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const lastSyncAt = useSync((s) => s.lastSyncAt);
+  const lastSent = useSync((s) => s.lastResult?.sent ?? 0);
+
+  // Stale sheet after a sync (section 6.3): a flush that sent writes refreshes the sheet and the history.
+  useEffect(() => {
+    if (lastSyncAt && lastSent > 0) {
+      void container.queryClient.invalidateQueries({ queryKey: ['link'] });
+    }
+  }, [lastSyncAt, lastSent, container.queryClient]);
+
+  const leavePage = () => {
+    void clearLinkCaches();
+    container.queryClient.removeQueries({ queryKey: ['link'] });
+    leave();
+  };
 
   const entitlements = sheet.data?.entitlements;
   const showAssessments = entitlements
@@ -80,7 +87,7 @@ function ShellFrame({ container, token }: ClientShellProps) {
         </div>
         <button
           type="button"
-          onClick={leave}
+          onClick={leavePage}
           className="min-h-10 rounded-card px-2 text-sm font-medium text-text-muted underline"
         >
           {t('link.leave')}
@@ -135,10 +142,6 @@ function ShellFrame({ container, token }: ClientShellProps) {
   );
 }
 
-function Placeholder({ title }: { title: string }) {
-  return <EmptyState title={title} body={t('common.comingSoonBody')} />;
-}
-
 export function createClientRouter(container: Container, token: string) {
   const rootRoute = createRootRoute({
     component: () => <ShellFrame container={container} token={token} />,
@@ -146,12 +149,12 @@ export function createClientRouter(container: Container, token: string) {
   const workoutRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    component: () => <Placeholder title={t('link.workoutTitle')} />,
+    component: () => <WorkoutTab container={container} token={token} />,
   });
   const historyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/history',
-    component: () => <Placeholder title={t('link.historyTitle')} />,
+    component: () => <HistoryTab container={container} token={token} />,
   });
   const assessmentsRoute = createRoute({
     getParentRoute: () => rootRoute,

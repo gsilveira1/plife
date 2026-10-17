@@ -7,6 +7,7 @@ import { anamnesis } from './anamnesis.ts';
 import { assessments } from './assessments.ts';
 import { clients } from './clients.ts';
 import { exercisesSheets } from './exercises-sheets.ts';
+import { training } from './training.ts';
 
 export const ptBR = {
   ...clients,
@@ -14,6 +15,7 @@ export const ptBR = {
   ...anamnesis,
   ...assessments,
   ...exercisesSheets,
+  ...training,
   app: {
     name: 'PersonalLife',
     tagline: 'O CRM do personal trainer, no celular e sem complicação.',

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { TestingModuleBuilder } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -61,6 +61,12 @@ export interface TestApp {
 export interface TestAppOptions {
   env?: Record<string, string>;
   override?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
+  /**
+   * Loads feature modules to import next to `AppModule`. Wave 2 slices use it until the orchestrator
+   * wires their module into `app.module.ts`. The loader runs after the environment is set, because some
+   * modules read it on import. Nest loads a module that is already in `AppModule` only one time.
+   */
+  modules?: () => Promise<Type[]>;
 }
 
 /** Boots the API against `db` with test settings. The environment is set before the modules load. */
@@ -88,7 +94,8 @@ export async function createTestApp(
   const { Test } = await import('@nestjs/testing');
   const { AppModule } = await import('../../src/app.module.js');
   const { configureApp } = await import('../../src/bootstrap.js');
-  let builder = Test.createTestingModule({ imports: [AppModule] });
+  const extraModules = options.modules ? await options.modules() : [];
+  let builder = Test.createTestingModule({ imports: [AppModule, ...extraModules] });
   if (options.override) builder = options.override(builder);
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({

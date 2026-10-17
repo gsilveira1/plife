@@ -122,11 +122,23 @@ export const EntitlementChange = z.object({
 });
 export type EntitlementChange = z.infer<typeof EntitlementChange>;
 
+/** Consent record of a client (RN20), as exported. Additive (wave 2, clients). */
+export const ConsentRecord = z.object({
+  id: uuid,
+  linkId: uuid.nullable(),
+  termsVersion: z.string(),
+  healthDataConsent: z.boolean(),
+  acceptedAt: isoDateTime,
+});
+export type ConsentRecord = z.infer<typeof ConsentRecord>;
+
 /** LGPD: export of all data of one client, as JSON (section 9). */
 export const ClientExport = z.object({
   exportedAt: isoDateTime,
   client: Client,
   modalityHistory: z.array(ModalityChange),
+  /** Additive (wave 2, clients): the consent rows of the client. */
+  consents: z.array(ConsentRecord),
   anamneses: z.array(z.unknown()),
   assessments: z.array(z.unknown()),
   sheets: z.array(z.unknown()),

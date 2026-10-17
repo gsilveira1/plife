@@ -1,7 +1,14 @@
 export { ClientsModule } from './clients.module';
-export { ClientsService, ANONYMIZED_NAME, DEFAULT_RETENTION_DAYS } from './clients.service';
+export {
+  ClientsService,
+  ClientPurgeIncompleteError,
+  ANONYMIZED_NAME,
+  DEFAULT_RETENTION_DAYS,
+} from './clients.service';
 export { ClientsRepository } from './clients.repository';
 export { ClientExportRegistry, CLIENT_EXPORT_CONTRIBUTORS } from './client-export';
+export { ClientPurgeRegistry, CLIENT_PURGE_SECTIONS } from './client-purge';
+export type { ClientDataPurger, ClientPurgeResult, ClientPurgeSection } from './client-purge';
 export type {
   ClientExportContributor,
   ClientExportContext,

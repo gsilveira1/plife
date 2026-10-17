@@ -331,7 +331,9 @@ describe('auth flows', () => {
       .send({ name: 'Renamed Trainer' })
       .expect(200);
     expect(replay.headers['idempotency-replayed']).toBe('true');
-    expect(replay.body).toEqual(first.body);
+    // S3/A7: the store keeps only the top-level id fields, never the name or the e-mail.
+    expect(replay.body).toEqual({ id: first.body.id });
+    expect(JSON.stringify(replay.body)).not.toContain(session.email);
     const reused = await request(app.http)
       .put('/v1/users/me')
       .set('Authorization', `Bearer ${session.accessToken}`)

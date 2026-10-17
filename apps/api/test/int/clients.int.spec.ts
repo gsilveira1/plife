@@ -75,6 +75,10 @@ describe('clients module (phase 1)', () => {
     db = await createTestDatabase();
     app = await createTestApp(db, {
       override: (builder) => builder.overrideProvider(Clock).useValue(clock),
+      // The LGPD contributors and purgers (A1/S1). The anonymization refuses to run without them.
+      modules: async () => [
+        (await import('../../src/client-data/client-data.module.js')).ClientDataModule,
+      ],
     });
     owner = await registerTrainer(app.http, 'clients-owner');
     // The owner tenant gets a plan without a limit, so the CRUD tests never hit RN36 by accident.

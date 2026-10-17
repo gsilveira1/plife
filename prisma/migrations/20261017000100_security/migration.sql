@@ -28,7 +28,8 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO personallife_app, perso
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO personallife_app, personallife_admin;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO personallife_app, personallife_admin;
 -- The migration history is not for the API.
-REVOKE ALL ON TABLE "_prisma_migrations" FROM personallife_app, personallife_admin;
+-- The migration runner is a member of personallife_admin (compose, CI, Fly): it keeps its access to this table.
+REVOKE ALL ON TABLE "_prisma_migrations" FROM personallife_app;
 
 -- ---------------------------------------------------------------------------
 -- 2. Helper functions. An empty or missing setting gives NULL, so a query without a tenant context sees zero rows.

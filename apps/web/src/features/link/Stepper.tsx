@@ -29,7 +29,7 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = 1000 
           type="button"
           aria-label={t('training.decrease', { label })}
           onClick={() => update(value - step)}
-          className="min-h-12 min-w-12 rounded-card border border-border bg-surface-raised text-xl font-bold text-text"
+          className="min-h-12 min-w-12 rounded-card border border-border-strong bg-surface-raised text-xl font-bold text-text"
         >
           −
         </button>
@@ -45,13 +45,13 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = 1000 
             const next = Number(event.target.value);
             if (Number.isFinite(next)) update(next);
           }}
-          className="min-h-12 w-full rounded-card border border-border bg-surface-raised text-center text-lg font-semibold text-text"
+          className="min-h-12 w-full rounded-card border border-border-strong bg-surface-raised text-center text-lg font-semibold text-text"
         />
         <button
           type="button"
           aria-label={t('training.increase', { label })}
           onClick={() => update(value + step)}
-          className="min-h-12 min-w-12 rounded-card border border-border bg-surface-raised text-xl font-bold text-text"
+          className="min-h-12 min-w-12 rounded-card border border-border-strong bg-surface-raised text-xl font-bold text-text"
         >
           +
         </button>

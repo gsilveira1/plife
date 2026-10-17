@@ -4,6 +4,7 @@ import { Input } from '../../components/Input.tsx';
 import { t } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
 import { AuthCard } from './AuthCard.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 import { useSubmit } from './useSubmit.ts';
 import { formValues, ResetConfirmForm, ResetRequestForm, validate } from './validation.ts';
 
@@ -16,6 +17,7 @@ export interface ResetPasswordFormProps {
 export function ResetPasswordForm({ container, token }: ResetPasswordFormProps) {
   const [done, setDone] = useState(false);
   const submit = useSubmit(container.telemetry, 'reset-password');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
 
   async function handleRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,7 +80,7 @@ export function ResetPasswordForm({ container, token }: ResetPasswordFormProps) 
         subtitle={t('auth.resetConfirmSubtitle')}
         footer={footer}
       >
-        <form onSubmit={handleConfirm} noValidate className="flex flex-col gap-4">
+        <form ref={formRef} onSubmit={handleConfirm} noValidate className="flex flex-col gap-4">
           <Input
             name="password"
             label={t('auth.newPassword')}
@@ -116,7 +118,7 @@ export function ResetPasswordForm({ container, token }: ResetPasswordFormProps) 
       subtitle={t('auth.resetRequestSubtitle')}
       footer={footer}
     >
-      <form onSubmit={handleRequest} noValidate className="flex flex-col gap-4">
+      <form ref={formRef} onSubmit={handleRequest} noValidate className="flex flex-col gap-4">
         <Input
           name="email"
           label={t('form.email')}

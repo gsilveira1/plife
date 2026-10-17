@@ -7,6 +7,7 @@
 import '../styles/global.css';
 import { pwaInfo } from 'virtual:pwa-info';
 import { ptBR } from '../i18n/pt-BR.ts';
+import { themeColorFor } from '../utils/themeColor.ts';
 
 interface Props {
   title: string;
@@ -17,6 +18,8 @@ interface Props {
 }
 
 const { title, description = ptBR.app.tagline, area = 'trainer', manifest = true, noindex = false } = Astro.props;
+const themeColorLight = themeColorFor(area, 'light');
+const themeColorDark = themeColorFor(area, 'dark');
 ---
 
 <!doctype html>
@@ -26,7 +29,7 @@ const { title, description = ptBR.app.tagline, area = 'trainer', manifest = true
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title} · {ptBR.app.name}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="hsl(214 70% 26%)" />
+    <meta name="theme-color" content={themeColorLight} data-light={themeColorLight} data-dark={themeColorDark} />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -43,6 +46,8 @@ const { title, description = ptBR.app.tagline, area = 'trainer', manifest = true
           var stored = localStorage.getItem('personallife:theme');
           var dark = stored === 'dark' || ((stored === 'system' || stored === null) && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && dark && meta.dataset.dark) meta.setAttribute('content', meta.dataset.dark);
         } catch (error) {
           console.warn('[theme] cannot read the stored theme', error);
         }

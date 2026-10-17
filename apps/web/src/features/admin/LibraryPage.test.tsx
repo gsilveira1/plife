@@ -77,7 +77,8 @@ describe('LibraryPage', () => {
     const name = within(dialog).getByLabelText(/^Nome/);
     await userEvent.clear(name);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar', hidden: true }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Informe o nome');
+    await vi.waitFor(() => expect(name).toHaveFocus());
+    expect(name).toHaveAccessibleDescription(/Informe o nome/);
     await userEvent.type(name, 'Agachamento livre');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar', hidden: true }));
     await vi.waitFor(() =>

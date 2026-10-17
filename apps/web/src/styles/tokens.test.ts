@@ -25,6 +25,16 @@ const PAIRS: Array<[text: string, background: string]> = [
   ['--warning-fg', '--warning'],
 ];
 
+/** Non-text pairs (WCAG 1.4.11): focus indicators and control boundaries need 3:1 against every surface. */
+const NON_TEXT_PAIRS: Array<[color: string, background: string]> = [
+  ['--focus', '--surface'],
+  ['--focus', '--surface-raised'],
+  ['--focus', '--surface-sunken'],
+  ['--border-strong', '--surface'],
+  ['--border-strong', '--surface-raised'],
+  ['--border-strong', '--surface-sunken'],
+];
+
 const AREAS: Area[] = ['trainer', 'admin', 'client'];
 const THEMES: Theme[] = ['light', 'dark'];
 
@@ -41,9 +51,28 @@ describe('design tokens', () => {
             );
           });
         }
+        for (const [color, background] of NON_TEXT_PAIRS) {
+          it(`${color} on ${background} has a contrast ratio >= 3`, () => {
+            const ratio = contrastRatio(tokenHsl(decls, color), tokenHsl(decls, background));
+            expect(ratio, `${color}/${background} = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(3);
+          });
+        }
       });
     }
   }
+
+  it('keeps the focus ring at 3:1 or more for every possible primary hue', () => {
+    for (const theme of THEMES) {
+      const decls = tokensFor(css, 'trainer', theme);
+      const focus = tokenHsl(decls, '--focus');
+      for (let hue = 0; hue < 360; hue += 1) {
+        for (const background of ['--surface', '--surface-raised', '--surface-sunken']) {
+          const ratio = contrastRatio({ ...focus, h: hue }, tokenHsl(decls, background));
+          expect(ratio, `${theme} hue ${hue} on ${background}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
 
   it('areas differ only by the primary hue', () => {
     const base = tokensFor(css, 'trainer', 'light');

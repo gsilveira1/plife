@@ -128,7 +128,7 @@ function WorkoutChooser({ container, sheet, nextWorkoutId, openSession }: Choose
                 />
                 <span>
                   <span className="block font-semibold">{workout.name}</span>
-                  <span className="block text-xs opacity-80">
+                  <span className={isSelected ? 'block text-xs' : 'block text-xs text-text-muted'}>
                     {t('training.workoutExercises', { count: workout.items.length })}
                   </span>
                 </span>

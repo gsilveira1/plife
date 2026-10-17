@@ -22,6 +22,7 @@ import {
   type SetDraft,
 } from './recordSessionForm.ts';
 import { useReportError } from './useReportError.ts';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 const EFFORT_VALUES = Array.from({ length: 10 }, (_, i) => String(i + 1));
 
@@ -45,7 +46,10 @@ export function RecordSessionPage({ container, clientId, now, uuid }: RecordSess
       <PageHeader
         title={t('training.recordTitle')}
         leading={
-          <Link to={sessionsPath(clientId)} className="text-sm text-primary underline">
+          <Link
+            to={sessionsPath(clientId)}
+            className="inline-flex min-h-11 items-center text-sm text-primary underline"
+          >
             {t('training.backToSessions')}
           </Link>
         }
@@ -102,6 +106,7 @@ function RecordSessionForm({ container, clientId, sheet, now, uuid }: RecordSess
   );
   const [draft, setDraft] = useState<RecordDraft>(() => initialDraft(workouts[0], now()));
   const [errors, setErrors] = useState<RecordErrors>({});
+  const formRef = useFocusFirstInvalid(errors);
   const assignIds = useRef(createIdAssigner(uuid));
   const workout = workouts.find((w) => w.id === draft.workoutId);
   const exerciseName = (exerciseId: string) =>
@@ -154,6 +159,7 @@ function RecordSessionForm({ container, clientId, sheet, now, uuid }: RecordSess
 
   return (
     <form
+      ref={formRef}
       noValidate
       aria-labelledby={`${formId}-title`}
       onSubmit={submit}
@@ -241,7 +247,7 @@ function RecordSessionForm({ container, clientId, sheet, now, uuid }: RecordSess
             id={`${formId}-effort`}
             value={draft.effort}
             onChange={(event) => update({ effort: event.target.value })}
-            className="min-h-12 rounded-card border border-border bg-surface-raised px-3 text-text"
+            className="min-h-12 rounded-card border border-border-strong bg-surface-raised px-3 text-text"
           >
             <option value="">{t('training.recordEffortNone')}</option>
             {EFFORT_VALUES.map((value) => (

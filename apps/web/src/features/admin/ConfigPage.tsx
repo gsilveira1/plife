@@ -11,6 +11,7 @@ import { useSubmit } from '../auth/useSubmit.ts';
 import type { FieldErrors } from '../auth/validation.ts';
 import { adminApi } from './api.ts';
 import { FormError, LoadError } from './fields.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 type Limits = Record<Plan, string>;
 
@@ -59,6 +60,7 @@ function ConfigForm({ initial }: { initial: PlatformConfig }) {
   const [limits, setLimits] = useState<Limits>(() => toLimits(initial));
   const [termsVersion, setTermsVersion] = useState(initial.termsVersion);
   const submit = useSubmit(container.telemetry, 'admin.config');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,7 +79,7 @@ function ConfigForm({ initial }: { initial: PlatformConfig }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="flex max-w-lg flex-col gap-4">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex max-w-lg flex-col gap-4">
       <fieldset className="flex flex-col gap-3">
         <legend className="text-sm font-semibold text-text">
           {t('adminConsole.configLimits')}

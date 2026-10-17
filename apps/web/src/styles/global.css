@@ -11,6 +11,7 @@
   --color-surface-raised: var(--surface-raised);
   --color-surface-sunken: var(--surface-sunken);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-text: var(--text);
   --color-text-muted: var(--text-muted);
   --color-primary: var(--primary);
@@ -48,5 +49,16 @@
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-focus;
+  }
+  /* WCAG 2.3.3: when the user asks for less motion, stop the animations, transitions, and smooth scroll. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

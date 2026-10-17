@@ -9,7 +9,7 @@ export interface Toast {
   id: string;
   kind: ToastKind;
   message: string;
-  /** Milliseconds. 0 keeps the toast until the user dismisses it. */
+  /** Milliseconds. 0 keeps the toast until the user dismisses it. Error toasts always use 0 (WCAG 2.2.1). */
   durationMs: number;
 }
 
@@ -50,6 +50,10 @@ export function applyThemeToDocument(
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
   const resolved = theme === 'system' ? (prefersDark ? 'dark' : 'light') : theme;
   doc.documentElement.dataset.theme = resolved;
+  // Base.astro puts the light and dark colors of the area on the meta tag.
+  const meta = doc.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const color = meta?.dataset[resolved];
+  if (meta && color) meta.content = color;
 }
 
 export function readStoredTheme(
@@ -80,10 +84,12 @@ export function createUiStore(
     updateAvailable: false,
     offlineReady: false,
 
-    pushToast: (message, kind = 'info', durationMs = kind === 'error' ? 8000 : 4000) => {
+    pushToast: (message, kind = 'info', durationMs = 4000) => {
       seq += 1;
       const id = `toast-${seq}`;
-      set((s) => ({ toasts: [...s.toasts, { id, kind, message, durationMs }] }));
+      // An error must stay until the user closes it: the user can need more time to read it.
+      const duration = kind === 'error' ? 0 : durationMs;
+      set((s) => ({ toasts: [...s.toasts, { id, kind, message, durationMs: duration }] }));
       return id;
     },
     dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),

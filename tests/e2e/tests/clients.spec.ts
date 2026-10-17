@@ -60,9 +60,12 @@ test.describe('clients', () => {
     await login(page);
     await page.goto('/app/clients/new');
     await page.getByRole('button', { name: 'Cadastrar cliente' }).click();
-    // The placeholder option of the select has the same text, so read the field errors only.
-    const errors = page.getByRole('alert');
-    await expect(errors.filter({ hasText: 'Informe o nome (mínimo 2 letras).' })).toBeVisible();
-    await expect(errors.filter({ hasText: 'Escolha a modalidade.' })).toBeVisible();
+    // Field errors are descriptions of their fields (not live regions), and the focus moves to the first one.
+    const name = page.getByLabel('Nome');
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAccessibleDescription('Informe o nome (mínimo 2 letras).');
+    await expect(page.getByLabel('Modalidade')).toHaveAccessibleDescription(
+      'Escolha a modalidade.',
+    );
   });
 });

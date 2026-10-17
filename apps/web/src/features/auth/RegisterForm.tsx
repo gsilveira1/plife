@@ -4,6 +4,7 @@ import { Input } from '../../components/Input.tsx';
 import { t } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
 import { AuthCard } from './AuthCard.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 import { useSubmit } from './useSubmit.ts';
 import {
   formValues,
@@ -20,6 +21,7 @@ export interface RegisterFormProps {
 export function RegisterForm({ container }: RegisterFormProps) {
   const [done, setDone] = useState(false);
   const submit = useSubmit(container.telemetry, 'register');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,7 +76,7 @@ export function RegisterForm({ container }: RegisterFormProps) {
         </>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <Input
           name="name"
           label={t('form.name')}
@@ -122,11 +124,14 @@ export function RegisterForm({ container }: RegisterFormProps) {
               name="acceptTerms"
               className="mt-1 size-5 accent-primary"
               aria-invalid={submit.fieldErrors.acceptedTermsVersion ? true : undefined}
+              aria-describedby={
+                submit.fieldErrors.acceptedTermsVersion ? 'register-terms-error' : undefined
+              }
             />
             <span>{t('form.acceptTerms')}</span>
           </label>
           {submit.fieldErrors.acceptedTermsVersion && (
-            <p role="alert" className="text-sm text-danger">
+            <p id="register-terms-error" className="text-sm text-danger">
               {submit.fieldErrors.acceptedTermsVersion}
             </p>
           )}

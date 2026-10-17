@@ -8,6 +8,9 @@
  *
  * Contrast (light): text/surface >= 15:1, text-muted/surface >= 5.5:1, primary-fg/primary >= 4.9:1 for EVERY hue (L 26%).
  * Contrast (dark): text/surface >= 14:1, text-muted/surface >= 6:1, primary-fg/primary >= 4.5:1 for EVERY hue (L 70%).
+ * Non-text (WCAG 1.4.11): `--focus` and `--border-strong` have >= 3:1 against the three surfaces.
+ * `--focus` keeps 3:1 for EVERY hue (light L 28%, dark L 70%). `--border` is only decorative (cards, dividers).
+ * Use `--border-strong` for the boundary of a control (inputs, radio options, switch tracks).
  */
 :root {
   --hue-primary: 214;
@@ -20,6 +23,7 @@
   --surface-raised: hsl(var(--hue-neutral) 20% 100%);
   --surface-sunken: hsl(var(--hue-neutral) 18% 94%);
   --border: hsl(var(--hue-neutral) 14% 84%);
+  --border-strong: hsl(var(--hue-neutral) 14% 52%);
   --text: hsl(var(--hue-neutral) 25% 12%);
   --text-muted: hsl(var(--hue-neutral) 10% 40%);
 
@@ -42,7 +46,7 @@
   --warning: hsl(var(--hue-warning) 90% 88%);
   --warning-fg: hsl(var(--hue-warning) 90% 16%);
 
-  --focus: hsl(var(--hue-primary) 90% 50%);
+  --focus: hsl(var(--hue-primary) 90% 28%);
 
   --radius: 0.75rem;
   --shadow:
@@ -63,6 +67,7 @@
   --surface-raised: hsl(var(--hue-neutral) 16% 13%);
   --surface-sunken: hsl(var(--hue-neutral) 16% 6%);
   --border: hsl(var(--hue-neutral) 12% 26%);
+  --border-strong: hsl(var(--hue-neutral) 12% 46%);
   --text: hsl(var(--hue-neutral) 20% 95%);
   --text-muted: hsl(var(--hue-neutral) 10% 70%);
 

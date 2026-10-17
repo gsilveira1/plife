@@ -19,6 +19,7 @@ import {
   muscleOptions,
 } from './labels.ts';
 import { Select } from './Select.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 interface FormState {
   name: string;
@@ -166,6 +167,7 @@ function ExerciseFormInner({
 }) {
   const [state, setState] = useState<FormState>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const formRef = useFocusFirstInvalid(errors);
   const [formError, setFormError] = useState<string | null>(null);
   const save = useSaveExercise();
   const navigate = useNavigate();
@@ -204,7 +206,12 @@ function ExerciseFormInner({
           exerciseId ? t('sheets.exercises.formEditTitle') : t('sheets.exercises.formNewTitle')
         }
       />
-      <form onSubmit={(e) => void onSubmit(e)} noValidate className="flex flex-col gap-4">
+      <form
+        ref={formRef}
+        onSubmit={(e) => void onSubmit(e)}
+        noValidate
+        className="flex flex-col gap-4"
+      >
         {formError && (
           <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
             {formError}

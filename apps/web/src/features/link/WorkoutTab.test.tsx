@@ -173,9 +173,14 @@ describe('WorkoutTab', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
     expect(await screen.findByRole('timer')).toHaveTextContent('0:45');
     expect(container.workoutSessionStore.getState().sets).toHaveLength(1);
+    // The marked button unmounts: the focus moves to the next pending set, which describes its values.
+    const next = screen.getByRole('button', { name: 'Marcar série 2 como feita' });
+    expect(next).toHaveFocus();
+    expect(next).toHaveAccessibleDescription('8 rep. x 20 kg');
 
     // The second set is edited with the steppers before it is marked.
-    await userEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Editar série 2' }));
+    expect(screen.getByLabelText('Repetições')).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Aumentar Repetições' }));
     await userEvent.click(screen.getByRole('button', { name: 'Aumentar Carga (kg)' }));
     await userEvent.click(screen.getByRole('button', { name: 'Concluir série' }));
@@ -183,7 +188,23 @@ describe('WorkoutTab', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
 
     await userEvent.click(screen.getByRole('button', { name: 'Concluir treino' }));
-    await userEvent.click(await screen.findByRole('radio', { name: 'Esforço 7' }));
+    // Radio group pattern: one tab stop, the arrow keys move and select (X14).
+    const first = await screen.findByRole('radio', { name: 'Esforço 1' });
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('radio', { name: 'Esforço 2' })).toHaveAttribute('tabindex', '-1');
+    await userEvent.click(screen.getByRole('radio', { name: 'Esforço 7' }));
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'Esforço 8' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('radio', { name: 'Esforço 8' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('radio', { name: 'Esforço 7' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('radio', { name: 'Esforço 7' })).toHaveAttribute('tabindex', '0');
     await userEvent.click(screen.getByRole('button', { name: 'Concluir' }));
     await vi.waitFor(() => expect(container.workoutSessionStore.getState().sessionId).toBeNull());
     await vi.waitFor(() =>

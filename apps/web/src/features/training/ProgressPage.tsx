@@ -82,7 +82,10 @@ export function ProgressPage({ container, clientId }: ProgressPageProps) {
         title={t('training.progressTitle')}
         subtitle={t('training.progressSubtitle')}
         leading={
-          <Link to={sessionsPath(clientId)} className="text-sm text-primary underline">
+          <Link
+            to={sessionsPath(clientId)}
+            className="inline-flex min-h-11 items-center text-sm text-primary underline"
+          >
             {t('training.backToSessions')}
           </Link>
         }
@@ -103,7 +106,7 @@ export function ProgressPage({ container, clientId }: ProgressPageProps) {
             id={selectId}
             value={exerciseId}
             onChange={(event) => setExerciseId(event.target.value)}
-            className="min-h-12 rounded-card border border-border bg-surface-raised px-3 text-text"
+            className="min-h-12 rounded-card border border-border-strong bg-surface-raised px-3 text-text"
           >
             <option value="">{t('training.progressChooseExercise')}</option>
             {exercises.map((exercise) => (

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { SheetWithExercises, Workout, WorkoutExercise } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
@@ -38,15 +38,35 @@ function defaultsFor(item: WorkoutExercise, logged: LoggedSet[]): SetDefaults {
 }
 
 interface SetRowProps {
-  item: WorkoutExercise;
+  /** Position of the set in the workout. The pending "mark done" button carries it in `data-set-order`. */
+  order: number;
   setNumber: number;
   logged: LoggedSet | undefined;
   defaults: SetDefaults;
   onDone: (values: SetDefaults) => void;
 }
 
-function SetRow({ item, setNumber, logged, defaults, onDone }: SetRowProps) {
+function SetRow({ order, setNumber, logged, defaults, onDone }: SetRowProps) {
+  const valuesId = useId();
   const [editing, setEditing] = useState(false);
+  const editorRef = useRef<HTMLLIElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  /** Set by a user action that swaps the view of the row: the next render moves the focus. */
+  const focusTarget = useRef<'editor' | 'edit-button' | null>(null);
+
+  useEffect(() => {
+    const target = focusTarget.current;
+    if (!target) return;
+    focusTarget.current = null;
+    if (target === 'editor') editorRef.current?.querySelector<HTMLInputElement>('input')?.focus();
+    else editButtonRef.current?.focus();
+  });
+
+  const openEditor = () => {
+    focusTarget.current = 'editor';
+    setValues(defaults);
+    setEditing(true);
+  };
   const [values, setValues] = useState(defaults);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
@@ -55,8 +75,7 @@ function SetRow({ item, setNumber, logged, defaults, onDone }: SetRowProps) {
     longPressed.current = false;
     pressTimer.current = setTimeout(() => {
       longPressed.current = true;
-      setValues(defaults);
-      setEditing(true);
+      openEditor();
     }, LONG_PRESS_MS);
   };
   const endPress = () => {
@@ -82,7 +101,10 @@ function SetRow({ item, setNumber, logged, defaults, onDone }: SetRowProps) {
 
   if (editing) {
     return (
-      <li className="flex flex-col gap-3 rounded-card border border-primary bg-surface-raised p-3">
+      <li
+        ref={editorRef}
+        className="flex flex-col gap-3 rounded-card border border-primary bg-surface-raised p-3"
+      >
         <p className="font-semibold text-text">{t('training.setLabel', { number: setNumber })}</p>
         <Stepper
           label={t('training.reps')}
@@ -109,7 +131,13 @@ function SetRow({ item, setNumber, logged, defaults, onDone }: SetRowProps) {
           >
             {t('training.confirmSet')}
           </Button>
-          <Button variant="ghost" onClick={() => setEditing(false)}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              focusTarget.current = 'edit-button';
+              setEditing(false);
+            }}
+          >
             {t('training.cancelEdit')}
           </Button>
         </div>
@@ -122,6 +150,8 @@ function SetRow({ item, setNumber, logged, defaults, onDone }: SetRowProps) {
       <button
         type="button"
         aria-label={t('training.markDone', { number: setNumber })}
+        aria-describedby={valuesId}
+        data-set-order={order}
         onPointerDown={startPress}
         onPointerUp={endPress}
         onPointerLeave={endPress}
@@ -136,23 +166,43 @@ function SetRow({ item, setNumber, logged, defaults, onDone }: SetRowProps) {
         className="flex min-h-14 flex-1 items-center justify-between rounded-card border border-border bg-surface-raised px-4 text-left text-text active:bg-primary-soft"
       >
         <span className="font-semibold">{t('training.setLabel', { number: setNumber })}</span>
-        <span className="text-sm text-text-muted tabular-nums">
+        <span id={valuesId} className="text-sm text-text-muted tabular-nums">
           {t('training.setValues', { reps: defaults.reps, load: defaults.load })}
         </span>
       </button>
       <button
+        ref={editButtonRef}
         type="button"
-        onClick={() => {
-          setValues(defaults);
-          setEditing(true);
-        }}
+        aria-label={t('training.editSet', { number: setNumber })}
+        onClick={openEditor}
         className="min-h-14 min-w-16 rounded-card border border-border bg-surface-raised px-2 text-sm font-medium text-primary"
       >
         {t('training.edit')}
       </button>
-      <span className="sr-only">{item.reps}</span>
     </li>
   );
+}
+
+const EFFORT_MIN = 1;
+const EFFORT_MAX = 10;
+
+/** Keyboard pattern of the effort radio group: arrows move and select, Home and End jump. */
+export function nextEffort(current: number | null, key: string): number | null {
+  const from = current ?? EFFORT_MIN - 1;
+  switch (key) {
+    case 'ArrowRight':
+    case 'ArrowDown':
+      return from >= EFFORT_MAX ? EFFORT_MIN : from + 1;
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      return from <= EFFORT_MIN ? EFFORT_MAX : from - 1;
+    case 'Home':
+      return EFFORT_MIN;
+    case 'End':
+      return EFFORT_MAX;
+    default:
+      return null;
+  }
 }
 
 /** The running workout: exercises with tappable set rows, rest timer, progress, and finish (section 6.1). */
@@ -179,8 +229,32 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
     0,
   );
   const clearRest = useCallback(() => store.getState().setRestUntil(null), [store]);
+  const sectionRef = useRef<HTMLElement>(null);
+  /** Order of the set that the user just marked: its button unmounts, so the focus must move. */
+  const focusAfter = useRef<number | null>(null);
 
-  const markDone = (item: WorkoutExercise, setNumber: number, values: SetDefaults) => {
+  // When the marked set leaves the pending list, focus the next pending set, or the finish button.
+  useEffect(() => {
+    const done = focusAfter.current;
+    const section = sectionRef.current;
+    if (done === null || !section) return;
+    if (section.querySelector(`[data-set-order="${done}"]`)) return;
+    focusAfter.current = null;
+    const pending = Array.from(section.querySelectorAll<HTMLElement>('[data-set-order]'));
+    const next =
+      pending.find((el) => Number(el.dataset.setOrder) > done) ??
+      pending[0] ??
+      section.querySelector<HTMLElement>('[data-finish-workout]');
+    next?.focus();
+  }, [sets]);
+
+  const markDone = (
+    item: WorkoutExercise,
+    order: number,
+    setNumber: number,
+    values: SetDefaults,
+  ) => {
+    focusAfter.current = order;
     logSet(ports, {
       sheetExerciseId: item.id,
       exerciseId: item.exerciseId,
@@ -193,6 +267,7 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
         if (rest > 0) store.getState().setRestUntil(Date.now() + rest * 1000);
       })
       .catch((error: unknown) => {
+        focusAfter.current = null;
         container.telemetry.trackError(error, { component: 'SessionScreen.logSet' });
         container.uiStore.getState().pushToast(t('common.unknownError'), 'error');
       });
@@ -217,6 +292,7 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
 
   return (
     <section
+      ref={sectionRef}
       aria-label={t('training.sessionTitle', { workout: workout.name })}
       className="flex flex-col gap-4"
     >
@@ -245,7 +321,7 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
       <RestTimer until={restUntil} onFinish={clearRest} onSkip={clearRest} />
 
       <ol className="flex flex-col gap-4">
-        {workout.items.map((item) => {
+        {workout.items.map((item, itemIndex) => {
           const exercise = exerciseById.get(item.exerciseId);
           const logged = sets
             .filter((s) => s.sheetExerciseId === item.id)
@@ -291,11 +367,13 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
                   return (
                     <SetRow
                       key={setNumber}
-                      item={item}
+                      order={itemIndex * 1000 + setNumber}
                       setNumber={setNumber}
                       logged={logged.find((s) => s.setNumber === setNumber)}
                       defaults={defaults}
-                      onDone={(values) => markDone(item, setNumber, values)}
+                      onDone={(values) =>
+                        markDone(item, itemIndex * 1000 + setNumber, setNumber, values)
+                      }
                     />
                   );
                 })}
@@ -305,7 +383,7 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
         })}
       </ol>
 
-      <Button size="lg" block onClick={() => setFinishOpen(true)}>
+      <Button size="lg" block data-finish-workout onClick={() => setFinishOpen(true)}>
         {t('training.finishWorkout')}
       </Button>
 
@@ -331,7 +409,7 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
           aria-label={t('training.finishTitle')}
           className="mt-3 grid grid-cols-5 gap-2"
         >
-          {Array.from({ length: 10 }, (_, index) => {
+          {Array.from({ length: EFFORT_MAX }, (_, index) => {
             const value = index + 1;
             const selected = effort === value;
             return (
@@ -340,8 +418,20 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                data-effort={value}
+                // Roving tab index (ARIA radio group): one tab stop, the arrow keys move inside.
+                tabIndex={selected || (effort === null && value === 1) ? 0 : -1}
                 aria-label={t('training.effortOption', { value })}
                 onClick={() => setEffort(value)}
+                onKeyDown={(event) => {
+                  const next = nextEffort(value, event.key);
+                  if (next === null) return;
+                  event.preventDefault();
+                  setEffort(next);
+                  event.currentTarget.parentElement
+                    ?.querySelector<HTMLButtonElement>(`[data-effort="${next}"]`)
+                    ?.focus();
+                }}
                 className={
                   selected
                     ? 'min-h-12 rounded-card bg-primary text-lg font-bold text-primary-fg'

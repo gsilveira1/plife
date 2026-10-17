@@ -13,7 +13,11 @@ describe('Input', () => {
     expect(input).toHaveAccessibleDescription('Use o e-mail da conta');
     rerender(<Input label="E-mail" type="email" error="Informe um e-mail válido." />);
     expect(screen.getByLabelText('E-mail')).toBeInvalid();
-    expect(screen.getByRole('alert')).toHaveTextContent('Informe um e-mail válido.');
+    expect(screen.getByLabelText('E-mail')).toHaveAccessibleDescription(
+      'Informe um e-mail válido.',
+    );
+    // One error summary per form at most: a field error is not a live region (N errors gave N+1 announcements).
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await expectNoA11yViolations(container);
   });
 

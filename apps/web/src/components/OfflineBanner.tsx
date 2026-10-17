@@ -46,7 +46,7 @@ export function OfflineBanner({
         <button
           type="button"
           onClick={onRetry}
-          className="min-h-9 rounded-card px-2 font-semibold underline"
+          className="inline-flex min-h-11 items-center rounded-card px-2 font-semibold underline"
         >
           {t('common.retry')}
         </button>
@@ -55,7 +55,7 @@ export function OfflineBanner({
         <button
           type="button"
           onClick={onDiscard}
-          className="min-h-9 rounded-card px-2 font-semibold underline"
+          className="inline-flex min-h-11 items-center rounded-card px-2 font-semibold underline"
         >
           {t('sync.discard')}
         </button>

@@ -11,6 +11,7 @@ import { getContainer } from '../../services/container.ts';
 import type { FieldErrors } from '../auth/validation.ts';
 import { adminApi, formatDateTime } from './api.ts';
 import { LoadError } from './fields.tsx';
+import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 interface Filters {
   tenantId: string;
@@ -55,6 +56,7 @@ export function AuditPage() {
   const api = adminApi(getContainer().http);
   const [draft, setDraft] = useState<Filters>(EMPTY);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const formRef = useFocusFirstInvalid(errors);
   const [applied, setApplied] = useState<Record<string, string | undefined>>({});
   const rows = useInfiniteQuery({
     queryKey: ['admin', 'audit', applied],
@@ -78,7 +80,12 @@ export function AuditPage() {
   return (
     <>
       <PageHeader title={t('adminConsole.auditTitle')} />
-      <form onSubmit={apply} noValidate className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <form
+        ref={formRef}
+        onSubmit={apply}
+        noValidate
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+      >
         <Input
           name="tenantId"
           label={t('adminConsole.auditTenant')}

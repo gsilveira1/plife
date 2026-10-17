@@ -44,7 +44,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           aria-describedby={describedBy}
           className={cn(
             'min-h-12 w-full rounded-card border bg-surface-raised px-3 text-base text-text placeholder:text-text-muted',
-            error ? 'border-danger' : 'border-border',
+            error ? 'border-danger' : 'border-border-strong',
             revealable && 'pr-12',
           )}
           {...rest}
@@ -66,7 +66,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         </p>
       )}
       {error && (
-        <p id={errorId} role="alert" className="text-sm text-danger">
+        <p id={errorId} className="text-sm text-danger">
           {error}
         </p>
       )}

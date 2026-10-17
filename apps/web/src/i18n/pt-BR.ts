@@ -180,6 +180,7 @@ export const ptBR = {
     pinLockedTitle: 'Acesso bloqueado por enquanto',
     pinLockedBody: 'Você errou o PIN 5 vezes. Tente novamente em {time}.',
     pinLockedHint: 'Seu personal foi avisado e pode redefinir seu PIN.',
+    pinLockedAnnouncement: 'Acesso bloqueado. Tente novamente em {time}.',
     timeMinutes: '{minutes} min',
     timeSeconds: '{seconds} s',
     timeMinutesSeconds: '{minutes} min {seconds} s',

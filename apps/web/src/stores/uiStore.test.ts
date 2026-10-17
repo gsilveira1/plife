@@ -16,10 +16,11 @@ describe('uiStore', () => {
     expect(store.getState().toasts).toHaveLength(0);
   });
 
-  it('gives error toasts a longer default duration', () => {
+  it('keeps error toasts until the user closes them, also with an explicit duration', () => {
     const store = createUiStore(undefined);
     store.getState().pushToast('x', 'error');
-    expect(store.getState().toasts[0]?.durationMs).toBe(8000);
+    store.getState().pushToast('y', 'error', 3000);
+    expect(store.getState().toasts.map((toast) => toast.durationMs)).toEqual([0, 0]);
   });
 
   it('opens and closes a modal by id', () => {
@@ -42,6 +43,23 @@ describe('uiStore', () => {
     expect(map.get(THEME_STORAGE_KEY)).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(createUiStore(storage).getState().theme).toBe('dark');
+  });
+
+  it('changes the theme-color meta tag with the theme', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.dataset.light = 'hsl(168 70% 26%)';
+    meta.dataset.dark = 'hsl(220 18% 9%)';
+    meta.content = meta.dataset.light;
+    document.head.append(meta);
+    try {
+      applyThemeToDocument('dark');
+      expect(meta.content).toBe('hsl(220 18% 9%)');
+      applyThemeToDocument('light');
+      expect(meta.content).toBe('hsl(168 70% 26%)');
+    } finally {
+      meta.remove();
+    }
   });
 
   it('resolves the system theme with matchMedia', () => {

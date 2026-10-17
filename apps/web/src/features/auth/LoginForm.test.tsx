@@ -38,7 +38,11 @@ describe('LoginForm', () => {
       <LoginForm container={container} onSuccess={() => undefined} />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-    expect(await screen.findAllByRole('alert')).toHaveLength(2);
+    // Field errors are not live regions: the focus moves to the first invalid field instead.
+    await vi.waitFor(() => expect(screen.getByLabelText('E-mail')).toHaveFocus());
+    expect(screen.getByLabelText('E-mail')).toBeInvalid();
+    expect(screen.getByLabelText('Senha')).toBeInvalid();
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
     expect(post).not.toHaveBeenCalled();
     await expectNoA11yViolations(el);
   });
@@ -66,6 +70,8 @@ describe('LoginForm', () => {
     expect(
       await screen.findByRole('heading', { name: 'Verificação em duas etapas' }),
     ).toBeInTheDocument();
+    // The step swap moves the focus to the code field of the new step.
+    expect(screen.getByLabelText('Código de verificação')).toHaveFocus();
     await userEvent.type(screen.getByLabelText('Código de verificação'), '123456');
     await userEvent.click(screen.getByRole('button', { name: 'Verificar' }));
     await vi.waitFor(() => expect(onSuccess).toHaveBeenCalled());
@@ -74,5 +80,19 @@ describe('LoginForm', () => {
       { mfaToken: 'mfa', code: '123456' },
       expect.anything(),
     );
+  });
+
+  it('moves the focus to the e-mail field when the user goes back from the MFA step', async () => {
+    post.mockResolvedValueOnce({ mfaRequired: true, mfaToken: 'mfa' });
+    render(<LoginForm container={container} onSuccess={() => undefined} />);
+    expect(screen.getByLabelText('E-mail')).not.toHaveFocus();
+    await userEvent.type(screen.getByLabelText('E-mail'), 'ana@example.com');
+    await userEvent.type(screen.getByLabelText('Senha'), 'correct-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await screen.findByRole('heading', { name: 'Verificação em duas etapas' });
+    await userEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+    await vi.waitFor(() => expect(screen.getByLabelText('Código de verificação')).toHaveFocus());
+    await userEvent.click(screen.getByRole('button', { name: 'Usar outra conta' }));
+    expect(await screen.findByLabelText('E-mail')).toHaveFocus();
   });
 });

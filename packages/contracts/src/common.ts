@@ -18,8 +18,11 @@ export const page = <T extends z.ZodTypeAny>(item: T) =>
   });
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
-/** RFC 9457 Problem Details. Every API error uses this shape. */
-export const ProblemDetails = z.object({
+/**
+ * RFC 9457 Problem Details. Every API error uses this shape. The object is loose: the extension members
+ * (for example `limit` and `plan` of `PLAN_LIMIT_REACHED`, `retryAfterSeconds` of `PIN_LOCKED`) survive a parse.
+ */
+export const ProblemDetails = z.looseObject({
   type: z.string().default('about:blank'),
   title: z.string(),
   status: z.number().int(),

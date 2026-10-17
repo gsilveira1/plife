@@ -21,7 +21,9 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
     } else if (!open && dialog.open) {
-      dialog.close();
+      // jsdom has no `close()`; the attribute fallback mirrors the `showModal` fallback above.
+      if (typeof dialog.close === 'function') dialog.close();
+      else dialog.removeAttribute('open');
     }
   }, [open]);
 

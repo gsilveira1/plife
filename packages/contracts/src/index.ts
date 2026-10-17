@@ -10,3 +10,4 @@ export * from './sheets.js';
 export * from './links.js';
 export * from './training-logs.js';
 export * from './admin.js';
+export * from './exercise-mapping.js';

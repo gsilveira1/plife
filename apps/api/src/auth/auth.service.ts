@@ -363,7 +363,14 @@ export class AuthService {
 
   async me(principal: UserPrincipal): Promise<AuthUser> {
     const user = await this.requireUser(principal.userId);
-    return this.toAuthUser(user, await this.sessionShape(user.id));
+    const shape = await this.sessionShape(user.id);
+    if (!principal.impersonation) return this.toAuthUser(user, shape);
+    // RN05 (wave 2): during an access with reason the session describes the tenant, not the platform.
+    return this.toAuthUser(user, {
+      ...shape,
+      tenantId: principal.tenantId,
+      permissions: [...principal.permissions].sort(),
+    });
   }
 
   // ---------------------------------------------------------------------------

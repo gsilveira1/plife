@@ -163,3 +163,139 @@ describe('authStore', () => {
     error.mockRestore();
   });
 });
+
+describe('authStore impersonation (RN05)', () => {
+  const info = {
+    tenantId: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f70',
+    tenantName: 'Studio Demo',
+    reason: 'Suporte ao chamado 123',
+    expiresAt: new Date(1_000_000 + 30 * 60_000).toISOString(),
+    auditId: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f71',
+  };
+  const admin: AuthUser = {
+    ...user,
+    memberships: [
+      {
+        tenantId: null,
+        tenantName: null,
+        plan: null,
+        roleKey: 'PLATFORM_ADMIN',
+        roleScope: 'PLATFORM',
+      },
+    ],
+    permissions: ['platform:tenants:read'],
+    tenantId: null,
+  };
+
+  function fakeSession() {
+    const map = new Map<string, string>();
+    return {
+      map,
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, v),
+      removeItem: (k: string) => void map.delete(k),
+    };
+  }
+
+  function storeWith(session: ReturnType<typeof fakeSession>, get?: ReturnType<typeof vi.fn>) {
+    http = { post, get: get ?? vi.fn() } as unknown as HttpClient;
+    return createAuthStore(
+      { http: () => http, telemetry: noopTelemetry },
+      () => 1_000_000,
+      session,
+    );
+  }
+
+  it('enterImpersonation swaps the token, the tenant, and the permissions, and persists the access', () => {
+    const session = fakeSession();
+    const store = storeWith(session);
+    store.getState().setSession('admin-tok', 900, admin);
+    store.getState().enterImpersonation('imp-tok', info);
+    const state = store.getState();
+    expect(state.accessToken).toBe('imp-tok');
+    expect(state.impersonation).toEqual(info);
+    expect(state.user?.tenantId).toBe(info.tenantId);
+    expect(state.can('client:read:tenant')).toBe(true);
+    expect(state.can('platform:tenants:read')).toBe(false);
+    expect(state.expiresAt).toBe(new Date(info.expiresAt).getTime());
+    expect(JSON.parse(session.map.get('pl_impersonation')!)).toEqual({ token: 'imp-tok', info });
+  });
+
+  it('leaveImpersonation drops the access and restores the platform session', async () => {
+    const session = fakeSession();
+    const store = storeWith(session);
+    store.getState().setSession('admin-tok', 900, admin);
+    store.getState().enterImpersonation('imp-tok', info);
+    post.mockResolvedValue({ accessToken: 'admin-tok-2', expiresIn: 900, user: admin });
+    await store.getState().leaveImpersonation();
+    expect(store.getState().impersonation).toBeNull();
+    expect(store.getState().accessToken).toBe('admin-tok-2');
+    expect(store.getState().can('platform:tenants:read')).toBe(true);
+    expect(session.map.has('pl_impersonation')).toBe(false);
+  });
+
+  it('boot restores a persisted access through /v1/auth/me', async () => {
+    const session = fakeSession();
+    session.setItem('pl_impersonation', JSON.stringify({ token: 'imp-tok', info }));
+    const get = vi.fn().mockResolvedValue({
+      ...admin,
+      tenantId: info.tenantId,
+      permissions: ['client:read:tenant'],
+    });
+    const store = storeWith(session, get);
+    await store.getState().boot();
+    expect(get).toHaveBeenCalledWith(
+      '/v1/auth/me',
+      expect.objectContaining({ schema: expect.anything() }),
+    );
+    expect(store.getState().status).toBe('authenticated');
+    expect(store.getState().accessToken).toBe('imp-tok');
+    expect(store.getState().impersonation).toEqual(info);
+    expect(store.getState().can('client:read:tenant')).toBe(true);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('boot removes an expired persisted access and runs the normal refresh', async () => {
+    const session = fakeSession();
+    session.setItem(
+      'pl_impersonation',
+      JSON.stringify({
+        token: 'imp-tok',
+        info: { ...info, expiresAt: new Date(999_000).toISOString() },
+      }),
+    );
+    post.mockRejectedValue(new HttpError({ type: 'about:blank', title: 'x', status: 401 }));
+    const store = storeWith(session);
+    await store.getState().boot();
+    expect(session.map.has('pl_impersonation')).toBe(false);
+    expect(store.getState().impersonation).toBeNull();
+    expect(store.getState().status).toBe('anonymous');
+  });
+
+  it('boot falls back to the refresh when /v1/auth/me rejects the persisted token', async () => {
+    const session = fakeSession();
+    session.setItem('pl_impersonation', JSON.stringify({ token: 'imp-tok', info }));
+    const get = vi
+      .fn()
+      .mockRejectedValue(new HttpError({ type: 'about:blank', title: 'x', status: 401 }));
+    post.mockResolvedValue({ accessToken: 'admin-tok', expiresIn: 900, user: admin });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const store = storeWith(session, get);
+    await store.getState().boot();
+    expect(warn).toHaveBeenCalled();
+    expect(session.map.has('pl_impersonation')).toBe(false);
+    expect(store.getState().accessToken).toBe('admin-tok');
+    expect(store.getState().impersonation).toBeNull();
+    warn.mockRestore();
+  });
+
+  it('setSession ends the access (refresh or login replaces the token)', () => {
+    const session = fakeSession();
+    const store = storeWith(session);
+    store.getState().setSession('admin-tok', 900, admin);
+    store.getState().enterImpersonation('imp-tok', info);
+    store.getState().setSession('admin-tok-2', 900, admin);
+    expect(store.getState().impersonation).toBeNull();
+    expect(session.map.has('pl_impersonation')).toBe(false);
+  });
+});

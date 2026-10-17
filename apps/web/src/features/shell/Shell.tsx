@@ -4,6 +4,7 @@ import { NavBar, type NavItem } from '../../components/NavBar.tsx';
 import { OfflineBanner } from '../../components/OfflineBanner.tsx';
 import { t } from '../../i18n/index.ts';
 import { useAuth, useSync } from '../../app/hooks.ts';
+import { ImpersonationBanner } from '../admin/ImpersonationBanner.tsx';
 
 export interface ShellProps {
   title: string;
@@ -44,6 +45,7 @@ export function Shell({ title, items, onLogout, children }: ShellProps) {
         </div>
       </header>
       <OfflineBanner online={sync.online} status={sync.status} pendingCount={sync.pendingCount} />
+      <ImpersonationBanner />
       <div className="mx-auto flex w-full max-w-6xl flex-1 md:grid md:grid-cols-[220px_1fr] md:gap-6 md:px-4">
         <div className="md:py-4">
           <NavBar

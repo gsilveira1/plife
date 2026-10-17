@@ -1,9 +1,12 @@
 /**
  * Offline outbox (section 6.3).
- * - `enqueue` stores a write with a client UUID and an idempotency key.
- * - `flush` sends the entries in order. A network error stops the flush and keeps the entry.
- *   A retryable HTTP error (5xx, 408, 429) counts one attempt and stops. A non-retryable HTTP error
- *   stops the flush, keeps the entry, and surfaces the error so the user can discard it.
+ * - `enqueue` stores a write with a client UUID, an idempotency key, and the link session that owns it.
+ * - `flush` sends the entries of one owner in order. A shared device can keep entries of more than one
+ *   link session: a flush sends only the entries of the current session, and the entries of the other
+ *   sessions stay queued until their session is current again (finding A2).
+ *   A network error stops the flush and keeps the entry. A retryable HTTP error (5xx, 408, 429) counts
+ *   one attempt and stops. A non-retryable HTTP error stops the flush, keeps the entry, and surfaces the
+ *   error so the user can discard it.
  *   A 409 `IDEMPOTENCY_KEY_REUSED` means the server already has the write: the entry is removed.
  * - `startOutboxTriggers` flushes on `online`, on `visibilitychange` (visible), on app boot,
  *   on a Background Sync message from the service worker, and registers the sync tag when available.
@@ -20,6 +23,8 @@ export interface EnqueueInput {
   body?: unknown;
   idempotencyKey?: string;
   scope?: OutboxEntry['scope'];
+  /** Link session that makes the write. Mandatory for a `link` entry. */
+  owner?: string | null;
   id?: string;
 }
 
@@ -39,9 +44,12 @@ export type FlushResult =
 
 export interface OutboxDeps {
   db?: () => PersonalLifeDb;
+  /** Sends the entries. For `link` entries it must send with the token of `owner`. */
   http: HttpClient;
   /** Only entries of this scope are sent. Default: all. */
   scope?: OutboxEntry['scope'];
+  /** Key of the current link session. Only `link` entries of this owner are sent. */
+  owner?: string | null;
   onProgress?: (pending: number) => void;
 }
 
@@ -55,11 +63,21 @@ function uuid(): string {
   });
 }
 
+/** True when `owner` may send or discard the entry. */
+function ownedBy(entry: OutboxEntry, owner: string | null | undefined): boolean {
+  if (entry.scope === 'user') return true;
+  return owner !== undefined && owner !== null && entry.owner === owner;
+}
+
 export async function enqueue(
   input: EnqueueInput,
   db: () => PersonalLifeDb = getDb,
 ): Promise<OutboxEntry> {
   const id = input.id ?? uuid();
+  const scope = input.scope ?? 'link';
+  const owner = scope === 'link' ? (input.owner ?? null) : null;
+  if (scope === 'link' && !owner)
+    throw new Error('A link outbox entry needs the owner link session');
   const entry: OutboxEntry = {
     id,
     createdAt: Date.now(),
@@ -69,41 +87,62 @@ export async function enqueue(
     idempotencyKey: input.idempotencyKey ?? id,
     attempts: 0,
     lastError: null,
-    scope: input.scope ?? 'link',
+    scope,
+    owner,
   };
   await db().outbox.add(entry);
   return entry;
 }
 
+/** Number of entries in the outbox. With `owner`, only the `link` entries of that session count. */
 export async function pendingCount(
   db: () => PersonalLifeDb = getDb,
   scope?: OutboxEntry['scope'],
+  owner?: string | null,
 ): Promise<number> {
   if (!scope) return db().outbox.count();
   return db()
-    .outbox.filter((e) => e.scope === scope)
+    .outbox.filter(
+      (e) => e.scope === scope && (scope === 'user' || owner === undefined || e.owner === owner),
+    )
     .count();
 }
 
-export async function discard(id: string, db: () => PersonalLifeDb = getDb): Promise<void> {
+export interface DiscardOptions {
+  db?: () => PersonalLifeDb;
+  /** Current link session. A session can discard only its own entries. */
+  owner: string | null;
+}
+
+/** Removes one entry after the user decides to give it up. Throws if the entry is of another session. */
+export async function discard(id: string, options: DiscardOptions): Promise<void> {
+  const db = options.db ?? getDb;
+  const entry = await db().outbox.get(id);
+  if (!entry) return;
+  if (!ownedBy(entry, options.owner))
+    throw new Error('The outbox entry belongs to another session and cannot be discarded');
   await db().outbox.delete(id);
 }
 
-let inFlight: Promise<FlushResult> | null = null;
+const inFlight = new Map<string, Promise<FlushResult>>();
 
-/** Sends the pending entries in creation order. Concurrent calls share one run. */
+/** Sends the pending entries in creation order. Concurrent calls for the same owner share one run. */
 export function flush(deps: OutboxDeps): Promise<FlushResult> {
-  if (inFlight) return inFlight;
-  inFlight = run(deps).finally(() => {
-    inFlight = null;
+  const key = `${deps.scope ?? '*'}:${deps.owner ?? ''}`;
+  const running = inFlight.get(key);
+  if (running) return running;
+  const next = run(deps).finally(() => {
+    inFlight.delete(key);
   });
-  return inFlight;
+  inFlight.set(key, next);
+  return next;
 }
 
 async function run(deps: OutboxDeps): Promise<FlushResult> {
   const db = deps.db ?? getDb;
-  let entries = await db().outbox.orderBy('createdAt').toArray();
-  if (deps.scope) entries = entries.filter((e) => e.scope === deps.scope);
+  let all = await db().outbox.orderBy('createdAt').toArray();
+  if (deps.scope) all = all.filter((e) => e.scope === deps.scope);
+  const entries = all.filter((e) => ownedBy(e, deps.owner));
   if (entries.length === 0) return { status: 'idle', sent: 0 };
   let sent = 0;
   for (const entry of entries) {

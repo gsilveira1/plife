@@ -37,6 +37,11 @@ export function createContainer(surface: Surface): Container {
   const authStore = createAuthStore(ports);
   const linkSessionStore = createLinkSessionStore(ports, { storage });
 
+  const httpOptions = {
+    baseUrl: env.apiUrl,
+    appVersion: env.appVersion,
+    traceparent: () => telemetry.traceparent(),
+  };
   const http = createHttpClient({
     baseUrl: env.apiUrl,
     appVersion: env.appVersion,
@@ -67,6 +72,38 @@ export function createContainer(surface: Surface): Container {
     },
   });
 
+  // The outbox of the client page belongs to the current link session (finding A2). Each owner gets
+  // an http client that sends the token of that session, never the token of another session.
+  const linkHttp = new Map<string, HttpClient>();
+  const httpFor = (owner: string): HttpClient => {
+    let client = linkHttp.get(owner);
+    if (!client) {
+      client = createHttpClient({
+        ...httpOptions,
+        getToken: () => {
+          const session = linkSessionStore.getState().sessions[owner];
+          return session && session.expiresAt > Date.now() ? session.sessionToken : null;
+        },
+        onUnauthorized: async () => {
+          linkSessionStore.getState().clearSession(owner);
+          return null;
+        },
+      });
+      linkHttp.set(owner, client);
+    }
+    return client;
+  };
+  const syncStore = createSyncStore();
+  syncStore.getState().bindOutbox({
+    owner: () => {
+      if (surface !== 'client') return null;
+      const link = linkSessionStore.getState();
+      return link.current() ? link.token : null;
+    },
+    httpFor,
+    telemetry,
+  });
+
   const container: Container = {
     surface,
     telemetry,
@@ -74,7 +111,7 @@ export function createContainer(surface: Surface): Container {
     queryClient,
     authStore,
     linkSessionStore,
-    syncStore: createSyncStore(),
+    syncStore,
     uiStore: createUiStore(),
     workoutSessionStore: createWorkoutSessionStore(storage),
     anamnesisDraftStore: createAnamnesisDraftStore(storage),

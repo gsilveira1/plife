@@ -1,6 +1,7 @@
 /**
  * Use cases of the workout session (section 6.3). Every write goes to the outbox with a stable
  * client-generated id, then a flush runs at once. Offline, the entries wait for the `online` event.
+ * Each entry belongs to the current link session (finding A2): the sync store binding gives the owner.
  */
 import type { SessionMode, TrainingSession } from '@personallife/contracts';
 import type { PersonalLifeDb } from '../../offline/db.ts';
@@ -28,8 +29,16 @@ function nowOf(ports: WorkoutPorts): number {
   return ports.now ? ports.now() : Date.now();
 }
 
+/** The link session that owns the new entries. A write without a session is a defect: it throws. */
+function ownerOf(ports: WorkoutPorts): string {
+  const owner = ports.syncStore.getState().outboxOwner();
+  if (!owner) throw new Error('No link session owns the outbox');
+  return owner;
+}
+
 async function refreshPending(ports: WorkoutPorts): Promise<void> {
-  ports.syncStore.getState().setPendingCount(await pendingCount(ports.db ?? getDb, 'link'));
+  const owner = ports.syncStore.getState().outboxOwner();
+  ports.syncStore.getState().setPendingCount(await pendingCount(ports.db ?? getDb, 'link', owner));
 }
 
 /** Runs the outbox flush. Never throws: the sync store records the result. */
@@ -47,6 +56,7 @@ export interface StartWorkoutInput {
 
 /** Starts a session locally (uuid v4) and enqueues `POST /v1/link/sessions`. Returns the session id. */
 export async function startWorkout(ports: WorkoutPorts, input: StartWorkoutInput): Promise<string> {
+  const owner = ownerOf(ports);
   const sessionId = uuidOf(ports);
   const startedAt = nowOf(ports);
   const mode = input.mode ?? 'SELF_GUIDED';
@@ -67,6 +77,7 @@ export async function startWorkout(ports: WorkoutPorts, input: StartWorkoutInput
       },
       idempotencyKey: sessionId,
       scope: 'link',
+      owner,
     },
     ports.db,
   );
@@ -111,6 +122,7 @@ export interface LogSetInput {
 export async function logSet(ports: WorkoutPorts, input: LogSetInput): Promise<LoggedSet> {
   const state = ports.workoutSessionStore.getState();
   if (!state.sessionId) throw new Error('No workout session in progress');
+  const owner = ownerOf(ports);
   const set: LoggedSet = {
     id: uuidOf(ports),
     sheetExerciseId: input.sheetExerciseId,
@@ -141,6 +153,7 @@ export async function logSet(ports: WorkoutPorts, input: LogSetInput): Promise<L
       },
       idempotencyKey: set.id,
       scope: 'link',
+      owner,
     },
     ports.db,
   );
@@ -153,6 +166,7 @@ export async function logSet(ports: WorkoutPorts, input: LogSetInput): Promise<L
 export async function finishWorkout(ports: WorkoutPorts, perceivedEffort: number): Promise<void> {
   const state = ports.workoutSessionStore.getState();
   if (!state.sessionId) throw new Error('No workout session in progress');
+  const owner = ownerOf(ports);
   const sessionId = state.sessionId;
   await enqueue(
     {
@@ -162,6 +176,7 @@ export async function finishWorkout(ports: WorkoutPorts, perceivedEffort: number
       body: { finishedAt: new Date(nowOf(ports)).toISOString(), perceivedEffort },
       idempotencyKey: `${sessionId}:finish`,
       scope: 'link',
+      owner,
     },
     ports.db,
   );

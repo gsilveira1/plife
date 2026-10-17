@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HttpClient } from '../services/http.ts';
+import { noopTelemetry } from '../services/telemetry.ts';
 import { bindOnlineEvents, createSyncStore } from './syncStore.ts';
 
 const deps = { http: {} as HttpClient };
@@ -55,6 +56,24 @@ describe('syncStore', () => {
     expect(store.getState().status).toBe('error');
     expect(error).toHaveBeenCalled();
     error.mockRestore();
+  });
+
+  it('sends link entries only for the current session, with the http client of that session (A2)', async () => {
+    const store = createSyncStore();
+    const httpA = { name: 'a' } as unknown as HttpClient;
+    let owner: string | null = 'token-a';
+    store.getState().bindOutbox({
+      owner: () => owner,
+      httpFor: (key) => (key === 'token-a' ? httpA : ({} as HttpClient)),
+      telemetry: noopTelemetry(),
+    });
+    expect(store.getState().outboxOwner()).toBe('token-a');
+    const flush = vi.fn(async () => ({ status: 'done', sent: 1 }) as const);
+    await store.getState().runFlush(flush, { ...deps, scope: 'link' });
+    expect(flush).toHaveBeenCalledWith(expect.objectContaining({ owner: 'token-a', http: httpA }));
+    owner = null;
+    await store.getState().runFlush(flush, { ...deps, scope: 'link' });
+    expect(flush).toHaveBeenLastCalledWith(expect.objectContaining({ owner: null }));
   });
 
   it('binds the online and offline events', () => {

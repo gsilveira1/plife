@@ -10,6 +10,7 @@ import {
 } from '../services/http.ts';
 
 let db: PersonalLifeDb;
+const OWNER = 'link-token-a';
 let counter = 0;
 
 type FakeRequest = (
@@ -42,7 +43,7 @@ beforeEach(async () => {
 describe('enqueue()', () => {
   it('stores the entry with a UUID and an idempotency key equal to the id by default', async () => {
     const entry = await enqueue(
-      { method: 'POST', path: '/v1/link/sessions', body: { a: 1 } },
+      { method: 'POST', path: '/v1/link/sessions', body: { a: 1 }, owner: OWNER },
       () => db,
     );
     expect(entry.id).toMatch(/^[0-9a-f-]{36}$/);
@@ -54,25 +55,28 @@ describe('enqueue()', () => {
 
 describe('flush()', () => {
   it('sends the entries in creation order and removes them', async () => {
-    await enqueue({ method: 'POST', path: '/first', id: 'a' }, () => db);
+    await enqueue({ method: 'POST', path: '/first', owner: OWNER, id: 'a' }, () => db);
     await db.outbox.update('a', { createdAt: 1 });
-    await enqueue({ method: 'POST', path: '/second', id: 'b' }, () => db);
+    await enqueue({ method: 'POST', path: '/second', owner: OWNER, id: 'b' }, () => db);
     await db.outbox.update('b', { createdAt: 2 });
     const calls: string[] = [];
     const http = makeHttp(async (_m, path) => {
       calls.push(path);
       return {};
     });
-    const result = await flush({ db: () => db, http });
+    const result = await flush({ db: () => db, owner: OWNER, http });
     expect(result).toEqual({ status: 'done', sent: 2 });
     expect(calls).toEqual(['/first', '/second']);
     expect(await pendingCount(() => db)).toBe(0);
   });
 
   it('passes the idempotency key to the http client', async () => {
-    await enqueue({ method: 'POST', path: '/x', idempotencyKey: 'key-00000001' }, () => db);
+    await enqueue(
+      { method: 'POST', path: '/x', owner: OWNER, idempotencyKey: 'key-00000001' },
+      () => db,
+    );
     const request = vi.fn(async () => ({}));
-    await flush({ db: () => db, http: makeHttp(request) });
+    await flush({ db: () => db, owner: OWNER, http: makeHttp(request) });
     expect(request).toHaveBeenCalledWith(
       'POST',
       '/x',
@@ -81,36 +85,36 @@ describe('flush()', () => {
   });
 
   it('stops on a network error and keeps the entries', async () => {
-    await enqueue({ method: 'POST', path: '/a' }, () => db);
-    await enqueue({ method: 'POST', path: '/b' }, () => db);
+    await enqueue({ method: 'POST', path: '/a', owner: OWNER }, () => db);
+    await enqueue({ method: 'POST', path: '/b', owner: OWNER }, () => db);
     const http = makeHttp(async () => {
       throw new NetworkError(new TypeError('offline'));
     });
-    const result = await flush({ db: () => db, http });
+    const result = await flush({ db: () => db, owner: OWNER, http });
     expect(result).toEqual({ status: 'offline', sent: 0, pending: 2 });
     expect(await pendingCount(() => db)).toBe(2);
   });
 
   it('counts an attempt and stops on a retryable HTTP error', async () => {
-    await enqueue({ method: 'POST', path: '/a', id: 'a' }, () => db);
+    await enqueue({ method: 'POST', path: '/a', owner: OWNER, id: 'a' }, () => db);
     const http = makeHttp(async () => {
       throw problem(503, 'INTERNAL');
     });
-    const result = await flush({ db: () => db, http });
+    const result = await flush({ db: () => db, owner: OWNER, http });
     expect(result).toMatchObject({ status: 'retry-later', entryId: 'a', pending: 1 });
     expect((await db.outbox.get('a'))?.attempts).toBe(1);
   });
 
   it('blocks on a non-retryable error, keeps the entry, and logs it', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    await enqueue({ method: 'POST', path: '/a', id: 'a' }, () => db);
+    await enqueue({ method: 'POST', path: '/a', owner: OWNER, id: 'a' }, () => db);
     await db.outbox.update('a', { createdAt: 1 });
-    await enqueue({ method: 'POST', path: '/b', id: 'b' }, () => db);
+    await enqueue({ method: 'POST', path: '/b', owner: OWNER, id: 'b' }, () => db);
     await db.outbox.update('b', { createdAt: 2 });
     const http = makeHttp(async () => {
       throw problem(409, 'SHEET_NOT_ACTIVE');
     });
-    const result = await flush({ db: () => db, http });
+    const result = await flush({ db: () => db, owner: OWNER, http });
     expect(result).toMatchObject({
       status: 'blocked',
       entryId: 'a',
@@ -120,39 +124,167 @@ describe('flush()', () => {
     expect((await db.outbox.get('a'))?.lastError).toBeTruthy();
     expect(error).toHaveBeenCalled();
     error.mockRestore();
-    await discard('a', () => db);
+    await discard('a', { db: () => db, owner: OWNER });
     expect(await pendingCount(() => db)).toBe(1);
   });
 
   it('treats IDEMPOTENCY_KEY_REUSED as already sent', async () => {
-    await enqueue({ method: 'POST', path: '/a' }, () => db);
+    await enqueue({ method: 'POST', path: '/a', owner: OWNER }, () => db);
     const http = makeHttp(async () => {
       throw problem(409, 'IDEMPOTENCY_KEY_REUSED');
     });
-    expect(await flush({ db: () => db, http })).toEqual({ status: 'done', sent: 1 });
+    expect(await flush({ db: () => db, owner: OWNER, http })).toEqual({ status: 'done', sent: 1 });
     expect(await pendingCount(() => db)).toBe(0);
   });
 
   it('returns idle when the outbox is empty', async () => {
-    expect(await flush({ db: () => db, http: makeHttp(vi.fn()) })).toEqual({
+    expect(await flush({ db: () => db, owner: OWNER, http: makeHttp(vi.fn()) })).toEqual({
       status: 'idle',
       sent: 0,
     });
   });
 
   it('shares one run between concurrent calls', async () => {
-    await enqueue({ method: 'POST', path: '/a' }, () => db);
+    await enqueue({ method: 'POST', path: '/a', owner: OWNER }, () => db);
     const request = vi.fn(async () => {
       await new Promise((r) => setTimeout(r, 5));
       return {};
     });
     const http = makeHttp(request);
     const [r1, r2] = await Promise.all([
-      flush({ db: () => db, http }),
-      flush({ db: () => db, http }),
+      flush({ db: () => db, owner: OWNER, http }),
+      flush({ db: () => db, owner: OWNER, http }),
     ]);
     expect(r1).toBe(r2);
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('shared tablet: entries are bound to the link session that made them (A2)', () => {
+  const A = 'link-token-a';
+  const B = 'link-token-b';
+
+  async function seedClientA(): Promise<void> {
+    // Client A logs two sets offline on the tablet of the gym.
+    await enqueue(
+      { method: 'POST', path: '/v1/link/sessions/s-a/sets', owner: A, id: 'a1' },
+      () => db,
+    );
+    await db.outbox.update('a1', { createdAt: 1 });
+    await enqueue(
+      { method: 'POST', path: '/v1/link/sessions/s-a/sets', owner: A, id: 'a2' },
+      () => db,
+    );
+    await db.outbox.update('a2', { createdAt: 2 });
+  }
+
+  it('rejects a link entry without an owner session', async () => {
+    await expect(enqueue({ method: 'POST', path: '/x' }, () => db)).rejects.toThrow(/owner/);
+  });
+
+  it('stores the owner session with the entry', async () => {
+    const entry = await enqueue({ method: 'POST', path: '/x', owner: A }, () => db);
+    expect((await db.outbox.get(entry.id))?.owner).toBe(A);
+  });
+
+  it('client B never sends the entries of client A', async () => {
+    await seedClientA();
+    await enqueue({ method: 'POST', path: '/v1/link/sessions/s-b', owner: B, id: 'b1' }, () => db);
+    await db.outbox.update('b1', { createdAt: 3 });
+    const calls: string[] = [];
+    const http = makeHttp(async (_m, path) => {
+      calls.push(path);
+      return {};
+    });
+    const result = await flush({ db: () => db, owner: B, scope: 'link', http });
+    expect(result).toEqual({ status: 'done', sent: 1 });
+    expect(calls).toEqual(['/v1/link/sessions/s-b']);
+    expect((await db.outbox.toArray()).map((e) => e.id).sort()).toEqual(['a1', 'a2']);
+    expect(await pendingCount(() => db, 'link', B)).toBe(0);
+    expect(await pendingCount(() => db, 'link', A)).toBe(2);
+  });
+
+  it('a flush without a current session sends nothing', async () => {
+    await seedClientA();
+    const request = vi.fn(async () => ({}));
+    const result = await flush({
+      db: () => db,
+      owner: null,
+      scope: 'link',
+      http: makeHttp(request),
+    });
+    expect(result).toEqual({ status: 'idle', sent: 0 });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('a blocked entry of client A does not block the entries of client B', async () => {
+    await seedClientA();
+    await enqueue({ method: 'POST', path: '/v1/link/sessions/s-b', owner: B, id: 'b1' }, () => db);
+    await db.outbox.update('b1', { createdAt: 3 });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // Session A: the server rejects the first entry.
+    const blocked = await flush({
+      db: () => db,
+      owner: A,
+      scope: 'link',
+      http: makeHttp(async () => {
+        throw problem(409, 'SESSION_FINISHED');
+      }),
+    });
+    expect(blocked).toMatchObject({ status: 'blocked', entryId: 'a1', pending: 2 });
+    // Session B on the same device: its entry goes out.
+    const sent: string[] = [];
+    const result = await flush({
+      db: () => db,
+      owner: B,
+      scope: 'link',
+      http: makeHttp(async (_m, path) => {
+        sent.push(path);
+        return {};
+      }),
+    });
+    expect(result).toEqual({ status: 'done', sent: 1 });
+    expect(sent).toEqual(['/v1/link/sessions/s-b']);
+    error.mockRestore();
+  });
+
+  it('client B cannot discard an entry of client A', async () => {
+    await seedClientA();
+    await expect(discard('a1', { db: () => db, owner: B })).rejects.toThrow(/another session/);
+    expect(await db.outbox.get('a1')).toBeDefined();
+    await discard('a1', { db: () => db, owner: A });
+    expect(await db.outbox.get('a1')).toBeUndefined();
+  });
+
+  it('entries of client A go out when client A opens the link again', async () => {
+    await seedClientA();
+    const sent: string[] = [];
+    const http = makeHttp(async (_m, path) => {
+      sent.push(path);
+      return {};
+    });
+    await flush({ db: () => db, owner: B, scope: 'link', http });
+    expect(sent).toEqual([]);
+    expect(await flush({ db: () => db, owner: A, scope: 'link', http })).toEqual({
+      status: 'done',
+      sent: 2,
+    });
+  });
+
+  it('runs the flushes of two sessions separately', async () => {
+    await seedClientA();
+    await enqueue({ method: 'POST', path: '/b', owner: B, id: 'b1' }, () => db);
+    const request = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      return {};
+    });
+    const http = makeHttp(request);
+    const [ra, rb] = await Promise.all([
+      flush({ db: () => db, owner: A, scope: 'link', http }),
+      flush({ db: () => db, owner: B, scope: 'link', http }),
+    ]);
+    expect(ra).toEqual({ status: 'done', sent: 2 });
+    expect(rb).toEqual({ status: 'done', sent: 1 });
   });
 });
 

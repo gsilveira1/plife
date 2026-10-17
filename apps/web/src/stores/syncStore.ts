@@ -1,8 +1,20 @@
 /**
  * Online/offline state, the size of the outbox, and the result of the last flush.
+ * The container binds the outbox to the current link session (finding A2): a flush of the `link`
+ * scope sends only the entries of that session, with an http client that sends its token.
  */
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import type { FlushResult, OutboxDeps } from '../offline/outbox.ts';
+import type { HttpClient } from '../services/http.ts';
+import type { Telemetry } from '../services/telemetry.ts';
+
+export interface OutboxBinding {
+  /** Key of the link session that owns the new entries and that may send them, or null. */
+  owner: () => string | null;
+  /** Http client that sends with the token of the link session `owner`. */
+  httpFor: (owner: string) => HttpClient;
+  telemetry: Telemetry;
+}
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
 
@@ -12,12 +24,19 @@ export interface SyncState {
   status: SyncStatus;
   lastResult: FlushResult | null;
   lastSyncAt: number | null;
+  binding: OutboxBinding | null;
 }
 
 export interface SyncMutators {
   setOnline: (online: boolean) => void;
   setPendingCount: (count: number) => void;
   applyResult: (result: FlushResult) => void;
+  bindOutbox: (binding: OutboxBinding) => void;
+}
+
+export interface SyncSelectors {
+  /** Key of the link session that owns the outbox entries of this page, or null. */
+  outboxOwner: () => string | null;
 }
 
 export interface SyncActions {
@@ -28,7 +47,7 @@ export interface SyncActions {
   ) => Promise<FlushResult>;
 }
 
-export type SyncStore = SyncState & SyncMutators & SyncActions;
+export type SyncStore = SyncState & SyncMutators & SyncSelectors & SyncActions;
 
 export function createSyncStore(
   now: () => number = () => Date.now(),
@@ -39,6 +58,7 @@ export function createSyncStore(
     status: 'idle',
     lastResult: null,
     lastSyncAt: null,
+    binding: null,
 
     setOnline: (online) => set({ online, status: online ? get().status : 'offline' }),
     setPendingCount: (pendingCount) => set({ pendingCount }),
@@ -52,12 +72,23 @@ export function createSyncStore(
             : 'synced';
       set({ lastResult: result, pendingCount: pending, status, lastSyncAt: now() });
     },
+    bindOutbox: (binding) => set({ binding }),
+
+    outboxOwner: () => get().binding?.owner() ?? null,
 
     runFlush: async (flush, deps) => {
       set({ status: 'syncing' });
+      const binding = get().binding;
       try {
+        let bound: OutboxDeps = deps;
+        if (binding) {
+          if (deps.scope === 'link' && deps.owner === undefined) {
+            const owner = binding.owner();
+            bound = { ...bound, owner, http: owner ? binding.httpFor(owner) : deps.http };
+          }
+        }
         const result = await flush({
-          ...deps,
+          ...bound,
           onProgress: (pending) => set({ pendingCount: pending }),
         });
         get().applyResult(result);

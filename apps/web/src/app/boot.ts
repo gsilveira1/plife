@@ -34,6 +34,16 @@ export function bootIsland({ surface, outboxScope }: BootOptions): Container {
       container.syncStore.getState().runFlush(flush, { http: container.http, scope: outboxScope });
     startOutboxTriggers({ flush: runFlush });
     void registerBackgroundSync();
+    if (outboxScope === 'link') {
+      // The entries of a link session go out when that session becomes current (unlock on this page).
+      let owner = container.syncStore.getState().outboxOwner();
+      container.linkSessionStore.subscribe(() => {
+        const next = container.syncStore.getState().outboxOwner();
+        if (next === owner) return;
+        owner = next;
+        if (next) void runFlush();
+      });
+    }
   }
 
   window.addEventListener('pagehide', () => void container.telemetry.flush());

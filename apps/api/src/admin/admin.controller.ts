@@ -232,37 +232,39 @@ export class AdminExerciseLibraryController {
     return this.library.list(query);
   }
 
+  // A12: the writes record their audit row in the service transaction. `@Audited` is only for the reads.
   @RequirePermission('platform:exercise-library:manage')
-  @Audited('admin.exercise.create')
   @Post()
   @HttpCode(201)
+  @ApiOperation({ summary: 'Creates a platform exercise. Audit `admin.exercise.create`.' })
   @ApiCreatedResponse({ type: ExerciseDto })
-  create(@Body() body: SaveExerciseDto): Promise<Exercise> {
-    return this.library.create(body);
+  create(@Req() request: RequestWithPrincipal, @Body() body: SaveExerciseDto): Promise<Exercise> {
+    return this.library.create(adminOf(request), body);
   }
 
   @RequirePermission('platform:exercise-library:manage')
-  @Audited('admin.exercise.import')
   @Throttle({ default: AUTH_THROTTLE })
   @Post('import')
   @HttpCode(200)
   @ApiOperation({
-    summary: 'Runs the seed import (SEED_EXERCISES_FILE or the download) and returns the counts.',
+    summary:
+      'Runs the seed import (SEED_EXERCISES_FILE or the download) and returns the counts. Audit `admin.exercise.import`.',
   })
   @ApiOkResponse({ type: ExerciseImportResultDto })
-  import(): Promise<ExerciseImportResult> {
-    return this.library.import();
+  import(@Req() request: RequestWithPrincipal): Promise<ExerciseImportResult> {
+    return this.library.import(adminOf(request));
   }
 
   @RequirePermission('platform:exercise-library:manage')
-  @Audited('admin.exercise.save')
   @Put(':id')
+  @ApiOperation({ summary: 'Saves a platform exercise. Audit `admin.exercise.save`.' })
   @ApiOkResponse({ type: ExerciseDto })
   update(
+    @Req() request: RequestWithPrincipal,
     @Param('id', ParseUUIDPipe) exerciseId: string,
     @Body() body: SaveExerciseDto,
   ): Promise<Exercise> {
-    return this.library.update(exerciseId, body);
+    return this.library.update(adminOf(request), exerciseId, body);
   }
 }
 

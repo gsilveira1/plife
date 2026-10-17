@@ -5,7 +5,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer } from '@nestjs/core';
 import { generate } from 'otplib';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { createTestApp, createTestDatabase, insertClient, registerTrainer } from './harness';
 import type { TestApp, TestDatabase } from './harness';
 
@@ -472,6 +472,45 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
     expect(count).toBe(21);
     const audit = await db.owner.auditLog.findFirst({ where: { action: 'admin.exercise.import' } });
     expect(audit?.actorId).toBe(admin.userId);
+  });
+
+  it('A12: a failed audit insert rolls back the library write (create, save, import)', async () => {
+    const { AuditService } = await import('../../src/audit/audit.service.js');
+    const audit = app.app.get(AuditService);
+    const sample = await db.owner.exercise.findFirstOrThrow({
+      where: { tenantId: null, source: { not: null } },
+    });
+    await request(app.http)
+      .put(`/v1/admin/exercise-library/${sample.id}`)
+      .set(asAdmin())
+      .send({ name: 'Nome antes da falha', primaryMuscles: sample.primaryMuscles })
+      .expect(200);
+    const original = audit.record.bind(audit);
+    const spy = vi.spyOn(audit, 'record').mockImplementation(async (entry, tx) => {
+      if (entry.action.startsWith('admin.exercise.') && !entry.action.endsWith('.read')) {
+        throw new Error('audit insert failed');
+      }
+      return original(entry, tx);
+    });
+    try {
+      await request(app.http)
+        .post('/v1/admin/exercise-library')
+        .set(asAdmin())
+        .send({ name: 'Exercício sem auditoria' })
+        .expect(500);
+      await request(app.http)
+        .put(`/v1/admin/exercise-library/${sample.id}`)
+        .set(asAdmin())
+        .send({ name: 'Nome sem auditoria', primaryMuscles: sample.primaryMuscles })
+        .expect(500);
+      await request(app.http).post('/v1/admin/exercise-library/import').set(asAdmin()).expect(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await db.owner.exercise.count({ where: { name: 'Exercício sem auditoria' } })).toBe(0);
+    // Neither the failed save nor the failed import changed the row.
+    const row = await db.owner.exercise.findUniqueOrThrow({ where: { id: sample.id } });
+    expect(row.name).toBe('Nome antes da falha');
   });
 
   it('saves a new version of the platform anamnesis template', async () => {

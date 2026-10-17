@@ -35,10 +35,19 @@ export async function loadExerciseRows(
  * Upserts the platform rows by `(source, sourceId)`, like the seed. A bad row never stops the import:
  * it is counted and logged with its index (no content).
  */
+export interface ImportOptions {
+  /**
+   * True inside a transaction: an upsert error stops the import and goes to the caller.
+   * PostgreSQL refuses each statement after an error in a transaction, so the import cannot continue.
+   */
+  stopOnDatabaseError?: boolean;
+}
+
 export async function importExerciseRows(
   db: Pick<PrismaClient, 'exercise'>,
   rows: RawExercise[],
   logger: ImportLogger,
+  options: ImportOptions = {},
 ): Promise<ExerciseImportResult> {
   const report: ExerciseImportResult = {
     total: rows.length,
@@ -64,6 +73,7 @@ export async function importExerciseRows(
       });
       report.imported += 1;
     } catch (error) {
+      if (options.stopOnDatabaseError) throw error;
       report.rejected += 1;
       logger.warn({ index, err: error }, 'exercise import: upsert failed');
     }

@@ -1,0 +1,17 @@
+---
+/**
+ * Trainer area. One static page (`/app/index.html`) serves every `/app/*` path; the island routes
+ * client-side. The dev server and nginx rewrite the sub-paths here (`src/utils/spaFallback.ts`).
+ */
+import Base from '../../layouts/Base.astro';
+import TrainerApp from '../../islands/TrainerApp.tsx';
+import { ptBR } from '../../i18n/pt-BR.ts';
+
+export function getStaticPaths() {
+  return [{ params: { route: undefined } }];
+}
+---
+
+<Base title={ptBR.trainer.shellTitle} area="trainer" noindex>
+  <TrainerApp client:only="react" />
+</Base>

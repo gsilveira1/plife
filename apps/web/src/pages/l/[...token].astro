@@ -1,0 +1,17 @@
+---
+/**
+ * Client page (`/l/:token`). The token is read in the browser; the page itself is static and has no
+ * manifest link: the island injects the per-link manifest after the unlock (section 6.4).
+ */
+import Base from '../../layouts/Base.astro';
+import ClientApp from '../../islands/ClientApp.tsx';
+import { ptBR } from '../../i18n/pt-BR.ts';
+
+export function getStaticPaths() {
+  return [{ params: { token: undefined } }];
+}
+---
+
+<Base title={ptBR.link.workoutTitle} area="client" manifest={false} noindex>
+  <ClientApp client:only="react" />
+</Base>

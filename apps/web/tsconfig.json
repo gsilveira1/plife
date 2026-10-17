@@ -1,0 +1,15 @@
+{
+  "extends": "@personallife/config/tsconfig.browser.json",
+  "compilerOptions": {
+    "types": ["astro/client"],
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "baseUrl": ".",
+    "paths": { "@/*": ["src/*"] }
+  },
+  "include": ["src", "astro.config.mjs", "vitest.config.ts", ".astro/types.d.ts"],
+  "exclude": ["dist", "node_modules"]
+}

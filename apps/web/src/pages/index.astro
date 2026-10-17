@@ -1,0 +1,46 @@
+---
+import Base from '../layouts/Base.astro';
+import { ptBR } from '../i18n/pt-BR.ts';
+const L = ptBR.landing;
+---
+
+<Base title={L.heroTitle}>
+  <main id="main" class="mx-auto flex w-full max-w-3xl flex-col gap-12 px-4 py-10">
+    <header class="flex items-center justify-between">
+      <span class="text-xl font-bold text-primary">{ptBR.app.name}</span>
+      <a href="/login" class="inline-flex min-h-11 items-center rounded-card border border-border px-4 font-semibold text-text">{L.ctaLogin}</a>
+    </header>
+    <section class="flex flex-col gap-4">
+      <h1 class="text-3xl font-bold text-text sm:text-4xl">{L.heroTitle}</h1>
+      <p class="text-lg text-text-muted">{L.heroBody}</p>
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <a href="/register" class="inline-flex min-h-14 items-center justify-center rounded-card bg-primary px-6 text-lg font-semibold text-primary-fg">{L.ctaRegister}</a>
+        <a href="/login" class="inline-flex min-h-14 items-center justify-center rounded-card bg-primary-soft px-6 text-lg font-semibold text-primary-soft-fg">{L.ctaLogin}</a>
+      </div>
+    </section>
+    <section aria-label={ptBR.app.name} class="grid gap-4 sm:grid-cols-3">
+      <article class="rounded-card border border-border bg-surface-raised p-4">
+        <h2 class="font-semibold text-text">{L.featureOffline}</h2>
+        <p class="text-sm text-text-muted">{L.featureOfflineBody}</p>
+      </article>
+      <article class="rounded-card border border-border bg-surface-raised p-4">
+        <h2 class="font-semibold text-text">{L.featureLink}</h2>
+        <p class="text-sm text-text-muted">{L.featureLinkBody}</p>
+      </article>
+      <article class="rounded-card border border-border bg-surface-raised p-4">
+        <h2 class="font-semibold text-text">{L.featureAssess}</h2>
+        <p class="text-sm text-text-muted">{L.featureAssessBody}</p>
+      </article>
+    </section>
+    <section id="sobre" aria-labelledby="about-title" class="flex flex-col gap-3">
+      <h2 id="about-title" class="text-2xl font-bold text-text">{L.aboutTitle}</h2>
+      <p class="text-text-muted">{L.aboutBody}</p>
+      <h3 class="text-lg font-semibold text-text">{L.creditsTitle}</h3>
+      <p class="text-text-muted">
+        {L.creditsExercises.replace('{name}', 'free-exercise-db')}
+        <a href="https://github.com/yuhonas/free-exercise-db" rel="noopener noreferrer" target="_blank" class="font-medium text-primary underline">{L.creditsLink}</a>
+      </p>
+    </section>
+    <footer class="text-sm text-text-muted">{ptBR.app.version.replace('{version}', import.meta.env.PUBLIC_APP_VERSION ?? '0.0.0')}</footer>
+  </main>
+</Base>

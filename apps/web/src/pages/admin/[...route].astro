@@ -1,0 +1,13 @@
+---
+import Base from '../../layouts/Base.astro';
+import AdminApp from '../../islands/AdminApp.tsx';
+import { ptBR } from '../../i18n/pt-BR.ts';
+
+export function getStaticPaths() {
+  return [{ params: { route: undefined } }];
+}
+---
+
+<Base title={ptBR.admin.shellTitle} area="admin" noindex>
+  <AdminApp client:only="react" />
+</Base>

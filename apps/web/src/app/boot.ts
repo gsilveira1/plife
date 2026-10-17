@@ -1,0 +1,41 @@
+/**
+ * Boot sequence shared by the islands: container, theme, telemetry, online events, PWA, and outbox triggers.
+ */
+import { startOutboxTriggers, flush, registerBackgroundSync } from '../offline/outbox.ts';
+import { bootContainer, type Container } from '../services/container.ts';
+import type { Surface } from '../services/telemetry.ts';
+import { applyThemeToDocument } from '../stores/uiStore.ts';
+import { bindOnlineEvents } from '../stores/syncStore.ts';
+import { registerPwa } from './pwa.ts';
+
+export interface BootOptions {
+  surface: Surface;
+  /** Only the client page flushes the link outbox; the trainer area flushes the user outbox. */
+  outboxScope?: 'link' | 'user';
+}
+
+const booted = new Set<Surface>();
+
+export function bootIsland({ surface, outboxScope }: BootOptions): Container {
+  const container = bootContainer(surface);
+  if (booted.has(surface)) return container;
+  booted.add(surface);
+
+  applyThemeToDocument(container.uiStore.getState().theme);
+  container.telemetry.trackEvent('boot', {
+    route: window.location.pathname.replace(/\/l\/.+/, '/l/[token]'),
+  });
+  container.telemetry.trackWebVitals();
+  bindOnlineEvents(container.syncStore);
+  void registerPwa(container.uiStore, container.telemetry);
+
+  if (outboxScope) {
+    const runFlush = () =>
+      container.syncStore.getState().runFlush(flush, { http: container.http, scope: outboxScope });
+    startOutboxTriggers({ flush: runFlush });
+    void registerBackgroundSync();
+  }
+
+  window.addEventListener('pagehide', () => void container.telemetry.flush());
+  return container;
+}

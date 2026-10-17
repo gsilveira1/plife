@@ -1,0 +1,55 @@
+---
+/**
+ * Base document of every page. The theme is applied before paint from localStorage to avoid a flash.
+ * `area` sets the hue of the surface (tokens.css). `manifest` adds the static app manifest of the
+ * trainer/admin app; the client page injects its per-link manifest after the unlock (section 6.4).
+ */
+import '../styles/global.css';
+import { pwaInfo } from 'virtual:pwa-info';
+import { ptBR } from '../i18n/pt-BR.ts';
+
+interface Props {
+  title: string;
+  description?: string;
+  area?: 'trainer' | 'admin' | 'client';
+  manifest?: boolean;
+  noindex?: boolean;
+}
+
+const { title, description = ptBR.app.tagline, area = 'trainer', manifest = true, noindex = false } = Astro.props;
+---
+
+<!doctype html>
+<html lang="pt-BR" data-area={area} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title} · {ptBR.app.name}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="hsl(214 70% 26%)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content={ptBR.app.name} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {area === 'client' && <meta name="referrer" content="no-referrer" />}
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    {manifest && pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}
+    <script is:inline>
+      // Applies the stored theme before the first paint. Mirrors `readStoredTheme` in uiStore.ts.
+      (function () {
+        try {
+          var stored = localStorage.getItem('personallife:theme');
+          var dark = stored === 'dark' || ((stored === 'system' || stored === null) && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        } catch (error) {
+          console.warn('[theme] cannot read the stored theme', error);
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

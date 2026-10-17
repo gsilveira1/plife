@@ -7,7 +7,7 @@
 #   DATABASE_URL           postgresql://personallife_app:<pw>@personallife-pgbouncer.internal:5432/personallife
 #   DATABASE_URL_MIGRATE   postgresql://personallife_admin:<pw>@personallife-db.internal:5432/personallife
 #   DATABASE_URL_ADMIN     same role as DATABASE_URL_MIGRATE
-#   JWT_ACCESS_SECRET, JWT_LINK_SECRET, ENCRYPTION_MASTER_KEY
+#   JWT_PRIVATE_KEY, JWT_PUBLIC_KEY (RS256 PEM, one line with \n), JWT_ISSUER, ENCRYPTION_MASTER_KEY
 #   SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD (only for the first seed)
 
 app = "personallife-api"

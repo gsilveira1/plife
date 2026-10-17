@@ -47,9 +47,9 @@ runs:
           echo "DATABASE_URL=postgresql://personallife_app:ci-app@127.0.0.1:${PG_PORT}/personallife"
           echo "DATABASE_URL_MIGRATE=postgresql://personallife_admin:ci-admin@127.0.0.1:${PG_PORT}/personallife"
           echo "DATABASE_URL_ADMIN=postgresql://personallife_admin:ci-admin@127.0.0.1:${PG_PORT}/personallife"
-          echo "JWT_ACCESS_SECRET=ci-only-access-secret-0123456789abcdef0123456789"
-          echo "JWT_LINK_SECRET=ci-only-link-secret-0123456789abcdef0123456789ab"
-          echo "ENCRYPTION_MASTER_KEY=Y2ktb25seS1tYXN0ZXIta2V5LTAxMjM0NTY3ODlhYmNkZWY="
+          echo "JWT_ISSUER=personallife-ci"
+          # RS256 key pair and master key, generated for this run only.
+          pnpm --silent --filter @personallife/api gen:keys | sed -E 's/^([A-Z_]+)="(.*)"$/\1=\2/'
           echo "PUBLIC_WEB_URL=http://127.0.0.1:4321"
           echo "CORS_ALLOWED_ORIGINS=http://127.0.0.1:4321"
           echo "SEED_ADMIN_EMAIL=admin@ci.personallife.test"

@@ -45,14 +45,14 @@ The entrypoint refuses to start the production database without the WAL-G secret
 
 ### `personallife-api`
 
-| Secret                                    | Value                                                                                               |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                            | `postgresql://personallife_app:<APP_DB_PASSWORD>@personallife-pgbouncer.internal:5432/personallife` |
-| `DATABASE_URL_MIGRATE`                    | `postgresql://personallife_admin:<ADMIN_DB_PASSWORD>@personallife-db.internal:5432/personallife`    |
-| `DATABASE_URL_ADMIN`                      | The same value as `DATABASE_URL_MIGRATE`.                                                           |
-| `JWT_ACCESS_SECRET`, `JWT_LINK_SECRET`    | Random values of at least 32 bytes.                                                                 |
-| `ENCRYPTION_MASTER_KEY`                   | Master key of the envelope encryption (section 12.3). Random, 32 bytes, base64.                     |
-| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Only for the first seed. Remove them after the seed.                                                |
+| Secret                                    | Value                                                                                                |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                            | `postgresql://personallife_app:<APP_DB_PASSWORD>@personallife-pgbouncer.internal:5432/personallife`  |
+| `DATABASE_URL_MIGRATE`                    | `postgresql://personallife_admin:<ADMIN_DB_PASSWORD>@personallife-db.internal:5432/personallife`     |
+| `DATABASE_URL_ADMIN`                      | The same value as `DATABASE_URL_MIGRATE`.                                                            |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`       | RS256 PEM keys on one line with `\n`. Generate them with `pnpm --filter @personallife/api gen:keys`. |
+| `ENCRYPTION_MASTER_KEY`                   | Master key of the envelope encryption (section 12.3). Random, 32 bytes, base64.                      |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Only for the first seed. Remove them after the seed.                                                 |
 
 ### `personallife-collector`
 

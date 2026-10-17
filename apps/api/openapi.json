@@ -10,9 +10,7 @@
             "description": ""
           }
         },
-        "tags": [
-          "health"
-        ]
+        "tags": ["health"]
       }
     },
     "/health/ready": {
@@ -24,9 +22,7 @@
             "description": ""
           }
         },
-        "tags": [
-          "health"
-        ]
+        "tags": ["health"]
       }
     },
     "/v1/auth/register": {
@@ -66,9 +62,7 @@
           }
         },
         "summary": "Creates the trainer account and the tenant (RN04)",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/login": {
@@ -108,9 +102,7 @@
           }
         },
         "summary": "Login with e-mail and password. MFA users receive an mfaToken. A platform user without MFA gets 403 MFA_REQUIRED with an mfaToken for the setup.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/mfa/verify": {
@@ -149,9 +141,7 @@
             }
           }
         },
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/mfa/setup": {
@@ -185,9 +175,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/mfa/enable": {
@@ -232,9 +220,7 @@
           }
         ],
         "summary": "Confirms the TOTP code, enables MFA, and returns a full session",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/refresh": {
@@ -264,9 +250,7 @@
           }
         },
         "summary": "Rotates the refresh cookie and returns a new access token",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/logout": {
@@ -288,9 +272,7 @@
             }
           }
         },
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password/forgot": {
@@ -323,9 +305,7 @@
           }
         },
         "summary": "Always 202. Sends a reset e-mail when the account exists. Alias: POST /v1/auth/password-reset.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password-reset": {
@@ -358,9 +338,7 @@
           }
         },
         "summary": "Always 202. Sends a reset e-mail when the account exists. Alias: POST /v1/auth/password-reset.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password/reset": {
@@ -393,9 +371,7 @@
           }
         },
         "summary": "Sets a new password with the e-mailed token. Alias: POST /v1/auth/password-reset/confirm.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password-reset/confirm": {
@@ -428,9 +404,7 @@
           }
         },
         "summary": "Sets a new password with the e-mailed token. Alias: POST /v1/auth/password-reset/confirm.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password": {
@@ -467,9 +441,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/me": {
@@ -503,9 +475,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/clients/{id}/link": {
@@ -549,9 +519,7 @@
           }
         ],
         "summary": "Creates or regenerates the CLIENT link. The plain URL is returned only here.",
-        "tags": [
-          "magic-links"
-        ]
+        "tags": ["magic-links"]
       }
     },
     "/v1/links/{id}": {
@@ -587,9 +555,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "magic-links"
-        ]
+        "tags": ["magic-links"]
       }
     },
     "/v1/clients/{id}/pin": {
@@ -636,9 +602,7 @@
           }
         ],
         "summary": "Sets the six-digit PIN. Resets the failure counter and ends the open link sessions.",
-        "tags": [
-          "magic-links"
-        ]
+        "tags": ["magic-links"]
       }
     },
     "/v1/link/unlock": {
@@ -678,9 +642,7 @@
           }
         },
         "summary": "Validates the URL token and the PIN. Returns the 30-day link session.",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/link/consent": {
@@ -718,9 +680,7 @@
           }
         ],
         "summary": "Accepts the terms and the health data consent (RN20)",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/link/manifest.webmanifest": {
@@ -764,9 +724,7 @@
           }
         ],
         "summary": "Manifest of the installed page, scoped to /l/<token> (section 6.4)",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/users/me": {
@@ -800,9 +758,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "users"
-        ]
+        "tags": ["users"]
       },
       "put": {
         "operationId": "UsersController_update",
@@ -844,9 +800,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "users"
-        ]
+        "tags": ["users"]
       }
     }
   },
@@ -903,20 +857,14 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "path",
-                "message"
-              ]
+              "required": ["path", "message"]
             }
           },
           "traceId": {
             "type": "string"
           }
         },
-        "required": [
-          "title",
-          "status"
-        ]
+        "required": ["title", "status"]
       },
       "RegisterDto": {
         "type": "object",
@@ -947,12 +895,7 @@
             "minLength": 1
           }
         },
-        "required": [
-          "name",
-          "email",
-          "password",
-          "acceptedTermsVersion"
-        ]
+        "required": ["name", "email", "password", "acceptedTermsVersion"]
       },
       "TokenResponseDto": {
         "type": "object",
@@ -994,20 +937,11 @@
                       "nullable": true
                     },
                     "tenantName": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": ["string", "null"]
                     },
                     "plan": {
                       "type": "string",
-                      "enum": [
-                        "FREE",
-                        "START",
-                        "PRO",
-                        "STUDIO",
-                        null
-                      ],
+                      "enum": ["FREE", "START", "PRO", "STUDIO", null],
                       "nullable": true
                     },
                     "roleKey": {
@@ -1015,19 +949,10 @@
                     },
                     "roleScope": {
                       "type": "string",
-                      "enum": [
-                        "PLATFORM",
-                        "TENANT"
-                      ]
+                      "enum": ["PLATFORM", "TENANT"]
                     }
                   },
-                  "required": [
-                    "tenantId",
-                    "tenantName",
-                    "plan",
-                    "roleKey",
-                    "roleScope"
-                  ]
+                  "required": ["tenantId", "tenantName", "plan", "roleKey", "roleScope"]
                 }
               },
               "permissions": {
@@ -1054,11 +979,7 @@
             ]
           }
         },
-        "required": [
-          "accessToken",
-          "expiresIn",
-          "user"
-        ]
+        "required": ["accessToken", "expiresIn", "user"]
       },
       "LoginDto": {
         "type": "object",
@@ -1075,10 +996,7 @@
             "maxLength": 128
           }
         },
-        "required": [
-          "email",
-          "password"
-        ]
+        "required": ["email", "password"]
       },
       "LoginResponseDto": {
         "oneOf": [
@@ -1087,9 +1005,7 @@
             "properties": {
               "mfaRequired": {
                 "type": "boolean",
-                "enum": [
-                  false
-                ]
+                "enum": [false]
               },
               "accessToken": {
                 "type": "string"
@@ -1128,20 +1044,11 @@
                           "nullable": true
                         },
                         "tenantName": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "plan": {
                           "type": "string",
-                          "enum": [
-                            "FREE",
-                            "START",
-                            "PRO",
-                            "STUDIO",
-                            null
-                          ],
+                          "enum": ["FREE", "START", "PRO", "STUDIO", null],
                           "nullable": true
                         },
                         "roleKey": {
@@ -1149,19 +1056,10 @@
                         },
                         "roleScope": {
                           "type": "string",
-                          "enum": [
-                            "PLATFORM",
-                            "TENANT"
-                          ]
+                          "enum": ["PLATFORM", "TENANT"]
                         }
                       },
-                      "required": [
-                        "tenantId",
-                        "tenantName",
-                        "plan",
-                        "roleKey",
-                        "roleScope"
-                      ]
+                      "required": ["tenantId", "tenantName", "plan", "roleKey", "roleScope"]
                     }
                   },
                   "permissions": {
@@ -1188,30 +1086,20 @@
                 ]
               }
             },
-            "required": [
-              "mfaRequired",
-              "accessToken",
-              "expiresIn",
-              "user"
-            ]
+            "required": ["mfaRequired", "accessToken", "expiresIn", "user"]
           },
           {
             "type": "object",
             "properties": {
               "mfaRequired": {
                 "type": "boolean",
-                "enum": [
-                  true
-                ]
+                "enum": [true]
               },
               "mfaToken": {
                 "type": "string"
               }
             },
-            "required": [
-              "mfaRequired",
-              "mfaToken"
-            ]
+            "required": ["mfaRequired", "mfaToken"]
           }
         ]
       },
@@ -1227,10 +1115,7 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": [
-          "mfaToken",
-          "code"
-        ]
+        "required": ["mfaToken", "code"]
       },
       "MfaSetupResponseDto": {
         "type": "object",
@@ -1242,10 +1127,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "otpauthUrl",
-          "secret"
-        ]
+        "required": ["otpauthUrl", "secret"]
       },
       "MfaEnableDto": {
         "type": "object",
@@ -1255,9 +1137,7 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": [
-          "code"
-        ]
+        "required": ["code"]
       },
       "PasswordResetRequestDto": {
         "type": "object",
@@ -1269,9 +1149,7 @@
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           }
         },
-        "required": [
-          "email"
-        ]
+        "required": ["email"]
       },
       "PasswordResetConfirmDto": {
         "type": "object",
@@ -1286,10 +1164,7 @@
             "maxLength": 128
           }
         },
-        "required": [
-          "token",
-          "password"
-        ]
+        "required": ["token", "password"]
       },
       "ChangePasswordDto": {
         "type": "object",
@@ -1304,10 +1179,7 @@
             "maxLength": 128
           }
         },
-        "required": [
-          "currentPassword",
-          "newPassword"
-        ]
+        "required": ["currentPassword", "newPassword"]
       },
       "AuthUserDto": {
         "type": "object",
@@ -1338,20 +1210,11 @@
                   "nullable": true
                 },
                 "tenantName": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 },
                 "plan": {
                   "type": "string",
-                  "enum": [
-                    "FREE",
-                    "START",
-                    "PRO",
-                    "STUDIO",
-                    null
-                  ],
+                  "enum": ["FREE", "START", "PRO", "STUDIO", null],
                   "nullable": true
                 },
                 "roleKey": {
@@ -1359,19 +1222,10 @@
                 },
                 "roleScope": {
                   "type": "string",
-                  "enum": [
-                    "PLATFORM",
-                    "TENANT"
-                  ]
+                  "enum": ["PLATFORM", "TENANT"]
                 }
               },
-              "required": [
-                "tenantId",
-                "tenantName",
-                "plan",
-                "roleKey",
-                "roleScope"
-              ]
+              "required": ["tenantId", "tenantName", "plan", "roleKey", "roleScope"]
             }
           },
           "permissions": {
@@ -1387,15 +1241,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "id",
-          "email",
-          "name",
-          "mfaEnabled",
-          "memberships",
-          "permissions",
-          "tenantId"
-        ]
+        "required": ["id", "email", "name", "mfaEnabled", "memberships", "permissions", "tenantId"]
       },
       "LinkCreatedDto": {
         "type": "object",
@@ -1415,10 +1261,7 @@
               },
               "type": {
                 "type": "string",
-                "enum": [
-                  "CLIENT",
-                  "ANAMNESIS"
-                ]
+                "enum": ["CLIENT", "ANAMNESIS"]
               },
               "anamnesisId": {
                 "type": "string",
@@ -1471,10 +1314,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "link",
-          "url"
-        ]
+        "required": ["link", "url"]
       },
       "SetPinDto": {
         "type": "object",
@@ -1484,9 +1324,7 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": [
-          "pin"
-        ]
+        "required": ["pin"]
       },
       "UnlockDto": {
         "type": "object",
@@ -1501,10 +1339,7 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": [
-          "token",
-          "pin"
-        ]
+        "required": ["token", "pin"]
       },
       "UnlockResponseDto": {
         "type": "object",
@@ -1519,10 +1354,7 @@
           },
           "linkType": {
             "type": "string",
-            "enum": [
-              "CLIENT",
-              "ANAMNESIS"
-            ]
+            "enum": ["CLIENT", "ANAMNESIS"]
           },
           "scopes": {
             "type": "array",
@@ -1547,17 +1379,10 @@
               },
               "modality": {
                 "type": "string",
-                "enum": [
-                  "PRESENCIAL",
-                  "CONSULTORIA",
-                  "HIBRIDO"
-                ]
+                "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
               }
             },
-            "required": [
-              "firstName",
-              "modality"
-            ]
+            "required": ["firstName", "modality"]
           },
           "consentRequired": {
             "type": "boolean"
@@ -1581,9 +1406,7 @@
         "properties": {
           "accepted": {
             "type": "boolean",
-            "enum": [
-              true
-            ]
+            "enum": [true]
           },
           "termsVersion": {
             "type": "string",
@@ -1591,16 +1414,10 @@
           },
           "healthDataConsent": {
             "type": "boolean",
-            "enum": [
-              true
-            ]
+            "enum": [true]
           }
         },
-        "required": [
-          "accepted",
-          "termsVersion",
-          "healthDataConsent"
-        ]
+        "required": ["accepted", "termsVersion", "healthDataConsent"]
       },
       "LinkManifestDto": {
         "type": "object",
@@ -1619,9 +1436,7 @@
           },
           "display": {
             "type": "string",
-            "enum": [
-              "standalone"
-            ]
+            "enum": ["standalone"]
           },
           "background_color": {
             "type": "string"
@@ -1647,11 +1462,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "src",
-                "sizes",
-                "type"
-              ]
+              "required": ["src", "sizes", "type"]
             }
           }
         },
@@ -1689,13 +1500,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
-        "required": [
-          "id",
-          "email",
-          "name",
-          "mfaEnabled",
-          "createdAt"
-        ]
+        "required": ["id", "email", "name", "mfaEnabled", "createdAt"]
       },
       "UpdateProfileDto": {
         "type": "object",
@@ -1706,9 +1511,7 @@
             "maxLength": 120
           }
         },
-        "required": [
-          "name"
-        ]
+        "required": ["name"]
       }
     }
   }

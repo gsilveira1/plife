@@ -82,7 +82,7 @@ export function ProgressPage({ container, clientId }: ProgressPageProps) {
         title={t('training.progressTitle')}
         subtitle={t('training.progressSubtitle')}
         leading={
-          <Link to={sessionsPath(clientId)} className="text-sm text-primary underline">
+          <Link to={sessionsPath(clientId)} className="inline-flex min-h-11 items-center text-sm text-primary underline">
             {t('training.backToSessions')}
           </Link>
         }

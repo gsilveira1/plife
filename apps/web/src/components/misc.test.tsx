@@ -117,6 +117,9 @@ describe('OfflineBanner', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Descartar registro' }));
     expect(onRetry).toHaveBeenCalled();
     expect(onDiscard).toHaveBeenCalled();
+    // Project rule: touch targets of 44 px or more (`min-h-11`).
+    for (const name of ['Tentar novamente', 'Descartar registro'])
+      expect(screen.getByRole('button', { name }).className).toContain('min-h-11');
     await expectNoA11yViolations(container);
   });
 });

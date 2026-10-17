@@ -40,7 +40,7 @@ export function AnamnesisDetailPage({ container, anamnesisId }: AnamnesisDetailP
         }
         leading={
           data && (
-            <Link to={anamnesesPath(data.clientId)} className="text-sm text-primary underline">
+            <Link to={anamnesesPath(data.clientId)} className="inline-flex min-h-11 items-center text-sm text-primary underline">
               {t('anamnesis.backToList')}
             </Link>
           )

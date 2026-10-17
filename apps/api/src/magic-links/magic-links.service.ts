@@ -12,6 +12,7 @@ import { PolicyService } from '../authz/policies';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { PIN_LOCK_POLICY, isLocked, retryAfterSeconds } from '../common/attempt-lock';
 import { Clock } from '../common/clock';
+import { PlatformConfigService } from '../common/platform-config.service';
 import {
   DomainError,
   ForbiddenError,
@@ -56,6 +57,7 @@ export class MagicLinksService {
     private readonly policies: PolicyService,
     private readonly clock: Clock,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly platformConfig: PlatformConfigService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -482,8 +484,7 @@ export class MagicLinksService {
 
   private async hasCurrentConsent(client: Client): Promise<boolean> {
     if (!client.consentAt) return false;
-    const config = await this.prisma.base.platformConfig.findUnique({ where: { key: 'default' } });
-    const termsVersion = (config?.value as { termsVersion?: string } | null)?.termsVersion;
+    const { termsVersion } = await this.platformConfig.get();
     if (!termsVersion) return true;
     return client.consentTermsVersion === termsVersion;
   }

@@ -316,6 +316,14 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
   });
 
   it('RN37: a config change applies the new limit and reads back', async () => {
+    // The dashboard reads the cached platform config. The save must remove the cached value (A5).
+    const tenantUser = await registerTrainer(app.http, 'config-cache');
+    const dashboardOf = () =>
+      request(app.http)
+        .get('/v1/dashboard')
+        .set({ Authorization: `Bearer ${tenantUser.accessToken}` })
+        .expect(200);
+    expect((await dashboardOf()).body.planLimit).toBe(5);
     const current = await request(app.http).get('/v1/admin/config').set(asAdmin()).expect(200);
     expect(current.body.planLimits.FREE).toBe(5);
     const invalid = await request(app.http)
@@ -336,6 +344,7 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
     expect(updated.body).toEqual(next);
     const read = await request(app.http).get('/v1/admin/config').set(asAdmin()).expect(200);
     expect(read.body.planLimits.FREE).toBe(2);
+    expect((await dashboardOf()).body.planLimit).toBe(2);
     const row = await db.owner.platformConfig.findUniqueOrThrow({ where: { key: 'default' } });
     expect(row.value).toEqual(next);
     const audit = await db.owner.auditLog.findFirst({ where: { action: 'admin.config.change' } });

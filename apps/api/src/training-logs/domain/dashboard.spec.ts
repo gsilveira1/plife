@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clientsInactiveFor, planLimitOf } from './dashboard';
+import { clientsInactiveFor } from './dashboard';
 
 const now = new Date('2026-10-17T12:00:00Z');
 const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
@@ -41,18 +41,3 @@ describe('clientsInactiveFor (phase 5)', () => {
   });
 });
 
-describe('planLimitOf (RN37)', () => {
-  it('reads the limit of the plan from the platform config', () => {
-    const value = {
-      planLimits: { FREE: 3, START: 20, PRO: 60, STUDIO: null },
-      termsVersion: '2026-10',
-    };
-    expect(planLimitOf(value, 'FREE')).toBe(3);
-    expect(planLimitOf(value, 'STUDIO')).toBeNull();
-  });
-
-  it('falls back to the contract defaults when the config is unreadable', () => {
-    expect(planLimitOf(null, 'FREE')).toBe(5);
-    expect(planLimitOf({ planLimits: 'x' }, 'PRO')).toBe(60);
-  });
-});

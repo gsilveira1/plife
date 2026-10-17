@@ -1,5 +1,4 @@
-import { DEFAULT_PLAN_LIMITS, PlatformConfig } from '@personallife/contracts';
-import type { Plan, TrainerDashboard } from '@personallife/contracts';
+import type { TrainerDashboard } from '@personallife/contracts';
 
 export const INACTIVE_AFTER_DAYS = 14;
 export const SESSIONS_WINDOW_DAYS = 7;
@@ -31,11 +30,4 @@ export function clientsInactiveFor(
       name: client.name,
       lastSessionAt: last ? last.toISOString() : null,
     }));
-}
-
-/** RN37: the plan limit from the platform configuration row; the contract default when the row is unreadable. */
-export function planLimitOf(configValue: unknown, plan: Plan): number | null {
-  const parsed = PlatformConfig.safeParse(configValue);
-  if (parsed.success) return parsed.data.planLimits[plan];
-  return DEFAULT_PLAN_LIMITS[plan];
 }

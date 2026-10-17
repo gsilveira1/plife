@@ -18,6 +18,7 @@ import type {
 import { PolicyService } from '../authz/policies';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { Clock } from '../common/clock';
+import { PlatformConfigService } from '../common/platform-config.service';
 import {
   ConflictError,
   ForbiddenError,
@@ -30,7 +31,7 @@ import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { decodeSessionCursor, encodeSessionCursor } from './domain/cursor';
-import { clientsInactiveFor, planLimitOf, SESSIONS_WINDOW_DAYS } from './domain/dashboard';
+import { clientsInactiveFor, SESSIONS_WINDOW_DAYS } from './domain/dashboard';
 import { aggregateProgress } from './domain/progress';
 import type { ProgressSetRow } from './domain/progress';
 import {
@@ -75,6 +76,7 @@ export class TrainingLogsService {
     private readonly sheets: SheetReadRepository,
     private readonly policies: PolicyService,
     private readonly clock: Clock,
+    private readonly platformConfig: PlatformConfigService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -258,10 +260,11 @@ export class TrainingLogsService {
     const allIds = clients.map((c) => c.id);
     const activeIds = activeClients.map((c) => c.id);
 
-    const [tenant, config] = await Promise.all([
-      this.prisma.base.tenant.findUnique({ where: { id: tenantId }, select: { plan: true } }),
-      this.prisma.base.platformConfig.findUnique({ where: { key: 'default' } }),
-    ]);
+    const tenant = await this.prisma.base.tenant.findUnique({
+      where: { id: tenantId },
+      select: { plan: true },
+    });
+    const planLimit = await this.platformConfig.planLimitOf(tenant?.plan ?? 'FREE');
     const since = new Date(now.getTime() - SESSIONS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
     const [sessionsLast7Days, pendingAnamneses, activeSheets, lastSessions] = await Promise.all([
       db.trainingSession.count({ where: { clientId: { in: allIds }, startedAt: { gte: since } } }),
@@ -284,7 +287,7 @@ export class TrainingLogsService {
     return {
       activeClients: activeClients.length,
       inactiveClients: clients.length - activeClients.length,
-      planLimit: planLimitOf(config?.value, tenant?.plan ?? 'FREE'),
+      planLimit,
       sessionsLast7Days,
       pendingAnamneses,
       clientsWithoutActiveSheet: activeIds.filter((id) => !withSheet.has(id)).length,

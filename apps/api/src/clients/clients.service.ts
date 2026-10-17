@@ -15,6 +15,7 @@ import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
 import type { UserPrincipal } from '../authz/principal';
 import { Clock } from '../common/clock';
+import { PlatformConfigService } from '../common/platform-config.service';
 import {
   ConflictError,
   DomainError,
@@ -39,7 +40,7 @@ import {
 import type { ClientRow } from './clients.mapper';
 import { ClientsRepository } from './clients.repository';
 import { decodeClientCursor, encodeClientCursor } from './cursor';
-import { canActivateClient, planLimitOf } from './plan-limit';
+import { canActivateClient } from './plan-limit';
 import { listScope } from './visibility';
 
 /** Placeholder name of an anonymized client (section 9). */
@@ -63,6 +64,7 @@ export class ClientsService {
     private readonly clock: Clock,
     private readonly links: MagicLinksService,
     private readonly exports: ClientExportRegistry,
+    private readonly platformConfig: PlatformConfigService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -502,8 +504,7 @@ export class ClientsService {
     >`SELECT "plan" FROM "tenants" WHERE "id" = ${tenantId}::uuid FOR UPDATE`;
     const plan = rows[0]?.plan;
     if (!plan) throw new NotFoundError('Tenant not found');
-    const config = await tx.platformConfig.findUnique({ where: { key: 'default' } });
-    const limit = planLimitOf(config?.value, plan);
+    const limit = await this.platformConfig.planLimitOf(plan);
     const activeCount = await this.repository.countActive(tx);
     if (!canActivateClient(activeCount, limit)) {
       this.logger.info({ tenantId, plan, limit, activeCount }, 'plan limit reached (RN36)');

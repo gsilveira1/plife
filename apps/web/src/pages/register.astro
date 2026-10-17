@@ -1,0 +1,9 @@
+---
+import Base from '../layouts/Base.astro';
+import RegisterIsland from '../islands/RegisterIsland.tsx';
+import { ptBR } from '../i18n/pt-BR.ts';
+---
+
+<Base title={ptBR.auth.registerTitle}>
+  <RegisterIsland client:only="react" />
+</Base>

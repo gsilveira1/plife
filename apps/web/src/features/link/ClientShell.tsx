@@ -1,14 +1,4 @@
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Link,
-  Outlet,
-  RouterProvider,
-  useRouterState,
-} from '@tanstack/react-router';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { NavBar, type NavItem } from '../../components/NavBar.tsx';
 import { OfflineBanner } from '../../components/OfflineBanner.tsx';
@@ -32,12 +22,26 @@ export interface ClientShellProps {
   token: string;
 }
 
-function ShellFrame({ container, token }: ClientShellProps) {
+/** Tabs of the client page. The browser URL stays on `/l/<token>` (the installed PWA scope). */
+export type ClientTab = '/' | '/history' | '/assessments';
+
+function TabContent({ tab, container, token }: ClientShellProps & { tab: ClientTab }) {
+  if (tab === '/history') return <HistoryTab container={container} token={token} />;
+  if (tab === '/assessments') return <AssessmentsTab container={container} />;
+  return <WorkoutTab container={container} token={token} />;
+}
+
+/**
+ * Shell of the client page with the tabs Treino, Histórico, Avaliações (RN35). The tabs are local
+ * state, not a router: the page has three fixed views, and a router costs about 20 KB of gzipped
+ * JavaScript on the client page (finding A3).
+ */
+export function ClientShell({ container, token }: ClientShellProps) {
   const session = useLinkSession((s) => s.current());
   const leave = useLinkSession((s) => s.leave);
   const sync = useSync();
   const sheet = useLinkSheet(container, token);
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [pathname, setPathname] = useState<ClientTab>('/');
   const lastSyncAt = useSync((s) => s.lastSyncAt);
   const lastSent = useSync((s) => s.lastResult?.sent ?? 0);
 
@@ -58,6 +62,8 @@ function ShellFrame({ container, token }: ClientShellProps) {
   const showAssessments = entitlements
     ? entitlements.POSTURE_ASSESSMENT || entitlements.SKINFOLD_ASSESSMENT
     : false;
+  // Without the entitlement, the assessments tab does not exist: show the workout tab.
+  const visibleTab: ClientTab = pathname === '/assessments' && !showAssessments ? '/' : pathname;
   const items: NavItem[] = [
     { to: '/', label: t('nav.workout') },
     { to: '/history', label: t('nav.history') },
@@ -130,51 +136,27 @@ function ShellFrame({ container, token }: ClientShellProps) {
             body={t('link.noActiveSheetBody')}
           />
         )}
-        {sheet.data && sheet.data.sheet !== null && <Outlet />}
+        {sheet.data && sheet.data.sheet !== null && (
+          <TabContent tab={visibleTab} container={container} token={token} />
+        )}
       </main>
       <NavBar
         items={items}
-        currentPath={pathname}
+        currentPath={visibleTab}
         renderLink={(item, active, className) => (
-          <Link to={item.to} aria-current={active ? 'page' : undefined} className={className}>
+          <a
+            href={`#${item.to}`}
+            aria-current={active ? 'page' : undefined}
+            className={className}
+            onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+              event.preventDefault();
+              setPathname(item.to as ClientTab);
+            }}
+          >
             {item.label}
-          </Link>
+          </a>
         )}
       />
     </div>
   );
-}
-
-export function createClientRouter(container: Container, token: string) {
-  const rootRoute = createRootRoute({
-    component: () => <ShellFrame container={container} token={token} />,
-  });
-  const workoutRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/',
-    component: () => <WorkoutTab container={container} token={token} />,
-  });
-  const historyRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/history',
-    component: () => <HistoryTab container={container} token={token} />,
-  });
-  const assessmentsRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/assessments',
-    component: () => <AssessmentsTab container={container} />,
-  });
-  const routeTree = rootRoute.addChildren([workoutRoute, historyRoute, assessmentsRoute]);
-  // Memory history: the browser URL stays on `/l/<token>` (the installed PWA scope), tabs are internal.
-  return createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: ['/'] }),
-    defaultPreload: false,
-  });
-}
-
-/** Shell of the client page with the tabs Treino, Histórico, Avaliações (RN35). */
-export function ClientShell({ container, token }: ClientShellProps) {
-  const router = useMemo(() => createClientRouter(container, token), [container, token]);
-  return <RouterProvider router={router} />;
 }

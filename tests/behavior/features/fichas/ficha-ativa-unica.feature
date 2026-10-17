@@ -1,7 +1,6 @@
 # language: pt
-# Section 11.1 of the architecture. Marked @wip until wave 2 (feature/exercises-sheets)
-# delivers the sheets module. The default profile skips @wip scenarios.
-@fichas @wip
+# Section 11.1 of the architecture (RN08, RN09, RN11).
+@fichas
 Funcionalidade: Ficha ativa única
   Como treinador
   Quero que ativar uma ficha nova arquive a anterior
@@ -15,3 +14,10 @@ Funcionalidade: Ficha ativa única
     Quando o treinador ativa a ficha "Força" para "Ana"
     Então a ficha "Força" fica ativa
     E a ficha "Hipertrofia" fica arquivada no histórico
+
+  Cenário: Ficha arquivada é somente leitura
+    Dado que o cliente "Ana" tem a ficha "Hipertrofia" ativa
+    Quando o treinador ativa a ficha "Força" para "Ana"
+    E o treinador tenta alterar a ficha "Hipertrofia"
+    Então a alteração é recusada como somente leitura
+    E o cliente "Ana" tem exatamente uma ficha ativa

@@ -1,0 +1,27 @@
+# gitleaks configuration of PersonalLife.
+# The default rules of gitleaks apply. The allow-list covers the example files
+# and the sample data that contain values that look like secrets but are not.
+title = "PersonalLife"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Example environment files, sample seed data and lock files"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''infra/compose/\.env\.example$''',
+  '''(^|/)prisma/seeds?(/|\.)''',
+  '''apps/api/prisma/seeds?(/|\.)''',
+  '''tests/behavior/src/support/world\.ts$''',
+  '''\.github/actions/start-api/action\.yml$''',
+  '''pnpm-lock\.yaml$''',
+]
+regexes = [
+  '''change-me-[a-z-]+''',
+  '''ci-only-[a-z-]+''',
+  '''ci-(app|admin|postgres)''',
+  '''Bdd-trainer-password-1''',
+  '''Ci-admin-password-1''',
+]
+stopwords = ['example', 'placeholder', 'sample']

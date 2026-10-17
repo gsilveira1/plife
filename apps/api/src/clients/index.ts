@@ -14,4 +14,4 @@ export type {
   ClientExportContext,
   ClientExportSection,
 } from './client-export';
-export { canActivateClient, planLimitOf } from './plan-limit';
+export { canActivateClient } from './plan-limit';

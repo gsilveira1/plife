@@ -12,6 +12,7 @@ import { PolicyService } from '../authz/policies';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { PIN_LOCK_POLICY, isLocked, retryAfterSeconds } from '../common/attempt-lock';
 import { Clock } from '../common/clock';
+import { PlatformConfigService } from '../common/platform-config.service';
 import {
   DomainError,
   ForbiddenError,
@@ -56,6 +57,7 @@ export class MagicLinksService {
     private readonly policies: PolicyService,
     private readonly clock: Clock,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly platformConfig: PlatformConfigService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -349,22 +351,25 @@ export class MagicLinksService {
     clientId: string;
   }): Promise<LinkPrincipal> {
     const now = this.clock.now();
-    const db = this.prisma.forTenant(claims.tenantId);
-    const link = await db.magicLink.findUnique({
-      where: { id: claims.sub },
-      include: { client: true },
+    // One transaction for the read and the optional `lastUsedAt` write: one connection for each request (A4).
+    const link = await this.prisma.forTenant(claims.tenantId).$transaction(async (tx) => {
+      const row = await tx.magicLink.findUnique({
+        where: { id: claims.sub },
+        include: { client: true },
+      });
+      if (!row || row.clientId !== claims.clientId)
+        throw new UnauthenticatedError('Link is invalid', 'LINK_INVALID');
+      this.assertLinkUsable(row, row.client, now);
+      if (row.version !== claims.linkVersion)
+        throw new UnauthenticatedError('Link session is no longer valid', 'LINK_REVOKED');
+      if (
+        !row.lastUsedAt ||
+        now.getTime() - row.lastUsedAt.getTime() > LAST_USED_WRITE_INTERVAL_MS
+      ) {
+        await tx.magicLink.update({ where: { id: row.id }, data: { lastUsedAt: now } });
+      }
+      return row;
     });
-    if (!link || link.clientId !== claims.clientId)
-      throw new UnauthenticatedError('Link is invalid', 'LINK_INVALID');
-    this.assertLinkUsable(link, link.client, now);
-    if (link.version !== claims.linkVersion)
-      throw new UnauthenticatedError('Link session is no longer valid', 'LINK_REVOKED');
-    if (
-      !link.lastUsedAt ||
-      now.getTime() - link.lastUsedAt.getTime() > LAST_USED_WRITE_INTERVAL_MS
-    ) {
-      await db.magicLink.update({ where: { id: link.id }, data: { lastUsedAt: now } });
-    }
     return {
       kind: 'link',
       linkId: link.id,
@@ -482,8 +487,7 @@ export class MagicLinksService {
 
   private async hasCurrentConsent(client: Client): Promise<boolean> {
     if (!client.consentAt) return false;
-    const config = await this.prisma.base.platformConfig.findUnique({ where: { key: 'default' } });
-    const termsVersion = (config?.value as { termsVersion?: string } | null)?.termsVersion;
+    const { termsVersion } = await this.platformConfig.get();
     if (!termsVersion) return true;
     return client.consentTermsVersion === termsVersion;
   }

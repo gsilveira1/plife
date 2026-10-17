@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Clock } from '../../src/common/clock';
+import { PlatformConfigService } from '../../src/common/platform-config.service';
 import { createTestApp, createTestDatabase, registerTrainer } from './harness';
 import type { TestApp, TestDatabase, TrainerSession } from './harness';
 
@@ -30,6 +31,7 @@ interface ClientBody {
 describe('clients module (phase 1)', () => {
   let db: TestDatabase;
   let app: TestApp;
+  const platformConfig = () => app.app.get(PlatformConfigService);
   let owner: TrainerSession;
   const clock = new FakeClock();
 
@@ -372,12 +374,15 @@ describe('clients module (phase 1)', () => {
       where: { key: 'default' },
       data: { value: { ...value, planLimits: { ...value.planLimits, FREE: 6 } } },
     });
+    // The test writes the row directly, so it removes the cached value as the admin save does.
+    platformConfig().invalidate();
     await request(app.http)
       .put(`/v1/clients/${first.id}`)
       .set(auth(trainer.accessToken))
       .send({ status: 'ACTIVE', version: first.version + 1 })
       .expect(200);
     await db.owner.platformConfig.update({ where: { key: 'default' }, data: { value } });
+    platformConfig().invalidate();
     const seventh = await request(app.http)
       .post('/v1/clients')
       .set(auth(trainer.accessToken))

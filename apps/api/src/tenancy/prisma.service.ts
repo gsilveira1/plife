@@ -105,7 +105,10 @@ export class PrismaService implements OnModuleDestroy {
     private readonly context: TenantContext,
   ) {
     this.base = new PrismaClient({
-      adapter: new PrismaPg({ connectionString: config.DATABASE_URL }),
+      adapter: new PrismaPg({
+        connectionString: config.DATABASE_URL,
+        max: config.DATABASE_POOL_SIZE,
+      }),
     });
   }
 
@@ -142,7 +145,10 @@ export class PrismaService implements OnModuleDestroy {
     if (!this.adminClient) {
       if (!this.config.DATABASE_URL_ADMIN) throw new Error('DATABASE_URL_ADMIN is not configured');
       this.adminClient = new PrismaClient({
-        adapter: new PrismaPg({ connectionString: this.config.DATABASE_URL_ADMIN }),
+        adapter: new PrismaPg({
+          connectionString: this.config.DATABASE_URL_ADMIN,
+          max: this.config.DATABASE_POOL_SIZE,
+        }),
       });
     }
     return this.adminClient;

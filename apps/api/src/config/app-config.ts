@@ -25,6 +25,8 @@ const EnvSchema = z
     DATABASE_URL: z.string().min(1),
     /** Connection of the admin console: a LOGIN role that is a member of `personallife_admin` (BYPASSRLS). */
     DATABASE_URL_ADMIN: z.string().min(1).optional(),
+    /** Maximum connections of each pg pool of the API (the API pool and the admin pool). */
+    DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(1000).default(10),
     JWT_PRIVATE_KEY: pem,
     JWT_PUBLIC_KEY: pem,
     JWT_ISSUER: z.string().min(1).default('personallife'),

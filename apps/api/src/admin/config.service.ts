@@ -3,6 +3,7 @@ import { DEFAULT_PLAN_LIMITS, PlatformConfig } from '@personallife/contracts';
 import type { PlatformConfig as PlatformConfigType } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
+import { PlatformConfigService } from '../common/platform-config.service';
 import { getLogger } from '../telemetry/logger';
 import { PlatformPrisma } from './platform-prisma';
 
@@ -17,6 +18,7 @@ export class ConfigService {
   constructor(
     private readonly platform: PlatformPrisma,
     private readonly audit: AuditService,
+    private readonly platformConfig: PlatformConfigService,
   ) {}
 
   async get(): Promise<PlatformConfigType> {
@@ -49,6 +51,8 @@ export class ConfigService {
         tx,
       );
     });
+    // The tenant features read the new limits and terms version now, not after the TTL of the cache.
+    this.platformConfig.invalidate();
     this.logger.info({ termsVersion: input.termsVersion }, 'platform config changed');
     return this.get();
   }

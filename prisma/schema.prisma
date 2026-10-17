@@ -368,6 +368,8 @@ model Client {
   sessions        TrainingSession[]
 
   @@index([tenantId, trainerId, status])
+  /// Keyset order of the client list (`clients.repository.ts`: name, id).
+  @@index([tenantId, name, id])
   @@map("clients")
 }
 
@@ -612,6 +614,7 @@ model WorkoutExercise {
   notes       String?
 
   @@index([tenantId, workoutId])
+  @@index([tenantId, exerciseId])
   @@map("workout_exercises")
 }
 
@@ -638,6 +641,7 @@ model MagicLink {
 
   // The migration adds the partial unique index `one_valid_client_link_per_client` (RN18).
   @@index([tenantId, clientId, type])
+  @@index([tenantId, anamnesisId])
   @@map("magic_links")
 }
 
@@ -665,6 +669,8 @@ model TrainingSession {
 
   @@index([tenantId, clientId, startedAt])
   @@index([sheetId, finishedAt])
+  /// The RESTRICT foreign key to `workouts`: a workout delete checks this column.
+  @@index([workoutId])
   @@map("training_sessions")
 }
 

@@ -104,6 +104,12 @@ function setup(rows: SheetRow[], clients = [{ id: CLIENT, trainerId: TRAINER, de
     setStatus: vi.fn(async (_db: TenantTx, id: string, data: Partial<SheetRow>) => {
       store.set(id, { ...store.get(id)!, ...data });
     }),
+    archiveIfActive: vi.fn(async (_db: TenantTx, id: string, archivedAt: Date) => {
+      const row = store.get(id);
+      if (row?.status !== 'ACTIVE') return false;
+      store.set(id, { ...row, status: 'ARCHIVED', archivedAt });
+      return true;
+    }),
     create: vi.fn(
       async (
         _db: TenantTx,
@@ -276,6 +282,18 @@ describe('WorkoutSheetsService', () => {
         expect.objectContaining({ action: 'sheet.archive' }),
         expect.anything(),
       );
+    });
+
+    it('A13: refuses the archive when a concurrent request changed the sheet after the read', async () => {
+      const row = sheet({ status: 'ACTIVE' });
+      const { service, repository, audit } = setup([row]);
+      // The status guard of the write finds no ACTIVE row: a concurrent archive was first.
+      repository.archiveIfActive.mockResolvedValueOnce(false);
+      const error = await service.archive(trainer, row.id).catch((e) => e);
+      expect(error).toBeInstanceOf(ConflictError);
+      expect((error as ConflictError).code).toBe('SHEET_NOT_ACTIVE');
+      expect(repository.setStatus).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
     });
 
     it('deletes only a draft', async () => {

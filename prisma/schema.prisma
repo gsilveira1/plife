@@ -350,6 +350,8 @@ model Client {
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
   deletedAt            DateTime?
+  /// LGPD: set by the anonymization script after the retention window of a soft-deleted client.
+  anonymizedAt         DateTime?
 
   modalityHistory ClientModalityChange[]
   entitlements    ClientEntitlement[]

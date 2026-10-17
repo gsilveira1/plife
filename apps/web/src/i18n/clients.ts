@@ -69,6 +69,14 @@ export const clients = {
       'Seu plano {plan} permite até {limit} clientes ativos. Inative um cliente para liberar uma vaga ou mude de plano.',
     planLimitBodyNoLimit: 'Seu plano não permite ativar mais clientes agora.',
     planLimitLink: 'Conhecer os planos',
+    sections: {
+      label: 'Páginas do cliente',
+      sheets: 'Fichas',
+      sessions: 'Sessões',
+      progress: 'Progresso',
+      anamneses: 'Anamneses',
+      assessments: 'Avaliações',
+    },
     tabs: {
       label: 'Seções do cliente',
       data: 'Dados',

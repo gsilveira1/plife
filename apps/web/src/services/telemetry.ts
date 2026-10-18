@@ -62,6 +62,9 @@ const ALLOWED_KEYS = new Set([
   'media.cache.bytes',
   'media.cache.quota',
   'media.cache.persisted',
+  // A media file that did not load (R-A15): the kind (IMAGE, VIDEO, YOUTUBE) and the file role only.
+  'media.kind',
+  'media.role',
 ]);
 
 /** Keeps only allow-listed keys and redacts values that look like tokens or e-mails. */

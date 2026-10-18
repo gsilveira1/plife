@@ -25,6 +25,8 @@ export const exerciseMediaClient = {
     steps: 'Passo a passo',
     trainerNote: 'Observação do seu personal',
     credit: 'Crédito da mídia',
+    fallbackOffline: 'Mídia indisponível sem internet.',
+    fallbackFailed: 'Não foi possível carregar a mídia.',
     // Offline pre-download (section 15.5)
     offlineProgress: 'Baixando mídia para usar offline: {done} de {total}',
     offlineReady: 'Mídia pronta para usar offline',

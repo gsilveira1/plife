@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { cn } from '../../utils/cn.ts';
 import { inDisplayOrder, mediaAlt, thumbSourceOf, type DisplayMedia } from './media.ts';
+import { reportMediaLoadFailure, type MediaFileRole } from './mediaTelemetry.ts';
 import { MuscleIcon } from './MuscleIcon.tsx';
 
 export interface ExerciseMediaThumbProps {
@@ -16,6 +17,13 @@ export interface ExerciseMediaThumbProps {
 }
 
 const SIZE = { sm: 'size-10', md: 'size-14', lg: 'size-20' } as const;
+
+/** The file that `thumbSourceOf` gives for each kind. */
+const THUMB_ROLE: Record<DisplayMedia['kind'], MediaFileRole> = {
+  IMAGE: 'thumb',
+  VIDEO: 'poster',
+  YOUTUBE: 'youtube-thumb',
+};
 
 /** A play triangle on a dark disc, for video and YouTube items. */
 export function PlayBadge({ className }: { className?: string }) {
@@ -69,7 +77,10 @@ export function ExerciseMediaThumb({
             alt={decorative ? '' : mediaAlt(exerciseName, first?.caption)}
             loading="lazy"
             decoding="async"
-            onError={() => setFailedUrl(source.url)}
+            onError={() => {
+              if (first) reportMediaLoadFailure(source.url, first.kind, THUMB_ROLE[first.kind]);
+              setFailedUrl(source.url);
+            }}
             className="size-full object-cover"
           />
           {source.playable && <PlayBadge />}

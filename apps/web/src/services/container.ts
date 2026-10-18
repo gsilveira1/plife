@@ -137,6 +137,11 @@ export function setContainer(container: Container | null): void {
   current = container;
 }
 
+/** The booted container, or null before the boot (unit tests that render one component). */
+export function peekContainer(): Container | null {
+  return current;
+}
+
 export function getContainer(): Container {
   if (!current) throw new Error('Container is not booted. Call bootContainer(surface) first.');
   return current;

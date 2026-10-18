@@ -10,6 +10,8 @@ export interface HowToExercise {
   name: string;
   instructions: readonly string[];
   media: readonly DisplayMedia[];
+  /** The fallback icon of a media file that does not load highlights this region (section 15.5). */
+  primaryMuscles?: readonly string[] | null;
 }
 
 export interface HowToSheetProps {
@@ -120,7 +122,12 @@ export function HowToSheet({ exercise, notes, onClose }: HowToSheetProps) {
         </button>
       </header>
       <div className="flex flex-col gap-4 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <MediaViewer key={exercise.id} media={exercise.media} exerciseName={exercise.name} />
+        <MediaViewer
+          key={exercise.id}
+          media={exercise.media}
+          exerciseName={exercise.name}
+          primaryMuscles={exercise.primaryMuscles}
+        />
         {exercise.instructions.length > 0 && (
           <section aria-labelledby={`${titleId}-steps`}>
             <h3 id={`${titleId}-steps`} className="mb-1 font-semibold">

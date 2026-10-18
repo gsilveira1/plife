@@ -2,10 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setContainer, type Container } from '../../services/container.ts';
+import { noopTelemetry, type Telemetry } from '../../services/telemetry.ts';
 import { expectNoA11yViolations } from '../../test/axe.ts';
 import { imageMedia, repdbPair, variantUrl, videoMedia, youtubeMedia } from './fixtures.ts';
 import { HowToSheet, type HowToExercise } from './HowToSheet.tsx';
 import { ALTERNATE_MS } from './MediaViewer.tsx';
+import { resetMediaFailureReports } from './mediaTelemetry.ts';
 
 const originalMatchMedia = window.matchMedia;
 
@@ -40,6 +43,8 @@ function exercise(overrides: Partial<HowToExercise> = {}): HowToExercise {
 beforeEach(() => setReducedMotion(false));
 
 afterEach(() => {
+  setContainer(null);
+  resetMediaFailureReports();
   window.matchMedia = originalMatchMedia;
   setOnline(true);
   vi.useRealTimers();
@@ -185,6 +190,98 @@ describe('HowToSheet', () => {
     expect(screen.getByRole('button', { name: 'Pausar vídeo' })).toBeInTheDocument();
     play.mockRestore();
     warn.mockRestore();
+  });
+
+  describe('fallback when the media does not load (R-W3, section 15.5)', () => {
+    function withTelemetry(): Telemetry {
+      const telemetry = noopTelemetry();
+      setContainer({ telemetry } as unknown as Container);
+      return telemetry;
+    }
+    const failures = (telemetry: Telemetry) =>
+      telemetry.buffer.filter((event) => event.name === 'media.load_failed');
+
+    it('shows the muscle icon and a short text for an image, keeps the steps, and reports it one time', () => {
+      const telemetry = withTelemetry();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      act(() => setOnline(false));
+      const { container } = render(
+        <HowToSheet
+          exercise={exercise({ media: [imageMedia('a')], primaryMuscles: ['QUADRICEPS'] })}
+          onClose={() => undefined}
+        />,
+      );
+      const img = screen.getByRole('img', { name: 'Agachamento livre' });
+      fireEvent.error(img);
+      expect(screen.queryByRole('img', { name: 'Agachamento livre' })).toBeNull();
+      const fallback = container.querySelector('[data-media-fallback]')!;
+      expect(fallback).toHaveTextContent('Mídia indisponível sem internet.');
+      expect(fallback.querySelector('svg')).toHaveAttribute('data-region', 'lower');
+      expect(screen.getByRole('region', { name: 'Passo a passo' })).toBeInTheDocument();
+      expect(failures(telemetry)).toHaveLength(1);
+      expect(failures(telemetry)[0]?.attributes).toEqual(
+        expect.objectContaining({ 'media.kind': 'IMAGE', 'media.role': 'full' }),
+      );
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('shows the fallback for the start and end poses when one image does not load', () => {
+      withTelemetry();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { container } = render(
+        <HowToSheet exercise={exercise({ media: repdbPair('p') })} onClose={() => undefined} />,
+      );
+      fireEvent.error(container.querySelectorAll('img')[1]!);
+      expect(container.querySelector('[data-media-alternating] img')).toBeNull();
+      expect(container.querySelector('[data-media-fallback]')).toHaveTextContent(
+        'Não foi possível carregar a mídia.',
+      );
+    });
+
+    it('shows the fallback when the video does not load', () => {
+      const telemetry = withTelemetry();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { container } = render(
+        <HowToSheet exercise={exercise({ media: [videoMedia('v')] })} onClose={() => undefined} />,
+      );
+      fireEvent.error(container.querySelector('video')!);
+      expect(container.querySelector('video')).toBeNull();
+      expect(container.querySelector('[data-media-fallback]')).toBeInTheDocument();
+      expect(failures(telemetry)[0]?.attributes).toEqual(
+        expect.objectContaining({ 'media.kind': 'VIDEO', 'media.role': 'video' }),
+      );
+    });
+
+    it('removes a poster that does not load and shows the icon behind the video', () => {
+      const telemetry = withTelemetry();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      setReducedMotion(true);
+      const { container } = render(
+        <HowToSheet exercise={exercise({ media: [videoMedia('v')] })} onClose={() => undefined} />,
+      );
+      fireEvent.error(container.querySelector('img[data-poster-probe]')!);
+      const video = container.querySelector('video')!;
+      expect(video).not.toHaveAttribute('poster');
+      expect(container.querySelector('[data-poster-fallback] svg')).toBeInTheDocument();
+      // The video can still play: the play button stays.
+      expect(screen.getByRole('button', { name: 'Reproduzir vídeo' })).toBeInTheDocument();
+      expect(failures(telemetry)[0]?.attributes).toEqual(
+        expect.objectContaining({ 'media.kind': 'VIDEO', 'media.role': 'poster' }),
+      );
+    });
+
+    it('shows the fallback when a poster-only video item does not load', () => {
+      withTelemetry();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const item = videoMedia('v');
+      const posterOnly = { ...item, variants: { poster: item.variants!.poster! } };
+      const { container } = render(
+        <HowToSheet exercise={exercise({ media: [posterOnly] })} onClose={() => undefined} />,
+      );
+      fireEvent.error(screen.getByRole('img', { name: 'Agachamento livre' }));
+      expect(container.querySelector('[data-media-fallback]')).toBeInTheDocument();
+    });
   });
 
   it('moves between the images of the carousel with the buttons', async () => {

@@ -7,7 +7,7 @@ import { Skeleton } from '../../components/Skeleton.tsx';
 import { t, tError } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
-import { priceLabel } from './format.ts';
+import { clientsCountLabel, priceLabel, resultsLabel } from './format.ts';
 import type { ServicePlansNav } from './nav.ts';
 import { useServicePlansInfinite } from './queries.ts';
 
@@ -129,6 +129,10 @@ export function ServicePlansListPage({ container, nav }: ServicePlansListPagePro
         includeInactive={includeInactive}
         onIncludeInactive={setIncludeInactive}
       />
+      {/* P2-W13: always mounted, so a screen reader reads each change of the text. */}
+      <p role="status" aria-live="polite" className="sr-only">
+        {query.isSuccess ? resultsLabel(items.length, query.hasNextPage) : ''}
+      </p>
       {query.isPending && <Skeleton lines={4} />}
       {query.isError && <PlansLoadError error={query.error} onRetry={() => void query.refetch()} />}
       {query.isSuccess && items.length === 0 && (
@@ -161,15 +165,15 @@ function PlanCard({
   nav: ServicePlansNav;
   canWrite: boolean;
 }) {
+  // The `{' '}` text nodes keep the words apart in the name of the link (P2-W6). A flex container does
+  // not show a text node with only a space.
   const body = (
     <>
       <div className="flex min-w-0 flex-col gap-1">
-        <span className="truncate text-base font-semibold text-text">{plan.name}</span>
-        <span className="text-sm text-text">{priceLabel(plan.priceCents, plan.period)}</span>
-        <span className="text-xs text-text-muted">
-          {t('servicePlans.clientsCount', { count: plan.activeClients })}
-        </span>
-      </div>
+        <span className="truncate text-base font-semibold text-text">{plan.name}</span>{' '}
+        <span className="text-sm text-text">{priceLabel(plan.priceCents, plan.period)}</span>{' '}
+        <span className="text-xs text-text-muted">{clientsCountLabel(plan.activeClients)}</span>
+      </div>{' '}
       <span
         className={
           plan.active
@@ -197,12 +201,9 @@ function PlanCard({
   }
   return (
     <li>
-      <a
-        href={nav.editHref(plan.id)}
-        onClick={handleClick}
-        aria-label={t('servicePlans.openPlan', { name: plan.name })}
-        className={cardClass}
-      >
+      <a href={nav.editHref(plan.id)} onClick={handleClick} className={cardClass}>
+        {/* P2-W6: no aria-label, so the name of the link keeps the price, the clients, and the status. */}
+        <span className="sr-only">{t('servicePlans.openPlan')} </span>
         {body}
       </a>
     </li>

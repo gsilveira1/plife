@@ -55,8 +55,11 @@ export type AssignmentPlan =
   { kind: 'unchanged' } | { kind: 'start'; startsOn: string; endCurrentOn: string | null };
 
 /**
- * RN45: decides what `PUT /v1/clients/:id/service-plan` does.
- * - The same plan with the same price and period as the current copies: no change (the PUT is idempotent).
+ * RN45: decides what `PUT /v1/clients/:id/service-plan` does. `today` is `todayIn(now)`.
+ * - `startsOn` after today: 400 `VALIDATION_FAILED` (a plan starts today or on a past date; P2-A1).
+ * - The same plan with the same price and period as the current copies: no change when `startsOn` is
+ *   absent or equal to the current start (the PUT is idempotent). A different `startsOn` gives 400
+ *   `VALIDATION_FAILED`, because the request cannot move the start of the current period (P2-A6).
  * - The same plan with a new price or period: a new period with the new copies (a price update).
  * - `startsOn` before the start of the current plan: 400 `VALIDATION_FAILED`.
  * - Otherwise the current plan (if one exists) ends on `startsOn` and the new period starts on `startsOn`.
@@ -64,17 +67,25 @@ export type AssignmentPlan =
 export function planAssignment(
   current: CurrentPeriod | null,
   plan: PlanTerms,
-  startsOn: string,
+  startsOn: string | undefined,
+  today: string,
 ): AssignmentPlan {
-  if (
-    current &&
-    current.planId === plan.id &&
-    current.priceCents === plan.priceCents &&
-    current.period === plan.period
-  ) {
-    return { kind: 'unchanged' };
+  if (startsOn !== undefined && startsOn > today) {
+    throw new ValidationError('The plan cannot start after today', [
+      { path: 'startsOn', message: `The date must be today (${today}) or a past date` },
+    ]);
   }
-  if (current && startsOn < current.startsOn) {
+  if (current && sameTerms(current, plan)) {
+    if (startsOn === undefined || startsOn === current.startsOn) return { kind: 'unchanged' };
+    throw new ValidationError('The client already has this plan with the same price and period', [
+      {
+        path: 'startsOn',
+        message: `The client has this plan since ${current.startsOn}. The start of the same plan cannot change`,
+      },
+    ]);
+  }
+  const start = startsOn ?? today;
+  if (current && start < current.startsOn) {
     throw new ValidationError('The new plan cannot start before the start of the current plan', [
       {
         path: 'startsOn',
@@ -82,13 +93,13 @@ export function planAssignment(
       },
     ]);
   }
-  return { kind: 'start', startsOn, endCurrentOn: current ? startsOn : null };
+  return { kind: 'start', startsOn: start, endCurrentOn: current ? start : null };
 }
 
-/**
- * `DELETE /v1/clients/:id/service-plan`: the current plan ends today. A plan that starts in the future
- * (a scheduled change) ends on its start date, because a period cannot end before it starts.
- */
-export function endDateOf(current: Pick<CurrentPeriod, 'startsOn'>, today: string): string {
-  return current.startsOn > today ? current.startsOn : today;
+function sameTerms(current: CurrentPeriod, plan: PlanTerms): boolean {
+  return (
+    current.planId === plan.id &&
+    current.priceCents === plan.priceCents &&
+    current.period === plan.period
+  );
 }

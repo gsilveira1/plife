@@ -1,9 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HttpError } from '../../../services/http.ts';
 import { expectNoA11yViolations } from '../../../test/axe.ts';
 import { todayInPlanZone } from '../../service-plans/format.ts';
+import { PLAN_ID } from '../../service-plans/testing.tsx';
 import {
   OTHER_PLAN_ID,
   installDialogClose,
@@ -168,6 +169,63 @@ describe('ServicePlanTab (section 16.1)', () => {
     );
     expect(await screen.findByText('Este cliente não tem plano.')).toBeInTheDocument();
     expect(setup.container.uiStore.getState().toasts[0]?.message).toBe('Plano encerrado.');
+    // P2-W8: the dialog closes with the end, so the focus goes to the "Plano atual" heading, not to BODY.
+    expect(screen.getByRole('heading', { name: 'Plano atual' })).toHaveFocus();
+  });
+
+  it('marks the plan and the start as required, with today as the maximum date (P2-W12, P2-A1)', async () => {
+    mockReads();
+    renderTab();
+    const select = await screen.findByLabelText('Plano');
+    const start = screen.getByLabelText('Início');
+    expect(select).toBeRequired();
+    expect(start).toBeRequired();
+    expect(start).toHaveAttribute('max', todayInPlanZone());
+    for (const id of ['client-plan-select', 'client-plan-start']) {
+      expect(document.querySelector(`label[for="${id}"]`)?.className).toContain(
+        "after:content-['*']",
+      );
+    }
+  });
+
+  it('refuses a start after today before it sends the change (P2-A1)', async () => {
+    mockReads();
+    renderTab();
+    await screen.findByRole('option', { name: /Plano anual/ });
+    await userEvent.selectOptions(screen.getByLabelText('Plano'), OTHER_PLAN_ID);
+    fireEvent.change(screen.getByLabelText('Início'), { target: { value: '2999-01-01' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar plano' }));
+    expect(
+      screen.getByText('A data de início deve ser hoje ou uma data passada.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Início')).toHaveFocus();
+    expect(setup.http.put).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new date for the current plan with the same price and period (P2-A6)', async () => {
+    mockReads();
+    renderTab();
+    await screen.findByRole('option', { name: /Plano anual/ });
+    await userEvent.selectOptions(screen.getByLabelText('Plano'), PLAN_ID);
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar plano' }));
+    expect(
+      screen.getByText(
+        'O cliente já tem este plano desde 01/09/2026, com o mesmo preço e período.',
+      ),
+    ).toBeInTheDocument();
+    expect(setup.http.put).not.toHaveBeenCalled();
+  });
+
+  it('shows a period with no end date without a lone "a" (P2-W18)', async () => {
+    mockReads({
+      current: null,
+      history: [samplePeriod({ startsOn: '2026-06-01', endsOn: null })],
+    });
+    renderTab();
+    const history = await screen.findByRole('region', { name: 'Histórico de planos' });
+    const item = within(history).getByRole('listitem');
+    expect(item).toHaveTextContent('Desde 01/06/2026');
+    expect(item).not.toHaveTextContent(/ a $/);
   });
 
   it('links to the plan page when the tenant has no active plan', async () => {

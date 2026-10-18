@@ -428,6 +428,79 @@ describe('service plans (section 16.1, RN44 to RN47)', () => {
       expect(used.body.code).toBe('SERVICE_PLAN_IN_USE');
     });
 
+    /** Runs `body` with "today" = `day` in America/Sao_Paulo (15:00 UTC is 12:00 in Sao Paulo). */
+    async function onDay<T>(day: string, body: () => Promise<T>): Promise<T> {
+      clock.offsetMs = Date.parse(`${day}T15:00:00.000Z`) - Date.now();
+      try {
+        return await body();
+      } finally {
+        clock.offsetMs = 0;
+      }
+    }
+
+    it('refuses a start after today and changes nothing (P2-A1, review scenario)', async () => {
+      const a = await createPlan(owner.accessToken, { name: 'Futuro A' });
+      const b = await createPlan(owner.accessToken, { name: 'Futuro B', priceCents: 45_000 });
+      const client = await insertClient(db, owner.tenantId, owner.userId);
+      await onDay('2026-10-18', async () => {
+        await assign(owner.accessToken, client.id, { planId: a.id, startsOn: '2026-10-01' });
+        const before = await historyOf(owner.accessToken, client.id);
+
+        const future = await assign(
+          owner.accessToken,
+          client.id,
+          { planId: b.id, startsOn: '2026-11-01' },
+          400,
+        );
+        expect(future.body.code).toBe('VALIDATION_FAILED');
+        expect(future.body.errors).toEqual([
+          expect.objectContaining({
+            path: 'startsOn',
+            message: expect.stringContaining('2026-10-18'),
+          }),
+        ]);
+        expect(await historyOf(owner.accessToken, client.id)).toEqual(before);
+        expect(before.current).toMatchObject({
+          planId: a.id,
+          startsOn: '2026-10-01',
+          endsOn: null,
+        });
+        const rows = await db.owner.clientServicePlan.findMany({ where: { clientId: client.id } });
+        expect(rows.map((row) => [row.planId, row.endsOn])).toEqual([[a.id, null]]);
+
+        // Tomorrow is also in the future; today is accepted.
+        await assign(owner.accessToken, client.id, { planId: b.id, startsOn: '2026-10-19' }, 400);
+        const changed = (
+          await assign(owner.accessToken, client.id, { planId: b.id, startsOn: '2026-10-18' })
+        ).body as HistoryBody;
+        expect(changed.current).toMatchObject({ planId: b.id, startsOn: '2026-10-18' });
+      });
+    });
+
+    it('refuses a new date for the same plan with the same price and period (P2-A6)', async () => {
+      const plan = await createPlan(owner.accessToken, { name: 'Mesma data' });
+      const client = await insertClient(db, owner.tenantId, owner.userId);
+      await onDay('2026-10-18', async () => {
+        const first = (
+          await assign(owner.accessToken, client.id, { planId: plan.id, startsOn: '2026-10-01' })
+        ).body as HistoryBody;
+        const moved = await assign(
+          owner.accessToken,
+          client.id,
+          { planId: plan.id, startsOn: '2026-10-10' },
+          400,
+        );
+        expect(moved.body.code).toBe('VALIDATION_FAILED');
+        expect(moved.body.errors).toEqual([expect.objectContaining({ path: 'startsOn' })]);
+        expect(await historyOf(owner.accessToken, client.id)).toEqual(first);
+        // The same date (or no date) is still the idempotent replay.
+        const replay = (
+          await assign(owner.accessToken, client.id, { planId: plan.id, startsOn: '2026-10-01' })
+        ).body as HistoryBody;
+        expect(replay).toEqual(first);
+      });
+    });
+
     it('ends the current plan today, and a second end answers 404', async () => {
       const plan = await createPlan(owner.accessToken, { name: 'Plano encerrado' });
       const client = await insertClient(db, owner.tenantId, owner.userId);
@@ -473,8 +546,10 @@ describe('service plans (section 16.1, RN44 to RN47)', () => {
       }
     }
 
-    async function waitForLockWait(): Promise<void> {
+    /** Waits until a request waits for a lock. `done` stops the wait when the request ends first. */
+    async function waitForLockWait(done: () => boolean = () => false): Promise<void> {
       for (let attempt = 0; attempt < 250; attempt += 1) {
+        if (done()) return;
         const { rows } = await db.ownerPool.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM pg_stat_activity
             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
@@ -529,6 +604,38 @@ describe('service plans (section 16.1, RN44 to RN47)', () => {
         where: { clientId: client.id, endsOn: null },
       });
       expect(current.map((row) => row.planId)).toEqual([b.id]);
+    });
+
+    it('refuses a plan that a parallel request deactivates (P2-A7, RN46, 409 SERVICE_PLAN_INACTIVE)', async () => {
+      const plan = await createPlan(owner.accessToken, { name: 'Desativado em paralelo' });
+      const client = await insertClient(db, owner.tenantId, owner.userId);
+      const sql = await db.ownerPool.connect();
+      let response: request.Response;
+      try {
+        await sql.query('BEGIN');
+        await sql.query(
+          `UPDATE service_plans SET "active" = false, "version" = "version" + 1 WHERE "id" = $1`,
+          [plan.id],
+        );
+        let settled = false;
+        const pending = request(app.http)
+          .put(`/v1/clients/${client.id}/service-plan`)
+          .set(auth(owner.accessToken))
+          .send({ planId: plan.id })
+          .then((result) => {
+            settled = true;
+            return result;
+          });
+        // With the share lock the API request waits for the deactivation. Without it, it ends first.
+        await waitForLockWait(() => settled);
+        await sql.query('COMMIT');
+        response = await pending;
+      } finally {
+        sql.release();
+      }
+      expect(response.status).toBe(409);
+      expect(response.body.code).toBe('SERVICE_PLAN_INACTIVE');
+      expect(await db.owner.clientServicePlan.count({ where: { clientId: client.id } })).toBe(0);
     });
 
     it('keeps one current plan under a burst of parallel assignments', async () => {

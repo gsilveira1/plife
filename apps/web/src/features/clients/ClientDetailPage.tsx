@@ -15,6 +15,7 @@ import { EntitlementsTab } from './tabs/EntitlementsTab.tsx';
 import { LgpdTab } from './tabs/LgpdTab.tsx';
 import { LinkPinTab } from './tabs/LinkPinTab.tsx';
 import { ModalityTab } from './tabs/ModalityTab.tsx';
+import { ServicePlanTab } from './tabs/ServicePlanTab.tsx';
 
 const SECTIONS: { key: ClientSection; permission: Permission }[] = [
   { key: 'sheets', permission: 'sheet:read' },
@@ -24,21 +25,27 @@ const SECTIONS: { key: ClientSection; permission: Permission }[] = [
   { key: 'assessments', permission: 'assessment:read' },
 ];
 
-export type ClientTab = 'data' | 'modality' | 'entitlements' | 'link' | 'lgpd';
+export type ClientTab = 'data' | 'modality' | 'plan' | 'entitlements' | 'link' | 'lgpd';
 
 export interface ClientDetailPageProps {
   container: Container;
   nav: ClientsNav;
   clientId: string;
   initialTab?: ClientTab;
+  /** Href of the page that creates a service plan (the "Plano" tab links to it). */
+  newServicePlanHref?: string;
 }
 
-/** `/app/clients/:id`: header with the badges and five tabs. Only the active tab is mounted. */
+/**
+ * `/app/clients/:id`: header with the badges and the tabs. Only the active tab is mounted. The "Plano" tab
+ * (section 16.1) needs `service-plan:read`.
+ */
 export function ClientDetailPage({
   container,
   nav,
   clientId,
   initialTab = 'data',
+  newServicePlanHref = '/app/service-plans/new',
 }: ClientDetailPageProps) {
   const client = useClient(container, clientId);
   const [tab, setTab] = useState<ClientTab>(initialTab);
@@ -112,6 +119,9 @@ export function ClientDetailPage({
         items={[
           { key: 'data', label: t('clients.tabs.data') },
           { key: 'modality', label: t('clients.tabs.modality') },
+          ...(can('service-plan:read')
+            ? [{ key: 'plan' as const, label: t('clients.tabs.plan') }]
+            : []),
           { key: 'entitlements', label: t('clients.tabs.entitlements') },
           { key: 'link', label: t('clients.tabs.link') },
           { key: 'lgpd', label: t('clients.tabs.lgpd') },
@@ -121,6 +131,9 @@ export function ClientDetailPage({
           <DataTab container={container} client={data} onEdit={() => nav.toEdit(clientId)} />
         )}
         {tab === 'modality' && <ModalityTab container={container} client={data} />}
+        {tab === 'plan' && can('service-plan:read') && (
+          <ServicePlanTab container={container} client={data} newPlanHref={newServicePlanHref} />
+        )}
         {tab === 'entitlements' && <EntitlementsTab container={container} client={data} />}
         {tab === 'link' && <LinkPinTab container={container} client={data} />}
         {tab === 'lgpd' && <LgpdTab container={container} client={data} onDeleted={nav.toList} />}

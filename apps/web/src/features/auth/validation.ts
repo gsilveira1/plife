@@ -2,6 +2,7 @@
  * Client-side validation with the contracts schemas. Maps Zod issues to pt-BR field messages.
  */
 import {
+  ConfirmRegistrationRequest,
   LoginRequest,
   PasswordResetConfirm,
   PasswordResetRequest,
@@ -45,8 +46,13 @@ export const LoginForm = LoginRequest;
 export const RegisterForm = RegisterTrainerRequest;
 export const ResetRequestForm = PasswordResetRequest;
 export const ResetConfirmForm = PasswordResetConfirm;
+/** Wave C: the confirmation page sends the token of the link and the password that the person chooses. */
+export const ConfirmPasswordForm = ConfirmRegistrationRequest;
 
-/** Version of the terms the sign-up form accepts. Keep in sync with the API seed. */
+/**
+ * Version of the terms the sign-up form accepts. Keep in sync with the API seed. P2-S6: the API answers
+ * 409 `TERMS_VERSION_MISMATCH` when the platform has a newer version; the form asks for a reload.
+ */
 export const TERMS_VERSION = '2026-10';
 
 /** Reads the fields of a form element into a plain object. */

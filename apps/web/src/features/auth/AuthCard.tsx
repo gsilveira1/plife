@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { focusProgrammatically } from '../../components/focus.ts';
 import { t } from '../../i18n/index.ts';
 
 export interface AuthCardProps {
@@ -6,10 +7,19 @@ export interface AuthCardProps {
   subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
+  /**
+   * Moves the focus to the heading when the card appears (a new view after an action, for example the
+   * "Confira seu e-mail" state or an invalid link). WCAG 2.4.3: the screen reader reads the new view.
+   */
+  focusTitle?: boolean;
 }
 
 /** Centered card of the public auth pages. */
-export function AuthCard({ title, subtitle, children, footer }: AuthCardProps) {
+export function AuthCard({ title, subtitle, children, footer, focusTitle = false }: AuthCardProps) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusTitle) focusProgrammatically(titleRef.current);
+  }, [focusTitle]);
   return (
     <main
       id="main"
@@ -25,7 +35,11 @@ export function AuthCard({ title, subtitle, children, footer }: AuthCardProps) {
         className="flex flex-col gap-5 rounded-card border border-border bg-surface-raised p-6 shadow-card"
       >
         <div>
-          <h1 id="auth-title" className="text-xl font-bold text-text">
+          <h1
+            ref={titleRef}
+            id="auth-title"
+            className="text-xl font-bold text-text focus:outline-none"
+          >
             {title}
           </h1>
           {subtitle && <p className="text-sm text-text-muted">{subtitle}</p>}

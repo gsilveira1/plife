@@ -10,11 +10,16 @@ import { formValues, ResetConfirmForm, ResetRequestForm, validate } from './vali
 
 export interface ResetPasswordFormProps {
   container: Container;
-  /** Token from the e-mail link (`?token=`). Without it the form asks for the e-mail. */
+  /**
+   * Token from the e-mail link (`takeLinkToken`: `#token=`, an old `?token=`, or the tab). Without it the
+   * form asks for the e-mail.
+   */
   token: string | null;
+  /** Called after the new password is saved: the island removes the token from the tab. */
+  onTokenSpent?: () => void;
 }
 
-export function ResetPasswordForm({ container, token }: ResetPasswordFormProps) {
+export function ResetPasswordForm({ container, token, onTokenSpent }: ResetPasswordFormProps) {
   const [done, setDone] = useState(false);
   const submit = useSubmit(container.telemetry, 'reset-password');
   const formRef = useFocusFirstInvalid(submit.fieldErrors);
@@ -51,7 +56,10 @@ export function ResetPasswordForm({ container, token }: ResetPasswordFormProps) 
     const ok = await submit.run(() =>
       container.http.post('/v1/auth/password-reset/confirm', parsed.data, { anonymous: true }),
     );
-    if (ok) setDone(true);
+    if (ok) {
+      onTokenSpent?.();
+      setDone(true);
+    }
   }
 
   const footer = (

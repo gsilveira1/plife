@@ -20,7 +20,9 @@ function env(href: string, stored: Record<string, string> = {}) {
 
 describe('takeLinkToken (P2-S2, item 11)', () => {
   it('reads the token of the fragment and removes it from the address bar', () => {
-    const { value, storage, replaceState } = env('https://app.test/confirm-registration#token=abc_DEF-1');
+    const { value, storage, replaceState } = env(
+      'https://app.test/confirm-registration#token=abc_DEF-1',
+    );
     expect(takeLinkToken(KEY, value)).toBe('abc_DEF-1');
     expect(replaceState).toHaveBeenCalledWith({ from: 'test' }, '', '/confirm-registration');
     // A reload of the tab still has the token until the submit.
@@ -47,7 +49,9 @@ describe('takeLinkToken (P2-S2, item 11)', () => {
 
   it('returns null without a token', () => {
     expect(takeLinkToken(KEY, env('https://app.test/confirm-registration').value)).toBeNull();
-    expect(takeLinkToken(KEY, env('https://app.test/confirm-registration#other=1').value)).toBeNull();
+    expect(
+      takeLinkToken(KEY, env('https://app.test/confirm-registration#other=1').value),
+    ).toBeNull();
   });
 
   it('still returns the token when the storage of the tab does not work', () => {

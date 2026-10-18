@@ -4,7 +4,9 @@ import {
   assertSessionAllowed,
   modalityAt,
   nextWorkoutIdOf,
+  sessionFinishedAt,
   sheetAcceptsSessionAt,
+  workoutOfSheet,
 } from './session-rules';
 
 const workouts = [
@@ -139,5 +141,53 @@ describe('modalityAt (RN24, RN25)', () => {
         t('2026-10-01T00:00:00Z'),
       ),
     ).toBe('PRESENCIAL');
+  });
+});
+
+describe('workoutOfSheet', () => {
+  const sheet = {
+    workouts: [
+      { id: 'w-a', order: 0 },
+      { id: 'w-b', order: 1 },
+    ],
+  };
+
+  it('gives the workout with the id', () => {
+    expect(workoutOfSheet(sheet, 'w-b')).toEqual({ id: 'w-b', order: 1 });
+  });
+
+  it('throws VALIDATION_FAILED on the workoutId path for an unknown workout', () => {
+    expect(() => workoutOfSheet(sheet, 'w-x')).toThrow(
+      expect.objectContaining({
+        code: 'VALIDATION_FAILED',
+        status: 400,
+        message: 'Workout does not belong to the sheet',
+        extensions: { errors: [{ path: 'workoutId', message: 'Unknown workout for this sheet' }] },
+      }),
+    );
+  });
+});
+
+describe('sessionFinishedAt', () => {
+  const startedAt = new Date('2026-10-18T10:00:00.000Z');
+
+  it('gives null when the session has no end', () => {
+    expect(sessionFinishedAt(undefined, startedAt)).toBeNull();
+  });
+
+  it('accepts an end equal to the start or after it', () => {
+    expect(sessionFinishedAt('2026-10-18T10:00:00.000Z', startedAt)).toEqual(startedAt);
+    expect(sessionFinishedAt('2026-10-18T11:00:00.000Z', startedAt)).toEqual(
+      new Date('2026-10-18T11:00:00.000Z'),
+    );
+  });
+
+  it('throws VALIDATION_FAILED on the finishedAt path for an end before the start', () => {
+    expect(() => sessionFinishedAt('2026-10-18T09:59:59.999Z', startedAt)).toThrow(
+      expect.objectContaining({
+        code: 'VALIDATION_FAILED',
+        extensions: { errors: [{ path: 'finishedAt', message: 'Must be after startedAt' }] },
+      }),
+    );
   });
 });

@@ -82,17 +82,8 @@ export function ServicePlanTab({ container, client, newPlanHref }: ServicePlanTa
   );
 }
 
-function CurrentPlan({
-  container,
-  clientId,
-  current,
-  canWrite,
-}: {
-  container: Container;
-  clientId: string;
-  current: ClientServicePlan | null;
-  canWrite: boolean;
-}) {
+/** The end of the current plan ("encerrar plano"): the mutation, the dialog state, and the toasts. */
+function useEndPlan(container: Container, clientId: string) {
   const end = useEndClientServicePlan(container, clientId);
   const [open, setOpen] = useState(false);
   const toast = container.uiStore.getState().pushToast;
@@ -109,6 +100,52 @@ function CurrentPlan({
         container.telemetry.trackError(error, { component: 'ServicePlanTab.end' });
     }
   }
+  return { open, setOpen, pending: end.isPending, handleEnd };
+}
+
+/** The confirmation of the end of the plan. */
+function EndPlanDialog({ planName, endPlan }: { planName: string; endPlan: EndPlan }) {
+  const { open, setOpen, pending, handleEnd } = endPlan;
+  return (
+    <Modal
+      open={open}
+      title={t('servicePlans.client.endConfirmTitle', { name: planName })}
+      onClose={() => setOpen(false)}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => setOpen(false)}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            variant="danger"
+            loading={pending}
+            loadingLabel={t('servicePlans.client.ending')}
+            onClick={() => void handleEnd()}
+          >
+            {t('servicePlans.client.endConfirmAction')}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-text">{t('servicePlans.client.endConfirmBody')}</p>
+    </Modal>
+  );
+}
+
+type EndPlan = ReturnType<typeof useEndPlan>;
+
+function CurrentPlan({
+  container,
+  clientId,
+  current,
+  canWrite,
+}: {
+  container: Container;
+  clientId: string;
+  current: ClientServicePlan | null;
+  canWrite: boolean;
+}) {
+  const endPlan = useEndPlan(container, clientId);
 
   if (!current) {
     return (
@@ -136,34 +173,141 @@ function CurrentPlan({
       </p>
       {canWrite && (
         <div>
-          <Button variant="secondary" onClick={() => setOpen(true)}>
+          <Button variant="secondary" onClick={() => endPlan.setOpen(true)}>
             {t('servicePlans.client.endAction')}
           </Button>
         </div>
       )}
-      <Modal
-        open={open}
-        title={t('servicePlans.client.endConfirmTitle', { name: current.planName })}
-        onClose={() => setOpen(false)}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="danger"
-              loading={end.isPending}
-              loadingLabel={t('servicePlans.client.ending')}
-              onClick={() => void handleEnd()}
-            >
-              {t('servicePlans.client.endConfirmAction')}
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-text">{t('servicePlans.client.endConfirmBody')}</p>
-      </Modal>
+      <EndPlanDialog planName={current.planName} endPlan={endPlan} />
     </section>
+  );
+}
+
+/** The state and the submit of the plan change: the local checks first, then the API (RN46). */
+function useAssignPlan(container: Container, clientId: string) {
+  const assign = useAssignClientServicePlan(container, clientId);
+  const submit = useFormSubmit(container.telemetry, 'ServicePlanTab.assign');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
+  const [planId, setPlanId] = useState('');
+  const [startsOn, setStartsOn] = useState(() => todayInPlanZone());
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const local: FieldErrors = {};
+    if (!planId) local.planId = t('servicePlans.client.planRequired');
+    if (!startsOn) local.startsOn = t('servicePlans.client.startRequired');
+    const ok = await submit.run(
+      () => assign.mutateAsync({ planId, startsOn }).then(() => undefined),
+      local,
+    );
+    if (ok) {
+      setPlanId('');
+      container.uiStore.getState().pushToast(t('servicePlans.client.assigned'), 'success');
+    }
+  }
+  return { submit, formRef, planId, setPlanId, startsOn, setStartsOn, handleSubmit };
+}
+
+type AssignPlan = ReturnType<typeof useAssignPlan>;
+
+/** The select of the active plans, with the price of each plan. */
+function PlanSelect({ assign, options }: { assign: AssignPlan; options: ServicePlan[] }) {
+  const { planId, setPlanId, submit } = assign;
+  const error = submit.fieldErrors.planId;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor="client-plan-select" className="text-sm font-medium text-text">
+        {t('servicePlans.client.planLabel')}
+      </label>
+      <select
+        id="client-plan-select"
+        value={planId}
+        onChange={(e) => setPlanId(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? 'client-plan-select-error' : undefined}
+        className={FIELD_CLASS}
+      >
+        <option value="">{t('servicePlans.client.planPlaceholder')}</option>
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {`${option.name} (${priceLabel(option.priceCents, option.period)})`}
+          </option>
+        ))}
+      </select>
+      {error && (
+        <p id="client-plan-select-error" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The start date. A plan change shows a hint about the end of the current plan. */
+function StartField({ assign, hasCurrent }: { assign: AssignPlan; hasCurrent: boolean }) {
+  const { startsOn, setStartsOn, submit } = assign;
+  const error = submit.fieldErrors.startsOn;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor="client-plan-start" className="text-sm font-medium text-text">
+        {t('servicePlans.client.startLabel')}
+      </label>
+      <input
+        id="client-plan-start"
+        type="date"
+        value={startsOn}
+        onChange={(e) => setStartsOn(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={
+          error ? 'client-plan-start-error' : hasCurrent ? 'client-plan-start-hint' : undefined
+        }
+        className={FIELD_CLASS}
+      />
+      {error ? (
+        <p id="client-plan-start-error" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : (
+        hasCurrent && (
+          <p id="client-plan-start-hint" className="text-sm text-text-muted">
+            {t('servicePlans.client.startHint')}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
+interface AssignPlanFormProps {
+  assign: AssignPlan;
+  options: ServicePlan[];
+  hasCurrent: boolean;
+  hydrated: boolean;
+}
+
+/** The form of the plan change: the plan, the start date, the form error, and the submit. */
+function AssignPlanForm({ assign, options, hasCurrent, hydrated }: AssignPlanFormProps) {
+  const { submit, formRef, handleSubmit } = assign;
+  return (
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex max-w-md flex-col gap-3">
+      <PlanSelect assign={assign} options={options} />
+      <StartField assign={assign} hasCurrent={hasCurrent} />
+      {submit.formError && (
+        <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
+          {submit.formError}
+        </p>
+      )}
+      <div>
+        <Button
+          type="submit"
+          disabled={!hydrated}
+          loading={submit.busy}
+          loadingLabel={t('servicePlans.client.assigning')}
+        >
+          {t('servicePlans.client.assignAction')}
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -180,28 +324,8 @@ function AssignForm({
 }) {
   const hydrated = useHydrated();
   const plans = useActiveServicePlans(container);
-  const assign = useAssignClientServicePlan(container, clientId);
-  const submit = useFormSubmit(container.telemetry, 'ServicePlanTab.assign');
-  const formRef = useFocusFirstInvalid(submit.fieldErrors);
-  const [planId, setPlanId] = useState('');
-  const [startsOn, setStartsOn] = useState(() => todayInPlanZone());
-  const errors = submit.fieldErrors;
+  const assign = useAssignPlan(container, clientId);
   const titleKey = current ? 'servicePlans.client.changeTitle' : 'servicePlans.client.assignTitle';
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const local: FieldErrors = {};
-    if (!planId) local.planId = t('servicePlans.client.planRequired');
-    if (!startsOn) local.startsOn = t('servicePlans.client.startRequired');
-    const ok = await submit.run(
-      () => assign.mutateAsync({ planId, startsOn }).then(() => undefined),
-      local,
-    );
-    if (ok) {
-      setPlanId('');
-      container.uiStore.getState().pushToast(t('servicePlans.client.assigned'), 'success');
-    }
-  }
 
   if (plans.isPending) return <Skeleton lines={2} />;
   const options: ServicePlan[] = plans.data ?? [];
@@ -223,84 +347,12 @@ function AssignForm({
           </a>
         </p>
       ) : (
-        <form
-          ref={formRef}
-          onSubmit={handleSubmit}
-          noValidate
-          className="flex max-w-md flex-col gap-3"
-        >
-          <div className="flex flex-col gap-1">
-            <label htmlFor="client-plan-select" className="text-sm font-medium text-text">
-              {t('servicePlans.client.planLabel')}
-            </label>
-            <select
-              id="client-plan-select"
-              value={planId}
-              onChange={(e) => setPlanId(e.target.value)}
-              aria-invalid={errors.planId ? true : undefined}
-              aria-describedby={errors.planId ? 'client-plan-select-error' : undefined}
-              className={FIELD_CLASS}
-            >
-              <option value="">{t('servicePlans.client.planPlaceholder')}</option>
-              {options.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {`${option.name} (${priceLabel(option.priceCents, option.period)})`}
-                </option>
-              ))}
-            </select>
-            {errors.planId && (
-              <p id="client-plan-select-error" className="text-sm text-danger">
-                {errors.planId}
-              </p>
-            )}
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="client-plan-start" className="text-sm font-medium text-text">
-              {t('servicePlans.client.startLabel')}
-            </label>
-            <input
-              id="client-plan-start"
-              type="date"
-              value={startsOn}
-              onChange={(e) => setStartsOn(e.target.value)}
-              aria-invalid={errors.startsOn ? true : undefined}
-              aria-describedby={
-                errors.startsOn
-                  ? 'client-plan-start-error'
-                  : current
-                    ? 'client-plan-start-hint'
-                    : undefined
-              }
-              className={FIELD_CLASS}
-            />
-            {errors.startsOn ? (
-              <p id="client-plan-start-error" className="text-sm text-danger">
-                {errors.startsOn}
-              </p>
-            ) : (
-              current && (
-                <p id="client-plan-start-hint" className="text-sm text-text-muted">
-                  {t('servicePlans.client.startHint')}
-                </p>
-              )
-            )}
-          </div>
-          {submit.formError && (
-            <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
-              {submit.formError}
-            </p>
-          )}
-          <div>
-            <Button
-              type="submit"
-              disabled={!hydrated}
-              loading={submit.busy}
-              loadingLabel={t('servicePlans.client.assigning')}
-            >
-              {t('servicePlans.client.assignAction')}
-            </Button>
-          </div>
-        </form>
+        <AssignPlanForm
+          assign={assign}
+          options={options}
+          hasCurrent={current !== null}
+          hydrated={hydrated}
+        />
       )}
     </section>
   );

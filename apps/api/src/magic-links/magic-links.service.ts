@@ -11,7 +11,8 @@ import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
 import { tenantOf } from '../authz/principal';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
-import { PIN_LOCK_POLICY, isLocked, retryAfterSeconds } from '../common/attempt-lock';
+import { PIN_LOCK_POLICY, isLocked } from '../common/attempt-lock';
+import type { LockState } from '../common/attempt-lock';
 import { Clock } from '../common/clock';
 import { PlatformConfigService } from '../common/platform-config.service';
 import {
@@ -26,7 +27,7 @@ import { sha256Hex } from '../crypto/crypto.service';
 import { PasswordService } from '../crypto/password.service';
 import type { Client, MagicLink } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
-import type { TenantTx } from '../tenancy/prisma.service';
+import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { TokenService } from '../auth/token.service';
 import { findClientOrThrow } from '../clients/client-lookup';
@@ -34,6 +35,13 @@ import { createAnamnesisLink } from './anamnesis-link';
 import type { CreateAnamnesisLinkInput, CreatedLink } from './anamnesis-link';
 import { hashLinkToken, linkUrl, newLinkToken } from './link-token';
 import { toMagicLinkDto } from './magic-link.mapper';
+import {
+  firstNameOf,
+  pinInvalidError,
+  pinLockStateOf,
+  pinLockedError,
+  startsPinLock,
+} from './pin-attempt';
 
 const pinLockCounter = metrics
   .getMeter('personallife-api')
@@ -45,6 +53,8 @@ const pinFailureCounter = metrics
   .createCounter('personallife.pin.failures', { description: 'Wrong PIN attempts' });
 
 const LAST_USED_WRITE_INTERVAL_MS = 5 * 60 * 1000;
+
+type LinkWithClient = MagicLink & { client: Client };
 
 /** Magic links core (RN13 to RN20). */
 @Injectable()
@@ -198,104 +208,22 @@ export class MagicLinksService {
   // Public unlock (token + PIN, RN14 and RN15)
   // ---------------------------------------------------------------------------
 
+  /**
+   * The order of the checks is part of the security rules: link, PIN set, lock, atomic reserve of one
+   * attempt, PIN verify. Each refusal before the verify burns one hash of the PIN (equal timing).
+   */
   async unlock(token: string, pin: string): Promise<UnlockResponse> {
     const now = this.clock.now();
-    const tokenHash = hashLinkToken(token);
-    const resolved = await this.prisma.base.$queryRaw<
-      { link_id: string; tenant_id: string }[]
-    >`SELECT link_id, tenant_id FROM resolve_magic_link(${tokenHash})`;
-    const found = resolved[0];
-    if (!found) {
-      await this.passwords.burn(pin);
-      throw new UnauthenticatedError('Link is invalid', 'LINK_INVALID');
-    }
-    const db = this.prisma.forTenant(found.tenant_id);
-    const link = await db.magicLink.findUnique({
-      where: { id: found.link_id },
-      include: { client: true },
-    });
-    if (!link || link.tokenHash !== tokenHash) {
-      await this.passwords.burn(pin);
-      throw new UnauthenticatedError('Link is invalid', 'LINK_INVALID');
-    }
+    const { db, link } = await this.findUnlockLink(token, pin);
     this.assertLinkUsable(link, link.client, now);
     const client = link.client;
-    if (!client.pinHash) {
-      await this.passwords.burn(pin);
-      throw new DomainError('PIN_NOT_SET', 409, 'The trainer has not set a PIN for this client');
+    const pinHash = await this.requireUnlockablePin(client, pin, now);
+    const reserved = await this.reserveOrRefuse(db, client.id, pin, now);
+    if (!(await this.passwords.verify(pinHash, pin))) {
+      return this.refuseWrongPin(link, reserved, now);
     }
-    if (
-      isLocked(
-        { failedAttempts: client.pinFailedAttempts, lockedUntil: client.pinLockedUntil },
-        now,
-      )
-    ) {
-      await this.passwords.burn(pin);
-      throw this.pinLockedError(client.pinLockedUntil, now);
-    }
-
-    const reserved = await this.reservePinAttempt(db, client.id, now);
-    if (!reserved) {
-      await this.passwords.burn(pin);
-      const fresh = await db.client.findUniqueOrThrow({
-        where: { id: client.id },
-        select: { pinLockedUntil: true },
-      });
-      throw this.pinLockedError(fresh.pinLockedUntil, now);
-    }
-
-    const valid = await this.passwords.verify(client.pinHash, pin);
-    if (!valid) {
-      pinFailureCounter.add(1, { 'link.type': link.type });
-      if (reserved.lockedUntil && isLocked(reserved, now)) {
-        pinLockCounter.add(1, { 'link.type': link.type });
-        await this.audit.record({
-          tenantId: link.tenantId,
-          actorType: 'MAGIC_LINK',
-          actorId: link.id,
-          action: 'link.pin_locked',
-          targetId: client.id,
-        });
-        this.logger.warn(
-          { tenantId: link.tenantId, clientId: client.id, linkType: link.type },
-          'client PIN locked after repeated failures (RN15)',
-        );
-        throw this.pinLockedError(reserved.lockedUntil, now);
-      }
-      throw new DomainError('PIN_INVALID', 401, 'PIN is invalid', {
-        remainingAttempts: Math.max(0, PIN_LOCK_POLICY.maxFailures - reserved.failedAttempts),
-      });
-    }
-
     const scopes = scopesOf(link.type);
-    const session = await this.tokens.signLinkSession(
-      {
-        linkId: link.id,
-        linkVersion: link.version,
-        tenantId: link.tenantId,
-        clientId: client.id,
-        linkType: link.type,
-        scopes,
-      },
-      now,
-    );
-    await db.$transaction(async (tx) => {
-      await tx.client.update({
-        where: { id: client.id },
-        data: { pinFailedAttempts: 0, pinLockedUntil: null },
-      });
-      await tx.magicLink.update({ where: { id: link.id }, data: { lastUsedAt: now } });
-      await this.audit.record(
-        {
-          tenantId: link.tenantId,
-          actorType: 'MAGIC_LINK',
-          actorId: link.id,
-          action: 'link.unlock',
-          targetId: client.id,
-        },
-        tx,
-      );
-    });
+    const session = await this.openLinkSession(db, link, scopes, now);
     const trainer = await this.prisma.base.user.findUnique({
       where: { id: client.trainerId },
       select: { name: true },
@@ -305,13 +233,133 @@ export class MagicLinksService {
       expiresAt: session.expiresAt.toISOString(),
       linkType: link.type,
       scopes,
-      client: {
-        firstName: client.name.trim().split(/\s+/)[0] ?? client.name,
-        modality: client.modality,
-      },
+      client: { firstName: firstNameOf(client.name), modality: client.modality },
       consentRequired: !(await this.hasCurrentConsent(client)),
       trainerName: trainer?.name ?? '',
     };
+  }
+
+  /** Burns one hash of the PIN, then throws: a refusal takes the same time as a PIN verify. */
+  private async burnAndRefuse(pin: string, error: DomainError): Promise<never> {
+    await this.passwords.burn(pin);
+    throw error;
+  }
+
+  /** Resolves the token to its link and client. An unknown token is `LINK_INVALID`. */
+  private async findUnlockLink(
+    token: string,
+    pin: string,
+  ): Promise<{ db: TenantPrisma; link: LinkWithClient }> {
+    const tokenHash = hashLinkToken(token);
+    const resolved = await this.prisma.base.$queryRaw<
+      { link_id: string; tenant_id: string }[]
+    >`SELECT link_id, tenant_id FROM resolve_magic_link(${tokenHash})`;
+    const found = resolved[0];
+    if (!found) {
+      return this.burnAndRefuse(pin, new UnauthenticatedError('Link is invalid', 'LINK_INVALID'));
+    }
+    const db = this.prisma.forTenant(found.tenant_id);
+    const link = await db.magicLink.findUnique({
+      where: { id: found.link_id },
+      include: { client: true },
+    });
+    if (!link || link.tokenHash !== tokenHash) {
+      return this.burnAndRefuse(pin, new UnauthenticatedError('Link is invalid', 'LINK_INVALID'));
+    }
+    return { db, link };
+  }
+
+  /** Returns the PIN hash. Refuses a client without a PIN (409) or with an active lock (429). */
+  private async requireUnlockablePin(client: Client, pin: string, now: Date): Promise<string> {
+    if (!client.pinHash) {
+      return this.burnAndRefuse(
+        pin,
+        new DomainError('PIN_NOT_SET', 409, 'The trainer has not set a PIN for this client'),
+      );
+    }
+    if (isLocked(pinLockStateOf(client), now)) {
+      return this.burnAndRefuse(pin, pinLockedError(client.pinLockedUntil, now));
+    }
+    return client.pinHash;
+  }
+
+  /** Reserves one attempt before the verify. A concurrent lock gives 429 with the fresh lock time. */
+  private async reserveOrRefuse(
+    db: TenantPrisma,
+    clientId: string,
+    pin: string,
+    now: Date,
+  ): Promise<LockState> {
+    const reserved = await this.reservePinAttempt(db, clientId, now);
+    if (reserved) return reserved;
+    await this.passwords.burn(pin);
+    const fresh = await db.client.findUniqueOrThrow({
+      where: { id: clientId },
+      select: { pinLockedUntil: true },
+    });
+    throw pinLockedError(fresh.pinLockedUntil, now);
+  }
+
+  /** A wrong PIN: 401 with the attempts that remain, or 429 when this attempt started the lock. */
+  private async refuseWrongPin(
+    link: LinkWithClient,
+    reserved: LockState,
+    now: Date,
+  ): Promise<never> {
+    pinFailureCounter.add(1, { 'link.type': link.type });
+    if (!startsPinLock(reserved, now)) throw pinInvalidError(reserved.failedAttempts);
+    pinLockCounter.add(1, { 'link.type': link.type });
+    await this.audit.record({
+      tenantId: link.tenantId,
+      actorType: 'MAGIC_LINK',
+      actorId: link.id,
+      action: 'link.pin_locked',
+      targetId: link.client.id,
+    });
+    this.logger.warn(
+      { tenantId: link.tenantId, clientId: link.client.id, linkType: link.type },
+      'client PIN locked after repeated failures (RN15)',
+    );
+    throw pinLockedError(reserved.lockedUntil, now);
+  }
+
+  /** Signs the 30-day link session (bound to the link version), then resets the counter in one transaction. */
+  private async openLinkSession(
+    db: TenantPrisma,
+    link: LinkWithClient,
+    scopes: ReturnType<typeof scopesOf>,
+    now: Date,
+  ): Promise<{ token: string; expiresAt: Date }> {
+    const clientId = link.client.id;
+    const session = await this.tokens.signLinkSession(
+      {
+        linkId: link.id,
+        linkVersion: link.version,
+        tenantId: link.tenantId,
+        clientId,
+        linkType: link.type,
+        scopes,
+      },
+      now,
+    );
+    await db.$transaction(async (tx) => {
+      await tx.client.update({
+        where: { id: clientId },
+        data: { pinFailedAttempts: 0, pinLockedUntil: null },
+      });
+      await tx.magicLink.update({ where: { id: link.id }, data: { lastUsedAt: now } });
+      await this.audit.record(
+        {
+          tenantId: link.tenantId,
+          actorType: 'MAGIC_LINK',
+          actorId: link.id,
+          action: 'link.unlock',
+          targetId: clientId,
+        },
+        tx,
+      );
+    });
+    return session;
   }
 
   /** Atomic reserve of one PIN attempt. Returns null when the client is locked. */
@@ -333,12 +381,6 @@ export class MagicLinksService {
     const row = rows[0];
     if (!row) return null;
     return { failedAttempts: row.pinFailedAttempts, lockedUntil: row.pinLockedUntil };
-  }
-
-  private pinLockedError(lockedUntil: Date | null, now: Date): DomainError {
-    return new DomainError('PIN_LOCKED', 429, 'Too many wrong PINs. Try again later.', {
-      retryAfterSeconds: retryAfterSeconds({ failedAttempts: 0, lockedUntil }, now),
-    });
   }
 
   // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { TokenResponse } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
 import { t, tError } from '../../i18n/index.ts';
@@ -17,13 +17,11 @@ export interface ConfirmRegistrationProps {
 type Step = { kind: 'working' } | { kind: 'invalid' } | { kind: 'failed'; message: string };
 
 /**
- * Patch 2 (S8, section 16.4): the page of the confirmation link. It sends the token once, stores the
- * session as the login does, and opens the trainer area. A used, expired, or unknown token shows a pt-BR
- * error with a link to register again. A network or server error shows a retry button.
+ * Sends the token one time and returns the step of the page. The token works only one time: the
+ * StrictMode double effect must not send it two times.
  */
-export function ConfirmRegistration({ container, token, onSuccess }: ConfirmRegistrationProps) {
+function useConfirmRegistration(container: Container, token: string | null, onSuccess: () => void) {
   const [step, setStep] = useState<Step>(token ? { kind: 'working' } : { kind: 'invalid' });
-  // The token works only one time: the StrictMode double effect must not send it two times.
   const sent = useRef(false);
 
   const confirm = useCallback(async () => {
@@ -63,27 +61,41 @@ export function ConfirmRegistration({ container, token, onSuccess }: ConfirmRegi
     void confirm();
   }, [confirm]);
 
+  return { step, confirm };
+}
+
+/** A used, expired, or unknown token: the error and a link to register again. */
+function InvalidLink({ loginLink }: { loginLink: ReactNode }) {
+  return (
+    <AuthCard title={t('auth.confirmInvalidTitle')} footer={loginLink}>
+      <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
+        {t('auth.confirmInvalid')}
+      </p>
+      <a
+        href="/register"
+        className="inline-flex min-h-12 items-center justify-center rounded-card bg-primary px-4 font-semibold text-primary-fg"
+      >
+        {t('auth.confirmRegisterAgain')}
+      </a>
+    </AuthCard>
+  );
+}
+
+/**
+ * Patch 2 (S8, section 16.4): the page of the confirmation link. It sends the token once, stores the
+ * session as the login does, and opens the trainer area. A used, expired, or unknown token shows a pt-BR
+ * error with a link to register again. A network or server error shows a retry button.
+ */
+export function ConfirmRegistration({ container, token, onSuccess }: ConfirmRegistrationProps) {
+  const { step, confirm } = useConfirmRegistration(container, token, onSuccess);
+
   const loginLink = (
     <a href="/login" className="font-semibold text-primary underline">
       {t('auth.goToLogin')}
     </a>
   );
 
-  if (step.kind === 'invalid') {
-    return (
-      <AuthCard title={t('auth.confirmInvalidTitle')} footer={loginLink}>
-        <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
-          {t('auth.confirmInvalid')}
-        </p>
-        <a
-          href="/register"
-          className="inline-flex min-h-12 items-center justify-center rounded-card bg-primary px-4 font-semibold text-primary-fg"
-        >
-          {t('auth.confirmRegisterAgain')}
-        </a>
-      </AuthCard>
-    );
-  }
+  if (step.kind === 'invalid') return <InvalidLink loginLink={loginLink} />;
 
   if (step.kind === 'failed') {
     return (

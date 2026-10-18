@@ -1,5 +1,5 @@
 import type { ExerciseMedia, ExerciseMediaListResponse } from '@personallife/contracts';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders.tsx';
@@ -332,6 +332,46 @@ describe('MediaManager: upload', () => {
       ),
     );
     await waitFor(() => expect(http.get.mock.calls.length).toBeGreaterThan(before));
+  });
+  it('uploads a file dropped on the dropzone and marks the zone while a file is over it', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    const { container: root } = renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    const zone = root.querySelector<HTMLElement>('[data-dropzone]')!;
+    fireEvent.dragOver(zone);
+    expect(zone).toHaveClass('bg-primary-soft');
+    fireEvent.dragLeave(zone);
+    expect(zone).not.toHaveClass('bg-primary-soft');
+    fireEvent.dragOver(zone);
+    fireEvent.drop(zone, { dataTransfer: { files: [file('drop.jpg', 'image/jpeg', 3000)] } });
+    expect(zone).not.toHaveClass('bg-primary-soft');
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(
+        `${BASE}/uploads`,
+        expect.objectContaining({ sizeBytes: 3000 }),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('ignores a file dropped on the dropzone when the exercise has 6 media (RN36)', async () => {
+    lists = [
+      listOf(
+        Array.from({ length: 6 }, (_, i) => trainerMedia(imageMedia(String(i), { position: i }))),
+      ),
+    ];
+    scriptGets();
+    const { container: root } = renderManager();
+    await screen.findByText('6 de 6 mídias');
+    await userEvent.click(rights());
+    const zone = root.querySelector<HTMLElement>('[data-dropzone]')!;
+    fireEvent.drop(zone, { dataTransfer: { files: [file('drop.jpg', 'image/jpeg', 3000)] } });
+    await act(async () => {});
+    expect(http.post).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('announces only the start of an upload and shows the percent in a progress bar (R-W8)', async () => {

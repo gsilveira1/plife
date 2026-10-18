@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   AdminJobActionRequest,
   AdminJobWindow,
@@ -77,18 +77,58 @@ function summaryOf(request: ActionRequest, jobWindow: string): string {
     : t('adminConsole.jobsConfirmCancel', values);
 }
 
+/** Sends the action to the API and returns the pt-BR result text for the live region. */
+async function sendAction(
+  api: JobsApi,
+  request: ActionRequest,
+  reason: string,
+  jobWindow: string,
+): Promise<string> {
+  if (request.kind === 'run') {
+    const body = RunPrimaryJobRequest.parse({
+      jobType: request.jobType,
+      reason,
+      ...(jobWindow.trim() ? { window: jobWindow.trim() } : {}),
+    });
+    const result = await api.run(body);
+    return result.jobId
+      ? t('adminConsole.jobsDoneRun', {
+          queue: result.queue,
+          jobId: result.jobId,
+          auditId: result.auditId,
+        })
+      : t('adminConsole.jobsDoneRunSkipped', {
+          queue: result.queue,
+          auditId: result.auditId,
+        });
+  }
+  const body = AdminJobActionRequest.parse({ reason });
+  const call = request.kind === 'retry' ? api.retry : api.cancel;
+  const result = await call(request.queue, request.id, body);
+  return t(
+    request.kind === 'retry' ? 'adminConsole.jobsDoneRetry' : 'adminConsole.jobsDoneCancel',
+    {
+      auditId: result.auditId,
+    },
+  );
+}
+
 /**
- * The dialog of an action of the panel, in two steps: (1) the reason (minimum 10 characters) and, for a
- * run, the optional window; (2) the confirmation with a summary. The focus moves to the first field, to
- * the summary of step 2, and back to the first invalid field.
+ * The focus of the two steps. The parent effect runs after the effect of `Modal` (`showModal` moves the
+ * focus to the dialog), so the first field keeps the focus: at the start, and when step 2 goes back to
+ * step 1. Returns the ref of the summary of step 2.
  */
-export function JobActionDialog({
-  api,
-  telemetry,
-  request,
-  onClose,
-  onDone,
-}: JobActionDialogProps) {
+function useStepFocus(step: 'form' | 'confirm', formRef: RefObject<HTMLFormElement | null>) {
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (step === 'confirm') focusProgrammatically(summaryRef.current);
+    else formRef.current?.querySelector<HTMLElement>('input, textarea')?.focus();
+  }, [step, formRef]);
+  return summaryRef;
+}
+
+/** The state and the steps of `JobActionDialog`. */
+function useJobAction({ api, telemetry, request, onDone }: Omit<JobActionDialogProps, 'onClose'>) {
   const [step, setStep] = useState<'form' | 'confirm'>('form');
   const [reason, setReason] = useState('');
   const [jobWindow, setJobWindow] = useState('');
@@ -96,14 +136,7 @@ export function JobActionDialog({
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const formRef = useFocusFirstInvalid(errors);
-  const summaryRef = useRef<HTMLParagraphElement>(null);
-
-  // The parent effect runs after the effect of `Modal` (`showModal` moves the focus to the dialog), so the
-  // first field keeps the focus: at the start, and when step 2 goes back to step 1.
-  useEffect(() => {
-    if (step === 'confirm') focusProgrammatically(summaryRef.current);
-    else formRef.current?.querySelector<HTMLElement>('input, textarea')?.focus();
-  }, [step, formRef]);
+  const summaryRef = useStepFocus(step, formRef);
 
   function backToForm() {
     setStep('form');
@@ -123,38 +156,7 @@ export function JobActionDialog({
     setBusy(true);
     setFormError(null);
     try {
-      if (request.kind === 'run') {
-        const body = RunPrimaryJobRequest.parse({
-          jobType: request.jobType,
-          reason,
-          ...(jobWindow.trim() ? { window: jobWindow.trim() } : {}),
-        });
-        const result = await api.run(body);
-        onDone(
-          result.jobId
-            ? t('adminConsole.jobsDoneRun', {
-                queue: result.queue,
-                jobId: result.jobId,
-                auditId: result.auditId,
-              })
-            : t('adminConsole.jobsDoneRunSkipped', {
-                queue: result.queue,
-                auditId: result.auditId,
-              }),
-        );
-      } else {
-        const body = AdminJobActionRequest.parse({ reason });
-        const call = request.kind === 'retry' ? api.retry : api.cancel;
-        const result = await call(request.queue, request.id, body);
-        onDone(
-          t(
-            request.kind === 'retry' ? 'adminConsole.jobsDoneRetry' : 'adminConsole.jobsDoneCancel',
-            {
-              auditId: result.auditId,
-            },
-          ),
-        );
-      }
+      onDone(await sendAction(api, request, reason, jobWindow));
     } catch (error) {
       if (!isHttpError(error) || error.status >= 500) {
         telemetry.trackError(error, { component: `admin.jobs.${request.kind}` });
@@ -165,60 +167,99 @@ export function JobActionDialog({
     }
   }
 
+  const fields = { reason, setReason, jobWindow, setJobWindow, errors, formError };
+  return { step, fields, busy, formRef, summaryRef, backToForm, review, confirm };
+}
+
+type JobAction = ReturnType<typeof useJobAction>;
+
+/** Step 1: the optional window of a run and the reason. */
+function ActionForm({
+  action,
+  request,
+  onClose,
+}: {
+  action: JobAction;
+  request: ActionRequest;
+  onClose: () => void;
+}) {
+  const { formRef, review, fields } = action;
+  const { reason, setReason, jobWindow, setJobWindow, errors, formError } = fields;
   return (
-    <Modal open title={titleOf(request)} onClose={onClose}>
+    <form ref={formRef} onSubmit={review} noValidate className="flex flex-col gap-4">
+      {request.kind === 'run' && (
+        <Input
+          name="window"
+          label={t('adminConsole.jobsWindow')}
+          hint={t('adminConsole.jobsWindowHint')}
+          value={jobWindow}
+          onChange={(e) => setJobWindow(e.target.value)}
+          error={errors['window']}
+        />
+      )}
+      <TextArea
+        name="reason"
+        label={t('adminConsole.reason')}
+        hint={t('adminConsole.reasonHint')}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        required
+        minLength={REASON_MIN}
+        error={errors['reason']}
+      />
+      <FormError message={formError} />
+      <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="ghost" onClick={onClose}>
+          {t('common.back')}
+        </Button>
+        <Button type="submit">{t('adminConsole.jobsReview')}</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Step 2: the summary, the reason, and the confirmation. */
+function ActionConfirm({ action, request }: { action: JobAction; request: ActionRequest }) {
+  const { busy, fields, summaryRef, backToForm, confirm } = action;
+  return (
+    <div className="flex flex-col gap-4">
+      <h3 className="text-base font-semibold">{t('adminConsole.jobsConfirmTitle')}</h3>
+      <p ref={summaryRef} className="text-sm">
+        {summaryOf(request, fields.jobWindow.trim())}
+      </p>
+      <p className="text-sm text-text-muted break-words">
+        {t('adminConsole.jobsConfirmReason', { reason: fields.reason.trim() })}
+      </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="ghost" onClick={backToForm} disabled={busy}>
+          {t('common.back')}
+        </Button>
+        <Button
+          variant={request.kind === 'cancel' ? 'danger' : 'primary'}
+          loading={busy}
+          onClick={() => void confirm()}
+        >
+          {t('adminConsole.jobsConfirmAction')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The dialog of an action of the panel, in two steps: (1) the reason (minimum 10 characters) and, for a
+ * run, the optional window; (2) the confirmation with a summary. The focus moves to the first field, to
+ * the summary of step 2, and back to the first invalid field.
+ */
+export function JobActionDialog({ onClose, ...props }: JobActionDialogProps) {
+  const action = useJobAction(props);
+  const { step } = action;
+  return (
+    <Modal open title={titleOf(props.request)} onClose={onClose}>
       {step === 'form' ? (
-        <form ref={formRef} onSubmit={review} noValidate className="flex flex-col gap-4">
-          {request.kind === 'run' && (
-            <Input
-              name="window"
-              label={t('adminConsole.jobsWindow')}
-              hint={t('adminConsole.jobsWindowHint')}
-              value={jobWindow}
-              onChange={(e) => setJobWindow(e.target.value)}
-              error={errors['window']}
-            />
-          )}
-          <TextArea
-            name="reason"
-            label={t('adminConsole.reason')}
-            hint={t('adminConsole.reasonHint')}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            required
-            minLength={REASON_MIN}
-            error={errors['reason']}
-          />
-          <FormError message={formError} />
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              {t('common.back')}
-            </Button>
-            <Button type="submit">{t('adminConsole.jobsReview')}</Button>
-          </div>
-        </form>
+        <ActionForm action={action} request={props.request} onClose={onClose} />
       ) : (
-        <div className="flex flex-col gap-4">
-          <h3 className="text-base font-semibold">{t('adminConsole.jobsConfirmTitle')}</h3>
-          <p ref={summaryRef} className="text-sm">
-            {summaryOf(request, jobWindow.trim())}
-          </p>
-          <p className="text-sm text-text-muted break-words">
-            {t('adminConsole.jobsConfirmReason', { reason: reason.trim() })}
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="ghost" onClick={backToForm} disabled={busy}>
-              {t('common.back')}
-            </Button>
-            <Button
-              variant={request.kind === 'cancel' ? 'danger' : 'primary'}
-              loading={busy}
-              onClick={() => void confirm()}
-            >
-              {t('adminConsole.jobsConfirmAction')}
-            </Button>
-          </div>
-        </div>
+        <ActionConfirm action={action} request={props.request} />
       )}
     </Modal>
   );

@@ -49,6 +49,59 @@ function Mark({ title, body }: { title: string; body: string }) {
   );
 }
 
+/** The metadata of the job: the ids, the state, the attempts, and the times. */
+function JobMeta({ job }: { job: AdminJobDetail }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      <dt className="text-text-muted">{t('adminConsole.jobsId')}</dt>
+      <dd className="font-mono text-xs break-all">{job.id}</dd>
+      <dt className="text-text-muted">{t('adminConsole.jobsState')}</dt>
+      <dd>
+        <JobStateBadge state={job.state} />
+      </dd>
+      <dt className="text-text-muted">{t('adminConsole.jobsTenant')}</dt>
+      <dd className="font-mono text-xs break-all">{job.tenantId ?? '—'}</dd>
+      <dt className="text-text-muted">{t('adminConsole.jobsSingletonKey')}</dt>
+      <dd className="font-mono text-xs break-all">{job.singletonKey ?? '—'}</dd>
+      <dt className="text-text-muted">{t('adminConsole.jobsAttempts')}</dt>
+      <dd>
+        {t('adminConsole.jobsAttemptsValue', {
+          count: job.retryCount,
+          limit: job.retryLimit,
+        })}
+      </dd>
+      <dt className="text-text-muted">{t('adminConsole.jobsCreatedOn')}</dt>
+      <dd>{formatDateTime(job.createdOn)}</dd>
+      <dt className="text-text-muted">{t('adminConsole.jobsStartedOn')}</dt>
+      <dd>{job.startedOn ? formatDateTime(job.startedOn) : '—'}</dd>
+      <dt className="text-text-muted">{t('adminConsole.jobsCompletedOn')}</dt>
+      <dd>{job.completedOn ? formatDateTime(job.completedOn) : '—'}</dd>
+    </dl>
+  );
+}
+
+/** The metadata, the marks of a redacted or cut payload, the payload, and the output. */
+function JobBody({ job }: { job: AdminJobDetail }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <JobMeta job={job} />
+      {job.redacted && (
+        <Mark title={t('adminConsole.jobsRedacted')} body={t('adminConsole.jobsRedactedBody')} />
+      )}
+      {job.truncated && (
+        <Mark
+          title={t('adminConsole.jobsTruncated')}
+          body={t('adminConsole.jobsTruncatedBody', {
+            size: ADMIN_JOB_PAYLOAD_MAX_BYTES / 1024,
+          })}
+        />
+      )}
+      <Payload label={t('adminConsole.jobsData')} value={job.data} />
+      <Payload label={t('adminConsole.jobsOutput')} value={job.output} />
+    </div>
+  );
+}
+
 export interface JobDetailModalProps {
   api: JobsApi;
   queue: string;
@@ -103,51 +156,7 @@ export function JobDetailModal({
           retryLabel={t('common.retry')}
         />
       )}
-      {job && (
-        <div className="flex flex-col gap-3">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="text-text-muted">{t('adminConsole.jobsId')}</dt>
-            <dd className="font-mono text-xs break-all">{job.id}</dd>
-            <dt className="text-text-muted">{t('adminConsole.jobsState')}</dt>
-            <dd>
-              <JobStateBadge state={job.state} />
-            </dd>
-            <dt className="text-text-muted">{t('adminConsole.jobsTenant')}</dt>
-            <dd className="font-mono text-xs break-all">{job.tenantId ?? '—'}</dd>
-            <dt className="text-text-muted">{t('adminConsole.jobsSingletonKey')}</dt>
-            <dd className="font-mono text-xs break-all">{job.singletonKey ?? '—'}</dd>
-            <dt className="text-text-muted">{t('adminConsole.jobsAttempts')}</dt>
-            <dd>
-              {t('adminConsole.jobsAttemptsValue', {
-                count: job.retryCount,
-                limit: job.retryLimit,
-              })}
-            </dd>
-            <dt className="text-text-muted">{t('adminConsole.jobsCreatedOn')}</dt>
-            <dd>{formatDateTime(job.createdOn)}</dd>
-            <dt className="text-text-muted">{t('adminConsole.jobsStartedOn')}</dt>
-            <dd>{job.startedOn ? formatDateTime(job.startedOn) : '—'}</dd>
-            <dt className="text-text-muted">{t('adminConsole.jobsCompletedOn')}</dt>
-            <dd>{job.completedOn ? formatDateTime(job.completedOn) : '—'}</dd>
-          </dl>
-          {job.redacted && (
-            <Mark
-              title={t('adminConsole.jobsRedacted')}
-              body={t('adminConsole.jobsRedactedBody')}
-            />
-          )}
-          {job.truncated && (
-            <Mark
-              title={t('adminConsole.jobsTruncated')}
-              body={t('adminConsole.jobsTruncatedBody', {
-                size: ADMIN_JOB_PAYLOAD_MAX_BYTES / 1024,
-              })}
-            />
-          )}
-          <Payload label={t('adminConsole.jobsData')} value={job.data} />
-          <Payload label={t('adminConsole.jobsOutput')} value={job.output} />
-        </div>
-      )}
+      {job && <JobBody job={job} />}
     </Modal>
   );
 }

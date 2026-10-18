@@ -22,11 +22,14 @@ beforeEach(async () => {
 });
 
 describe('SheetBuilder (create)', () => {
-  it('builds a draft with two workouts, picks an exercise, and posts the normalized request', async () => {
-    http.post.mockResolvedValue(draftSheet);
-    const container = makeContainer(http);
-    const { container: dom, router } = renderRoutes(
-      container,
+  /**
+   * The steps of the create flow: two workouts, "Supino reto" with 8-12 repetitions in "Treino B",
+   * then "Treino A" moves after "Treino B". The flow test and the accessibility test both use it,
+   * so that each test does less work under a full CPU load.
+   */
+  async function buildTwoWorkoutDraft() {
+    const view = renderRoutes(
+      makeContainer(http),
       sheetsRoutes,
       `/sheets/new?clientId=${CLIENT_A}`,
     );
@@ -57,7 +60,12 @@ describe('SheetBuilder (create)', () => {
       'Treino B',
       'Treino A',
     ]);
-    await expectNoA11yViolations(dom);
+    return view;
+  }
+
+  it('builds a draft with two workouts, picks an exercise, and posts the normalized request', async () => {
+    http.post.mockResolvedValue(draftSheet);
+    const { router } = await buildTwoWorkoutDraft();
     await userEvent.click(screen.getByRole('button', { name: 'Salvar ficha' }));
     await waitFor(() => expect(http.post).toHaveBeenCalled());
     const [path, body] = http.post.mock.calls[0] as unknown as [string, { workouts: unknown[] }];
@@ -83,6 +91,12 @@ describe('SheetBuilder (create)', () => {
     });
     await waitFor(() => expect(router.state.location.pathname).toBe(`/sheets/${SHEET_ID}`));
     expect(await loadDraft(draftKey({ clientId: CLIENT_A }))).toBeNull();
+  });
+
+  it('has no accessibility violations with two workouts and an exercise in the draft', async () => {
+    const { container: dom } = await buildTwoWorkoutDraft();
+    await expectNoA11yViolations(dom);
+    expect(http.post).not.toHaveBeenCalled();
   });
 
   it('shows the local validation errors instead of calling the API', async () => {

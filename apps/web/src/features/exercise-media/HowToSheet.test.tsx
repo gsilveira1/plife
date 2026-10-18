@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -141,6 +141,50 @@ describe('HowToSheet', () => {
     expect(video.muted).toBe(true);
     expect(video).toHaveAttribute('playsinline');
     expect(video).toHaveAttribute('src', variantUrl('v', 'video'));
+  });
+
+  it('gives the playing video a visible pause control and a play control after a pause (R-W1, WCAG 2.2.2)', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const { container } = render(
+      <HowToSheet exercise={exercise({ media: [videoMedia('v')] })} onClose={() => undefined} />,
+    );
+    const video = container.querySelector('video')!;
+    await waitFor(() => expect(play).toHaveBeenCalled());
+    fireEvent.play(video);
+    const pauseButton = screen.getByRole('button', { name: 'Pausar vídeo' });
+    expect(pauseButton).toBeVisible();
+    await userEvent.click(pauseButton);
+    expect(pause).toHaveBeenCalled();
+    fireEvent.pause(video);
+    play.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Reproduzir vídeo' }));
+    expect(play).toHaveBeenCalled();
+    expect(video.loop).toBe(true);
+    expect(video.muted).toBe(true);
+    expect(video).toHaveAttribute('playsinline');
+    await expectNoA11yViolations(container);
+    play.mockRestore();
+    pause.mockRestore();
+  });
+
+  it('shows a play control when the browser blocks the autoplay (R-W1)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, 'play')
+      .mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'))
+      .mockResolvedValue(undefined);
+    const { container } = render(
+      <HowToSheet exercise={exercise({ media: [videoMedia('v')] })} onClose={() => undefined} />,
+    );
+    const start = await screen.findByRole('button', { name: 'Reproduzir vídeo' });
+    expect(screen.queryByRole('button', { name: 'Pausar vídeo' })).toBeNull();
+    await userEvent.click(start);
+    expect(play).toHaveBeenCalledTimes(2);
+    fireEvent.play(container.querySelector('video')!);
+    expect(screen.getByRole('button', { name: 'Pausar vídeo' })).toBeInTheDocument();
+    play.mockRestore();
+    warn.mockRestore();
   });
 
   it('moves between the images of the carousel with the buttons', async () => {

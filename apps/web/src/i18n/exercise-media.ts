@@ -20,6 +20,7 @@ export const exerciseMediaClient = {
     pauseAnimation: 'Pausar animação',
     playAnimation: 'Retomar animação',
     playVideo: 'Reproduzir vídeo',
+    pauseVideo: 'Pausar vídeo',
     youtubeOffline: 'Precisa de internet para ver este vídeo',
     steps: 'Passo a passo',
     trainerNote: 'Observação do seu personal',

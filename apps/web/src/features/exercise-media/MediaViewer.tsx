@@ -1,5 +1,5 @@
 import { youtubeEmbedUrl, youtubeThumbnailUrl } from '@personallife/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../../i18n/index.ts';
 import { PlayBadge } from './ExerciseMediaThumb.tsx';
 import { useOnline, useReducedMotion } from './hooks.ts';
@@ -29,54 +29,102 @@ function muteVideo(element: HTMLVideoElement | null): void {
   element.setAttribute('muted', '');
 }
 
-function VideoSlide({ item, alt }: { item: DisplayMedia; alt: string }) {
+/**
+ * The muted looping video (section 15.4). R-W1 (WCAG 2.2.2): a visible button always pauses or plays the
+ * motion. The page calls `play()` itself to know the result of the autoplay: when the browser blocks it
+ * (iOS Low Power Mode, a data saver, an autoplay policy), the large play button shows on the poster.
+ */
+function VideoPlayer({ video, poster, alt }: { video: string; poster?: string; alt: string }) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLVideoElement | null>(null);
   const [started, setStarted] = useState(false);
-  const video = item.variants?.video?.url;
-  const poster = item.variants?.poster?.url;
-  if (!video) return poster ? <img src={poster} alt={alt} className={FRAME} /> : null;
+  // With autoplay, the video plays until the browser says otherwise (a `pause` event or a refused `play()`).
+  const [playing, setPlaying] = useState(!reduced);
+  const [blocked, setBlocked] = useState(false);
 
-  const play = () => {
-    setStarted(true);
-    const result = ref.current?.play?.();
-    if (result && typeof result.catch === 'function') {
-      result.catch((error: unknown) => console.warn('[media] the video did not start', error));
+  const play = useCallback(() => {
+    const element = ref.current;
+    if (!element) return;
+    const blockedBy = (error: unknown) => {
+      console.warn('[media] the video did not start', error);
+      setBlocked(true);
+      setPlaying(false);
+    };
+    try {
+      const result = element.play();
+      if (result && typeof result.then === 'function') {
+        result.then(() => setBlocked(false), blockedBy);
+      }
+    } catch (error) {
+      blockedBy(error);
     }
+  }, []);
+
+  useEffect(() => {
+    if (!reduced) play();
+  }, [reduced, play, video]);
+
+  const start = () => {
+    setStarted(true);
+    play();
   };
+  const showStart = !playing && (blocked || (reduced && !started));
 
   return (
-    <div className="relative">
-      {/* Exercise videos have no sound (RN40): a caption track does not apply. */}
-      <video
-        ref={(element) => {
-          ref.current = element;
-          muteVideo(element);
-        }}
-        src={video}
-        poster={poster}
-        aria-label={alt}
-        muted
-        loop
-        playsInline
-        autoPlay={!reduced}
-        controls={reduced && started}
-        preload={reduced ? 'none' : 'metadata'}
-        data-autoplay={!reduced}
-        className={FRAME}
-      />
-      {reduced && !started && (
+    <div className="flex flex-col gap-1">
+      <div className="relative">
+        {/* Exercise videos have no sound (RN40): a caption track does not apply. */}
+        <video
+          ref={(element) => {
+            ref.current = element;
+            muteVideo(element);
+          }}
+          src={video}
+          poster={poster}
+          aria-label={alt}
+          muted
+          loop
+          playsInline
+          autoPlay={!reduced}
+          controls={reduced && started}
+          preload={reduced ? 'none' : 'metadata'}
+          data-autoplay={!reduced}
+          onPlay={() => {
+            setPlaying(true);
+            setBlocked(false);
+          }}
+          onPause={() => setPlaying(false)}
+          className={FRAME}
+        />
+        {showStart && (
+          <button
+            type="button"
+            onClick={start}
+            aria-label={t('media.playVideo')}
+            className="absolute inset-0 flex items-center justify-center rounded-card"
+          >
+            <PlayBadge className="size-14" />
+          </button>
+        )}
+      </div>
+      {!showStart && (
         <button
           type="button"
-          onClick={play}
-          aria-label={t('media.playVideo')}
-          className="absolute inset-0 flex items-center justify-center rounded-card"
+          onClick={() => (playing ? ref.current?.pause() : start())}
+          className="min-h-11 self-end rounded-card px-2 text-sm font-medium text-primary underline"
         >
-          <PlayBadge className="size-14" />
+          {playing ? t('media.pauseVideo') : t('media.playVideo')}
         </button>
       )}
     </div>
   );
+}
+
+function VideoSlide({ item, alt }: { item: DisplayMedia; alt: string }) {
+  const video = item.variants?.video?.url;
+  const poster = item.variants?.poster?.url;
+  if (!video) return poster ? <img src={poster} alt={alt} className={FRAME} /> : null;
+  return <VideoPlayer video={video} poster={poster} alt={alt} />;
 }
 
 function YoutubeSlide({ youtubeId, alt }: { youtubeId: string; alt: string }) {

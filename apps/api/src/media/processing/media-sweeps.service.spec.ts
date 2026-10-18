@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { loadConfig } from '../../config/app-config';
 import type { AppConfig } from '../../config/app-config';
+import { rawMediaKey } from '../media-keys';
 import type { ObjectStoragePort } from '../object-storage.port';
 import type { MediaShaLocks } from './media-sha-locks';
 import type { MediaDatabases } from './media-row-store';
@@ -100,5 +102,82 @@ describe('MediaSweepsService purge-deleted (R-A10)', () => {
       (call) => call[0] as string[],
     );
     expect(locked.sort()).toEqual([sha(0), sha(1), sha(2)]);
+  });
+});
+
+describe('MediaSweepsService sweep-pending with the patch 2 defaults', () => {
+  const MINUTE = 60_000;
+  const UPLOADED = '00000000-0000-4000-8000-000000000001';
+  const NOT_UPLOADED = '00000000-0000-4000-8000-000000000002';
+  const YOUNG = '00000000-0000-4000-8000-000000000003';
+  const config = {
+    ...CONFIG,
+    MEDIA_PENDING_SWEEP_AFTER_MINUTES: loadConfig({
+      DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
+      JWT_PRIVATE_KEY: 'private',
+      JWT_PUBLIC_KEY: 'public',
+      PUBLIC_WEB_URL: 'http://localhost:4321',
+      ENCRYPTION_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
+    }).MEDIA_PENDING_SWEEP_AFTER_MINUTES,
+  } as AppConfig;
+
+  function pendingRow(id: string, ageMinutes: number) {
+    return {
+      id,
+      rawKey: rawMediaKey(TENANT, id, 'image/jpeg'),
+      sha256: null,
+      status: 'PENDING' as const,
+      kind: 'IMAGE' as const,
+      createdAt: new Date(NOW.getTime() - ageMinutes * MINUTE),
+    };
+  }
+
+  it('21 minutes after the creation: fails the item with no upload and sends the uploaded item', async () => {
+    const rows = [pendingRow(UPLOADED, 21), pendingRow(NOT_UPLOADED, 21), pendingRow(YOUNG, 10)];
+    let served = false;
+    const tenantDb = {
+      exerciseMedia: {
+        findMany: vi.fn(async () => {
+          if (served) return [];
+          served = true;
+          return rows;
+        }),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
+    };
+    const databases = { of: () => tenantDb, admin: {} } as unknown as MediaDatabases;
+    const storage = {
+      headObject: vi.fn(async (_bucket: string, key: string) =>
+        key.includes(UPLOADED) ? { sizeBytes: 10, contentType: 'image/jpeg' } : null,
+      ),
+    };
+    const insert = vi.fn(async (_name: string, jobs: { id: string; data: { mediaId: string } }[]) =>
+      jobs.map((job) => job.id),
+    );
+    const service = new MediaSweepsService(
+      config,
+      databases,
+      storage as unknown as ObjectStoragePort,
+      METRICS,
+      {} as MediaShaLocks,
+    );
+    const counts = await service.run('media.sweep-pending', {
+      target: TENANT,
+      window: '20261018T1200',
+      now: NOW,
+      sender: { insert },
+    });
+    expect(counts).toMatchObject({ found: 3, enqueued: 1, missing: 1, failed: 0 });
+    expect(insert).toHaveBeenCalledTimes(1);
+    const sent = insert.mock.calls[0]![1].map((job) => job.data.mediaId);
+    expect(sent).toEqual([UPLOADED]);
+    expect(tenantDb.exerciseMedia.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: NOT_UPLOADED, status: 'PENDING' }),
+        data: expect.objectContaining({ status: 'FAILED', failReason: 'UPLOAD_MISSING' }),
+      }),
+    );
+    // The young item still has a valid signed URL: no check of its upload.
+    expect(storage.headObject).toHaveBeenCalledTimes(2);
   });
 });

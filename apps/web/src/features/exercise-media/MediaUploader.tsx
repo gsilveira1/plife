@@ -4,7 +4,15 @@ import {
   MEDIA_LIMITS,
   parseYoutubeId,
 } from '@personallife/contracts';
-import { useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
 import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
 import { t } from '../../i18n/index.ts';
@@ -43,7 +51,15 @@ export function MediaUploader({
   const fileId = useId();
   const rightsId = useId();
   const rightsRef = useRef<HTMLInputElement>(null);
+  const youtubeRef = useRef<HTMLInputElement>(null);
   const [rights, setRights] = useState(false);
+  /** R-W9: the control that gets the focus after its error renders (a counter makes each request new). */
+  const [focusRequest, setFocusRequest] = useState<{ target: 'rights' | 'youtube'; n: number }>({
+    target: 'rights',
+    n: 0,
+  });
+  /** R-W9: a file picked before the rights checkbox. The check of the box sends it. */
+  const [waitingFile, setWaitingFile] = useState<File | null>(null);
   const [rightsError, setRightsError] = useState(false);
   const [caption, setCaption] = useState('');
   const [youtube, setYoutube] = useState('');
@@ -54,17 +70,29 @@ export function MediaUploader({
   const [busy, setBusy] = useState(false);
   const full = count >= MAX_MEDIA_PER_EXERCISE;
 
+  useEffect(() => {
+    if (focusRequest.n === 0) return;
+    (focusRequest.target === 'rights' ? rightsRef : youtubeRef).current?.focus();
+  }, [focusRequest]);
+
+  const focusAfterRender = (target: 'rights' | 'youtube') =>
+    setFocusRequest((current) => ({ target, n: current.n + 1 }));
+
   /** RN42: nothing goes out before the rights checkbox. */
-  const rightsConfirmed = (): boolean => {
-    if (rights) return true;
+  const rightsConfirmed = (confirmed: boolean): boolean => {
+    if (confirmed) return true;
     setRightsError(true);
-    rightsRef.current?.focus();
+    focusAfterRender('rights');
     return false;
   };
 
-  const send = async (file: File) => {
+  const send = async (file: File, confirmed = rights) => {
     setError(null);
-    if (!rightsConfirmed()) return;
+    if (!rightsConfirmed(confirmed)) {
+      setWaitingFile(file);
+      return;
+    }
+    setWaitingFile(null);
     const problem = await checkMediaFile(file, count, probeDuration);
     if (problem) {
       setError(t(problem.key, problem.values));
@@ -101,6 +129,7 @@ export function MediaUploader({
     setError(null);
     if (parseYoutubeId(youtube) === null) {
       setYoutubeError(t('media.youtubeInvalid'));
+      focusAfterRender('youtube');
       return;
     }
     setYoutubeError(undefined);
@@ -108,7 +137,7 @@ export function MediaUploader({
       setError(t('media.errorLimit', { max: MAX_MEDIA_PER_EXERCISE }));
       return;
     }
-    if (!rightsConfirmed()) return;
+    if (!rightsConfirmed(rights)) return;
     setBusy(true);
     try {
       await onYoutube(youtube.trim(), caption);
@@ -139,7 +168,9 @@ export function MediaUploader({
             aria-describedby={rightsError ? `${rightsId}-error` : undefined}
             onChange={(event) => {
               setRights(event.target.checked);
-              if (event.target.checked) setRightsError(false);
+              if (!event.target.checked) return;
+              setRightsError(false);
+              if (waitingFile && !busy && !full) void send(waitingFile, true);
             }}
             className="mt-0.5 size-5 shrink-0 accent-primary"
           />
@@ -150,6 +181,11 @@ export function MediaUploader({
         {rightsError && (
           <p id={`${rightsId}-error`} className="text-sm text-danger">
             {t('media.rightsRequired')}
+          </p>
+        )}
+        {waitingFile && !rights && (
+          <p className="text-sm text-text-muted">
+            {t('media.fileWaitsForRights', { name: waitingFile.name })}
           </p>
         )}
       </div>
@@ -220,6 +256,7 @@ export function MediaUploader({
       </div>
       <form onSubmit={(event) => void addYoutube(event)} noValidate className="flex flex-col gap-2">
         <Input
+          ref={youtubeRef}
           label={t('media.youtubeLabel')}
           type="url"
           inputMode="url"

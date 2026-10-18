@@ -68,6 +68,7 @@ export const exerciseMediaTrainer = {
     captionHint: 'Por exemplo: Posição inicial',
     rights: 'Declaro que tenho o direito de usar esta mídia (termo de uso).',
     rightsRequired: 'Confirme que você tem o direito de usar a mídia.',
+    fileWaitsForRights: 'O arquivo {name} será enviado quando você confirmar.',
     uploading: 'Enviando {name}: {percent}%',
     uploadStarted: 'Enviando {name}.',
     uploadProgressLabel: 'Progresso do envio de {name}',

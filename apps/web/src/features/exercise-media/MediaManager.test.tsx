@@ -216,6 +216,46 @@ describe('MediaManager: upload', () => {
     expect(http.post).not.toHaveBeenCalled();
   });
 
+  it('moves the focus to the rights checkbox after its error renders, and keeps the picked file (R-W9)', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    const states: Array<string | null> = [];
+    rights().addEventListener('focus', () => states.push(rights().getAttribute('aria-invalid')));
+    await userEvent.upload(fileInput(), file('agacho.jpg', 'image/jpeg', 2000));
+    // The checkbox got the focus after its error state rendered. (user-event then gives the focus back
+    // to the file input, as for a closed file dialog; a browser closes the dialog before `change`.)
+    await waitFor(() => expect(states).toEqual(['true']));
+    expect(rights()).toHaveAccessibleDescription(
+      'Confirme que você tem o direito de usar a mídia.',
+    );
+    expect(
+      screen.getByText('O arquivo agacho.jpg será enviado quando você confirmar.'),
+    ).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+    // The trainer does not pick the file again: the check of the box sends it.
+    await userEvent.click(rights());
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(
+        `${BASE}/uploads`,
+        expect.objectContaining({ sizeBytes: 2000 }),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('moves the focus to the YouTube input when the link is not valid (R-W9)', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.type(screen.getByLabelText('Link do YouTube'), 'https://vimeo.com/1');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
+    const input = screen.getByLabelText('Link do YouTube');
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('checks the type, the size, and the duration of the file before the upload (RN40)', async () => {
     renderManager({ uploadDeps: { probeDuration: async () => 75 } });
     await screen.findByText('Nenhuma mídia ainda.');

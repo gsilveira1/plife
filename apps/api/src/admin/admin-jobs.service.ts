@@ -255,9 +255,8 @@ export class AdminJobsService {
     } catch (error) {
       const outcome = failureOutcome(error);
       actionFailures.add(1, { 'jobs.action': action, 'jobs.outcome': outcome });
-      // The messages of these errors carry no personal data (queue names, states, and ids only).
-      const message = error instanceof Error ? error.message : String(error);
-      const details = { action, outcome, ...errorSummary(error), message };
+      // RC05: a database message can contain personal data, so the log keeps the class and the codes.
+      const details = { action, outcome, ...errorSummary(error) };
       if (outcome === 'error') this.logger.error(details, 'jobs panel action failed');
       else this.logger.warn(details, 'jobs panel action refused');
       throw error;

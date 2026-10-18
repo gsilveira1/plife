@@ -259,9 +259,9 @@ export class AdminJobsStore {
       return await query();
     } catch (error) {
       readErrors.add(1, { 'jobs.read': operation });
-      const message = error instanceof Error ? error.message : String(error);
+      // RC05: a database message can contain personal data, so the log keeps the class and the codes.
       this.logger.error(
-        { operation, ...errorSummary(error), message },
+        { operation, ...errorSummary(error) },
         'jobs panel: a read of the pg-boss tables failed',
       );
       throw error;

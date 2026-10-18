@@ -27,7 +27,12 @@ class FixedClock extends Clock {
 
 /** An in-memory row with the same conditional writes as `MediaRowStore`. */
 class FakeRows {
-  row: MediaRow & { sha256?: string; ready?: ReadyData; failReason?: MediaFailReason } = {
+  row: MediaRow & {
+    sha256?: string;
+    ready?: ReadyData;
+    failReason?: MediaFailReason;
+    updatedAt?: Date;
+  } = {
     id: MEDIA,
     tenantId: TENANT,
     kind: 'IMAGE',
@@ -40,7 +45,7 @@ class FakeRows {
   claims = 0;
   releases = 0;
 
-  claim(ref: MediaRef): Promise<boolean> {
+  claim(ref: MediaRef, now: Date): Promise<boolean> {
     const ok =
       ref.mediaId === this.row.id &&
       ref.tenantId === this.row.tenantId &&
@@ -48,6 +53,7 @@ class FakeRows {
       !this.row.deletedAt;
     if (ok) {
       this.row.status = 'PROCESSING';
+      this.row.updatedAt = now;
       this.claims += 1;
     }
     return Promise.resolve(ok);
@@ -69,8 +75,10 @@ class FakeRows {
     Object.assign(this.row, { status: 'FAILED', failReason: reason });
     return Promise.resolve(true);
   }
-  release(): Promise<boolean> {
+  release(_ref: MediaRef, lease: Date): Promise<boolean> {
     if (this.row.status !== 'PROCESSING') return Promise.resolve(false);
+    // The conditional release: only the run that holds the claim (same claim time) gives it back.
+    if (this.row.updatedAt?.getTime() !== lease.getTime()) return Promise.resolve(false);
     this.row.status = 'PENDING';
     this.releases += 1;
     return Promise.resolve(true);
@@ -292,5 +300,72 @@ describe('MediaProcessService: failures', () => {
     const { rows, service } = setup();
     rows.row.rawKey = rawMediaKey(TENANT, '44444444-4444-4444-8444-444444444444', 'image/png');
     expect(await service.handle(PAYLOAD, ATTEMPT)).toMatchObject({ reason: 'UNSUPPORTED_TYPE' });
+  });
+});
+
+describe('MediaProcessService: shutdown (R-A4)', () => {
+  /** A pipeline that waits until the test lets it continue. */
+  function blockedPipeline() {
+    let resume!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => (resume = resolve));
+    const running = new Promise<void>((resolve) => (started = resolve));
+    const process = async (): Promise<ProcessedMedia> => {
+      started();
+      await gate;
+      return IMAGE_RESULT;
+    };
+    return { process, resume: () => resume(), running };
+  }
+
+  it('releases the claim of the active run, so the retry claims the item at once', async () => {
+    const blocked = blockedPipeline();
+    const { rows, service } = setup(blocked.process);
+    const run = service.handle(PAYLOAD, ATTEMPT);
+    await blocked.running;
+    expect(rows.row.status).toBe('PROCESSING');
+
+    expect(await service.releaseActive()).toEqual({ released: 1, failed: 0 });
+    expect(rows.row.status).toBe('PENDING');
+
+    // The released run cannot write its result. It throws a transient error, so pg-boss retries.
+    blocked.resume();
+    await expect(run).rejects.toBeInstanceOf(TransientJobError);
+    expect(rows.row.status).toBe('PENDING');
+    // The retry is not skipped as "busy": it claims the item and completes it.
+    expect(await service.handle(PAYLOAD, { retryCount: 1, retryLimit: 3 })).toMatchObject({
+      outcome: 'ready',
+    });
+  });
+
+  it('does not release a claim that a different run holds (the claim time differs)', async () => {
+    const blocked = blockedPipeline();
+    const { rows, service } = setup(blocked.process);
+    const run = service.handle(PAYLOAD, ATTEMPT);
+    await blocked.running;
+    rows.row.updatedAt = new Date(NOW.getTime() + 1000);
+
+    expect(await service.releaseActive()).toEqual({ released: 0, failed: 0 });
+    expect(rows.row.status).toBe('PROCESSING');
+    blocked.resume();
+    await expect(run).resolves.toMatchObject({ outcome: 'ready' });
+  });
+
+  it('counts a release that fails and continues with the other runs', async () => {
+    const blocked = blockedPipeline();
+    const { rows, service } = setup(blocked.process);
+    const run = service.handle(PAYLOAD, ATTEMPT);
+    await blocked.running;
+    vi.spyOn(rows, 'release').mockRejectedValueOnce(new Error('pool closed'));
+
+    expect(await service.releaseActive()).toEqual({ released: 0, failed: 1 });
+    blocked.resume();
+    await expect(run).resolves.toMatchObject({ outcome: 'ready' });
+  });
+
+  it('has no active run after the job ends', async () => {
+    const { service } = setup();
+    await service.handle(PAYLOAD, ATTEMPT);
+    expect(await service.releaseActive()).toEqual({ released: 0, failed: 0 });
   });
 });

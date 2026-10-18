@@ -91,10 +91,11 @@ export class MediaRowStore {
 
   /**
    * Writes the content hash before the upload of the variants, so the purge of a deleted item with the
-   * same hash sees this item as a user of the public objects.
+   * same hash sees this item as a user of the public objects. The write keeps `updatedAt` at the claim
+   * time (`lease`), so the stale window and the conditional release still identify this run.
    */
-  async recordSha(ref: MediaRef, sha256: string): Promise<boolean> {
-    return this.update(ref, { sha256 });
+  async recordSha(ref: MediaRef, sha256: string, lease: Date): Promise<boolean> {
+    return this.update(ref, { sha256, updatedAt: lease });
   }
 
   async markReady(ref: MediaRef, data: ReadyData): Promise<boolean> {
@@ -114,17 +115,22 @@ export class MediaRowStore {
     return this.update(ref, { status: 'FAILED', failReason: reason, processedAt: now });
   }
 
-  /** Gives the item back (PROCESSING to PENDING) before a retry of a transient error. */
-  async release(ref: MediaRef): Promise<boolean> {
-    return this.update(ref, { status: 'PENDING' });
+  /**
+   * Gives the item back (PROCESSING to PENDING) before a retry: after a transient error, or at the
+   * worker shutdown (R-A4). The update is conditional on the claim time (`lease`), so a run never
+   * releases a claim that a different run took after a stale window.
+   */
+  async release(ref: MediaRef, lease: Date): Promise<boolean> {
+    return this.update(ref, { status: 'PENDING' }, { updatedAt: lease });
   }
 
   private async update(
     ref: MediaRef,
     data: Prisma.ExerciseMediaUpdateManyMutationInput,
+    extra: Prisma.ExerciseMediaWhereInput = {},
   ): Promise<boolean> {
     const result = await this.databases.of(ref.tenantId).exerciseMedia.updateMany({
-      where: claimedWhere(ref.mediaId, ref.tenantId),
+      where: { ...claimedWhere(ref.mediaId, ref.tenantId), ...extra },
       data,
     });
     return result.count === 1;

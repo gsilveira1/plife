@@ -24,6 +24,7 @@ import {
 import { errorSummary } from './job-errors';
 import { JOB_METRICS, runJob } from './job-runner';
 import { countWorkerRuntimeError } from './worker-runtime-errors';
+import type { WorkerRuntimePhase } from './worker-runtime-errors';
 import type { JobKind, JobMetrics, JobSettlement, RunnableJobType } from './job-runner';
 
 /** `true` in `dist/worker.js`: a start problem stops the process (fail loudly), instead of a degraded API. */
@@ -31,12 +32,24 @@ export const MEDIA_WORKER_STRICT = Symbol('MEDIA_WORKER_STRICT');
 
 export type MediaJobsState = 'disabled' | 'starting' | 'running' | 'failed' | 'stopped';
 
+/** The release of the active claims runs this time before the shutdown deadline of pg-boss (R-A4). */
+const RELEASE_LEAD_MS = 2000;
+
+/**
+ * The delay from the start of a graceful stop to the release of the active claims: before the deadline,
+ * when pg-boss fails the active jobs (`failWip`). Half of the time-out when the time-out is short.
+ */
+export function releaseDelayMs(timeoutMs: number): number {
+  return Math.max(0, timeoutMs - Math.min(RELEASE_LEAD_MS, timeoutMs / 2));
+}
+
 /**
  * The media worker runner (patch 1, section 15.3). It runs when `JOBS_ROLE` is `worker` or `all`:
  * - it checks the ffmpeg binary and the admin connection, then starts pg-boss;
  * - it subscribes to `media.process` (heavy work: sharp and ffmpeg) with `MEDIA_WORKER_CONCURRENCY`;
  * - it registers the media sweeps (primary job, one child job for each owner, cron);
- * - on shutdown it stops the workers and waits for the active jobs (drain).
+ * - on shutdown it stops the workers and waits for the active jobs (drain). Shortly before the deadline it
+ *   gives the items of the jobs that still run back to PENDING (R-A4), so their retries claim them at once.
  * In the worker process (`MEDIA_WORKER_STRICT`) a start problem throws, so the process exits with an error.
  * In the API process (`JOBS_ROLE=all`) the API continues without the media jobs, with an error log and the
  * metric `personallife.media.worker.runtime_errors`.
@@ -227,14 +240,37 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
     const boss = this.boss;
     if (!boss) return;
     this.boss = undefined;
+    const timeoutMs = this.config.JOBS_SHUTDOWN_TIMEOUT_SECONDS * 1000;
+    let release: Promise<void> | undefined;
+    const timer = graceful
+      ? setTimeout(() => {
+          release = this.releaseClaims();
+        }, releaseDelayMs(timeoutMs))
+      : undefined;
     try {
-      await boss.stop({ graceful, timeout: this.config.JOBS_SHUTDOWN_TIMEOUT_SECONDS * 1000 });
+      await boss.stop({ graceful, timeout: timeoutMs });
     } catch (error) {
       this.onRuntimeError('stop', error);
+    } finally {
+      clearTimeout(timer);
+      await release;
     }
   }
 
-  private onRuntimeError(phase: 'start' | 'stop' | 'background', error: unknown): void {
+  /** R-A4: PROCESSING to PENDING for the jobs that still run. A failure is logged and counted. */
+  private async releaseClaims(): Promise<void> {
+    try {
+      const result = await this.processing.releaseActive();
+      for (let i = 0; i < result.failed; i += 1) countWorkerRuntimeError('release');
+      if (result.released > 0 || result.failed > 0) {
+        this.logger.warn(result, 'media claims of the active jobs released at shutdown');
+      }
+    } catch (error) {
+      this.onRuntimeError('release', error);
+    }
+  }
+
+  private onRuntimeError(phase: WorkerRuntimePhase, error: unknown): void {
     countWorkerRuntimeError(phase);
     // The start errors (ffmpeg, configuration, pg-boss) carry no personal data.
     const message = error instanceof Error ? error.message : String(error);

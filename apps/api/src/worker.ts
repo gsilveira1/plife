@@ -31,8 +31,9 @@ async function main(): Promise<void> {
   });
   logger.info({ env: config.NODE_ENV, role: config.JOBS_ROLE }, 'media worker started');
 
-  // `close()` runs `onModuleDestroy`: pg-boss drains the active jobs, then Prisma disconnects.
-  // A failure is logged and counted, and the exit code is 1.
+  // `close()` runs `onModuleDestroy`: pg-boss drains the active jobs (the media jobs release the claims
+  // of the jobs that still run before the deadline), then Prisma disconnects. A failure is logged and
+  // counted, and the exit code is 1.
   const shutdown = createShutdown({
     close: () => app.close(),
     flushTelemetry: async () => {

@@ -427,6 +427,22 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
     await db.owner.exerciseMedia.update({ where: { id }, data: { deletedAt: new Date() } });
   });
 
+  it('releases a claim only with the claim time of the run, also after the sha256 write (R-A4)', async () => {
+    const { MediaRowStore } = await import('../../src/media/processing/media-row-store.js');
+    const rows = moduleRef.get(MediaRowStore);
+    const id = await upload(tenantA, 'image/png', samples.smallPng);
+    const ref = { mediaId: id, tenantId: tenantA };
+    const lease = new Date(Date.now() - 1000);
+    expect(await rows.claim(ref, lease, 15)).toBe(true);
+    expect(await rows.recordSha(ref, 'a'.repeat(64), lease)).toBe(true);
+    // A different claim time (a different run) does not release the item.
+    expect(await rows.release(ref, new Date(lease.getTime() + 1))).toBe(false);
+    expect(await rows.release(ref, lease)).toBe(true);
+    const row = await db.owner.exerciseMedia.findUniqueOrThrow({ where: { id } });
+    expect(row.status).toBe('PENDING');
+    await db.owner.exerciseMedia.update({ where: { id }, data: { deletedAt: new Date() } });
+  });
+
   it('media.sweep-pending sends media.process for an old PENDING item and a stale PROCESSING item', async () => {
     const old = new Date(Date.now() - 2 * 3600 * 1000);
     const pendingId = await upload(tenantA, 'image/png', samples.smallPng, { createdAt: old });

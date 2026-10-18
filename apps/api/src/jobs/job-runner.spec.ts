@@ -1,11 +1,10 @@
 import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 import { runJob } from './job-runner';
-import type { JobKind, JobMetrics, JobOutcome } from './job-runner';
-import type { JobType } from './job-definitions';
+import type { JobKind, JobMetrics, JobOutcome, RunnableJobType } from './job-runner';
 
-function recorder(): JobMetrics & { runs: [JobType, JobKind, JobOutcome][] } {
-  const runs: [JobType, JobKind, JobOutcome][] = [];
+function recorder(): JobMetrics & { runs: [RunnableJobType, JobKind, JobOutcome][] } {
+  const runs: [RunnableJobType, JobKind, JobOutcome][] = [];
   return { runs, recordRun: (type, kind, outcome) => void runs.push([type, kind, outcome]) };
 }
 

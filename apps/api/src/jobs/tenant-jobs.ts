@@ -5,7 +5,7 @@ import { IdempotencyPurgeService } from '../common/idempotency/idempotency-purge
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { PrismaService } from '../tenancy/prisma.service';
-import type { JobTarget, JobType } from './job-definitions';
+import type { JobTarget, ScheduledJobType } from './job-definitions';
 import { PartialJobFailureError, classifyError, errorSummary } from './job-errors';
 import { getLogger } from '../telemetry/logger';
 
@@ -25,7 +25,7 @@ const DAY_MS = 24 * 3600 * 1000;
 @Injectable()
 export class TenantJobs {
   private readonly logger = getLogger('jobs');
-  private readonly handlers: Record<JobType, TenantJobHandler>;
+  private readonly handlers: Record<ScheduledJobType, TenantJobHandler>;
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -56,7 +56,7 @@ export class TenantJobs {
     };
   }
 
-  handler(type: JobType): TenantJobHandler {
+  handler(type: ScheduledJobType): TenantJobHandler {
     return this.handlers[type];
   }
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  JOB_TYPES,
+  JOB_WINDOW,
+  MEDIA_JOB_TYPES,
   MEDIA_PROCESS_JOB,
+  SCHEDULED_JOB_TYPES,
+  isMediaJobType,
+  mediaSweepJobKeys,
   MEDIA_PROCESS_QUEUES,
   isJobType,
   jobIdOf,
@@ -92,5 +98,31 @@ describe('media.process (patch 1)', () => {
     expect(parseMediaProcessData({ mediaId: MEDIA, tenantId: 'x' })).toBeNull();
     expect(parseMediaProcessData(null)).toBeNull();
     expect(parseMediaProcessData('x')).toBeNull();
+  });
+});
+
+describe('media sweeps (patch 1)', () => {
+  const MEDIA = '22222222-2222-4222-8222-222222222222';
+
+  it('adds the media sweeps to the scheduled job types, in their own group', () => {
+    expect(MEDIA_JOB_TYPES).toEqual([
+      'media.sweep-pending',
+      'media.purge-raw',
+      'media.purge-deleted',
+    ]);
+    expect(JOB_TYPES).toEqual([...SCHEDULED_JOB_TYPES, ...MEDIA_JOB_TYPES]);
+    expect(SCHEDULED_JOB_TYPES.some((type) => isMediaJobType(type))).toBe(false);
+    expect(MEDIA_JOB_TYPES.every((type) => isJobType(type) && isMediaJobType(type))).toBe(true);
+    expect(JOB_WINDOW['media.sweep-pending']).toBe('hour');
+    expect(JOB_WINDOW['media.purge-raw']).toBe('day');
+    expect(JOB_WINDOW['media.purge-deleted']).toBe('day');
+  });
+
+  it('sends the sweep job with the item singleton key and a job id of the window', () => {
+    const first = mediaSweepJobKeys(MEDIA, '20261018T10');
+    expect(first.singletonKey).toBe(mediaProcessJobKeys(MEDIA).singletonKey);
+    expect(first.id).not.toBe(mediaProcessJobKeys(MEDIA).id);
+    expect(mediaSweepJobKeys(MEDIA, '20261018T10')).toEqual(first);
+    expect(mediaSweepJobKeys(MEDIA, '20261018T11').id).not.toBe(first.id);
   });
 });

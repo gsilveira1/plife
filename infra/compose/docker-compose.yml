@@ -91,6 +91,97 @@ services:
       timeout: 3s
       retries: 6
 
+  # Object storage of the media (sections 12 and 15.3), S3-compatible like Tigris. Data in a named volume.
+  # MinIO stopped its Docker Hub images in 2025. `pgsty/minio` is a community build of the same server.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-minio
+    profiles: ['dev']
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in infra/compose/.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in infra/compose/.env}
+    ports:
+      - '${MINIO_PORT:-9000}:9000'
+      - '${MINIO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Creates the buckets once (idempotent), then exits:
+  #   personallife-private  private: posture photos (S3_BUCKET, signed URLs only)
+  #   media-raw             private: raw originals of the exercise media (MEDIA_RAW_BUCKET)
+  #   media-public          anonymous read of an object (s3:GetObject), but no anonymous list
+  #                         (MEDIA_PUBLIC_BUCKET, RepDB license term 3: no listing of the bucket)
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-minio-init
+    profiles: ['dev']
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing local/personallife-private local/media-raw local/media-public
+        mc anonymous set none local/personallife-private
+        mc anonymous set none local/media-raw
+        # Only s3:GetObject. The canned policy `download` also allows s3:ListBucket, so it is not used.
+        cat > /tmp/public-read.json <<'JSON'
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::media-public/*"]}]}
+        JSON
+        mc anonymous set-json /tmp/public-read.json local/media-public
+    restart: 'no'
+
+  # Optional: the media worker in a container (`infra/scripts/dev.sh up --profile worker`). For daily work,
+  # run `pnpm --filter @personallife/api dev:worker` on the host instead, or keep JOBS_ROLE=all in the API.
+  # The worker writes only temporary files that it removes after each job; no persistent file.
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-worker
+    profiles: ['worker']
+    command: ['node', 'dist/worker.js']
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    env_file:
+      # JWT keys and ENCRYPTION_MASTER_KEY (the configuration needs them). The values below win.
+      - path: ../../apps/api/.env
+        required: false
+    environment:
+      NODE_ENV: development
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://personallife_app:${APP_DB_PASSWORD}@pgbouncer:5432/${POSTGRES_DB:-personallife}
+      DATABASE_URL_ADMIN: postgresql://personallife_admin:${ADMIN_DB_PASSWORD}@db:5432/${POSTGRES_DB:-personallife}
+      JOBS_ENABLED: 'true'
+      MEDIA_STORAGE: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_FORCE_PATH_STYLE: 'true'
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: personallife-private
+      MEDIA_RAW_BUCKET: media-raw
+      MEDIA_PUBLIC_BUCKET: media-public
+      MEDIA_PUBLIC_BASE_URL: http://localhost:${MINIO_PORT:-9000}/media-public
+      FFMPEG_PATH: /usr/bin/ffmpeg
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    healthcheck:
+      disable: true
+
   mailpit:
     image: axllent/mailpit:v1.31
     container_name: ${COMPOSE_PROJECT_NAME:-personallife}-mailpit
@@ -105,3 +196,5 @@ services:
 volumes:
   db-data:
     name: ${COMPOSE_PROJECT_NAME:-personallife}-db-data
+  minio-data:
+    name: ${COMPOSE_PROJECT_NAME:-personallife}-minio-data

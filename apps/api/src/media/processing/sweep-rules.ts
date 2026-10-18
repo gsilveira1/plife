@@ -1,0 +1,103 @@
+import type { MediaVariantName } from '@personallife/contracts';
+import { MEDIA_VARIANT_NAMES } from '@personallife/contracts';
+import type { Prisma } from '../../generated/prisma/client';
+import { publicMediaKey } from '../media-keys';
+import { PROCESSABLE_KINDS, staleBefore } from './media-claim';
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+
+/** Section 15.7: an item that waits more than 15 minutes is stuck (alert). */
+export const STUCK_ALERT_MINUTES = 15;
+
+export interface PendingSweepOptions {
+  now: Date;
+  /** `MEDIA_PENDING_SWEEP_AFTER_MINUTES`: the upload of a PENDING item had this time to end. */
+  pendingAfterMinutes: number;
+  /** `MEDIA_PROCESSING_STALE_MINUTES`: the claim of a PROCESSING item is stale after this time. */
+  staleMinutes: number;
+}
+
+/**
+ * `media.sweep-pending`: the items that need a (new) `media.process` job:
+ * - PENDING with a raw key, older than the upload time (for example the rows of the RepDB import);
+ * - PROCESSING with a stale claim (the worker stopped during the job).
+ * The queue policy `exclusive` skips an item that still has a live job.
+ */
+export function pendingSweepWhere(options: PendingSweepOptions): Prisma.ExerciseMediaWhereInput {
+  return {
+    deletedAt: null,
+    rawKey: { not: null },
+    kind: { in: [...PROCESSABLE_KINDS] },
+    OR: [
+      {
+        status: 'PENDING',
+        createdAt: {
+          lt: new Date(options.now.getTime() - options.pendingAfterMinutes * MINUTE_MS),
+        },
+      },
+      { status: 'PROCESSING', updatedAt: { lt: staleBefore(options.now, options.staleMinutes) } },
+    ],
+  };
+}
+
+/**
+ * The stuck items of the alert (section 15.7): PROCESSING for more than 15 minutes, or PENDING for more
+ * than 15 minutes after the sweep could send them.
+ */
+export function stuckWhere(options: PendingSweepOptions): Prisma.ExerciseMediaWhereInput {
+  const pendingLimit = options.pendingAfterMinutes + STUCK_ALERT_MINUTES;
+  return {
+    deletedAt: null,
+    kind: { in: [...PROCESSABLE_KINDS] },
+    OR: [
+      { status: 'PROCESSING', updatedAt: { lt: staleBefore(options.now, STUCK_ALERT_MINUTES) } },
+      {
+        status: 'PENDING',
+        rawKey: { not: null },
+        createdAt: { lt: new Date(options.now.getTime() - pendingLimit * MINUTE_MS) },
+      },
+    ],
+  };
+}
+
+/** The time before which a date is older than `days`. */
+export function cutoffOf(now: Date, days: number): Date {
+  return new Date(now.getTime() - days * DAY_MS);
+}
+
+/** `media.purge-raw`: the raw originals of the items processed `MEDIA_RAW_RETENTION_DAYS` ago or before. */
+export function purgeRawWhere(now: Date, retentionDays: number): Prisma.ExerciseMediaWhereInput {
+  return { rawKey: { not: null }, processedAt: { lte: cutoffOf(now, retentionDays) } };
+}
+
+/** `media.purge-deleted`: the items soft-deleted `MEDIA_DELETED_RETENTION_DAYS` ago or before. */
+export function purgeDeletedWhere(
+  now: Date,
+  retentionDays: number,
+): Prisma.ExerciseMediaWhereInput {
+  return { deletedAt: { lte: cutoffOf(now, retentionDays) } };
+}
+
+/**
+ * The other items (any tenant, so the admin connection runs it) that still need the public objects of
+ * `sha256`: an item that is not deleted, or an item that is deleted but still in its retention window
+ * (offline devices can still show it). The public keys come from the content hash, so two items with
+ * the same file share the objects.
+ */
+export function objectsStillUsedWhere(
+  sha256: string,
+  exceptId: string,
+  cutoff: Date,
+): Prisma.ExerciseMediaWhereInput {
+  return {
+    sha256,
+    id: { not: exceptId },
+    OR: [{ deletedAt: null }, { deletedAt: { gt: cutoff } }],
+  };
+}
+
+/** All the public keys that an item with this content hash can have (a delete of a missing key is a no-op). */
+export function publicKeysOf(sha256: string): { variant: MediaVariantName; key: string }[] {
+  return MEDIA_VARIANT_NAMES.map((variant) => ({ variant, key: publicMediaKey(sha256, variant) }));
+}

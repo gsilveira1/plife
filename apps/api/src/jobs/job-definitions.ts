@@ -3,9 +3,36 @@ import { createHash } from 'node:crypto';
 /** The schema of pg-boss. The migration `jobs-runner_pgboss_schema` creates it. */
 export const JOBS_SCHEMA = 'pgboss';
 
-/** The scheduled job types (finding A6). Each type has one primary queue and one tenant queue. */
-export const JOB_TYPES = ['anamnesis.expire', 'clients.anonymize', 'idempotency.purge'] as const;
+/** The scheduled tenant jobs of finding A6. The API process runs them (`JOBS_ROLE` `api` or `all`). */
+export const SCHEDULED_JOB_TYPES = [
+  'anamnesis.expire',
+  'clients.anonymize',
+  'idempotency.purge',
+] as const;
+export type ScheduledJobType = (typeof SCHEDULED_JOB_TYPES)[number];
+
+/**
+ * Patch 1 (section 15.3): the media sweeps. The media worker runs them (`JOBS_ROLE` `worker` or `all`).
+ * - `media.sweep-pending`: sends `media.process` for the PENDING items that no job processed, and for the
+ *   stale PROCESSING items.
+ * - `media.purge-raw`: deletes the raw originals `MEDIA_RAW_RETENTION_DAYS` after the processing.
+ * - `media.purge-deleted`: deletes the public objects and the rows of the items that were soft-deleted
+ *   `MEDIA_DELETED_RETENTION_DAYS` ago.
+ */
+export const MEDIA_JOB_TYPES = [
+  'media.sweep-pending',
+  'media.purge-raw',
+  'media.purge-deleted',
+] as const;
+export type MediaJobType = (typeof MEDIA_JOB_TYPES)[number];
+
+/** All the scheduled job types. Each type has one primary queue and one tenant queue. */
+export const JOB_TYPES = [...SCHEDULED_JOB_TYPES, ...MEDIA_JOB_TYPES] as const;
 export type JobType = (typeof JOB_TYPES)[number];
+
+export function isMediaJobType(value: string): value is MediaJobType {
+  return (MEDIA_JOB_TYPES as readonly string[]).includes(value);
+}
 
 /** The length of the window of a job type. One child job runs for each target in each window. */
 export type WindowPeriod = 'hour' | 'day';
@@ -14,6 +41,9 @@ export const JOB_WINDOW: Record<JobType, WindowPeriod> = {
   'anamnesis.expire': 'hour',
   'clients.anonymize': 'day',
   'idempotency.purge': 'day',
+  'media.sweep-pending': 'hour',
+  'media.purge-raw': 'day',
+  'media.purge-deleted': 'day',
 };
 
 /** A target of a child job: a tenant id, or `null` for the platform rows (no tenant). */
@@ -132,6 +162,20 @@ export function mediaProcessSingletonKey(mediaId: string): string {
 export function mediaProcessJobKeys(mediaId: string): { id: string; singletonKey: string } {
   const singletonKey = mediaProcessSingletonKey(mediaId);
   return { id: jobIdOf(singletonKey), singletonKey };
+}
+
+/**
+ * The job keys of a send of `media.process` by the sweep `media.sweep-pending`. The singleton key is the key
+ * of `mediaProcessJobKeys`, so the queue (policy `exclusive`) refuses a second live job for the item. The job
+ * id comes from the sweep window: a later window can send the item again after its first job ended
+ * (pg-boss keeps an ended job, and an insert with the same id does nothing).
+ */
+export function mediaSweepJobKeys(
+  mediaId: string,
+  window: string,
+): { id: string; singletonKey: string } {
+  const singletonKey = mediaProcessSingletonKey(mediaId);
+  return { id: jobIdOf(`${singletonKey}:${window}`), singletonKey };
 }
 
 /** Parses the payload of `media.process`. Returns `null` when the payload is not valid. */

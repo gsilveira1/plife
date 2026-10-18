@@ -1,0 +1,132 @@
+import { Injectable } from '@nestjs/common';
+import type { MediaFailReason, StoredMediaVariants } from '@personallife/contracts';
+import { PlatformPrisma } from '../../admin/platform-prisma';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { PrismaService } from '../../tenancy/prisma.service';
+import type { ClaimProbe } from './media-claim';
+import { claimWhere, claimedWhere } from './media-claim';
+
+/** The delegate that the worker uses. A tenant client and the admin client both have it. */
+export type MediaDb = Pick<PrismaClient, 'exerciseMedia'>;
+
+export interface MediaRow extends ClaimProbe {
+  id: string;
+  tenantId: string | null;
+  rawKey: string | null;
+  source: string | null;
+  createdAt: Date;
+}
+
+export interface ReadyData {
+  kind: 'IMAGE' | 'VIDEO';
+  variants: StoredMediaVariants;
+  bytes: number;
+  durationSec: number | null;
+  sha256: string;
+  processedAt: Date;
+}
+
+export interface MediaRef {
+  mediaId: string;
+  tenantId: string | null;
+}
+
+const ROW_SELECT = {
+  id: true,
+  tenantId: true,
+  kind: true,
+  status: true,
+  rawKey: true,
+  source: true,
+  createdAt: true,
+  deletedAt: true,
+} as const;
+
+/**
+ * The connections of the media worker (section 5.1):
+ * - a tenant item: the tenant client (`set_config('app.tenant_id')` and RLS);
+ * - a platform item (`tenantId` null): the admin connection, through `PlatformPrisma`, the only door to it.
+ */
+@Injectable()
+export class MediaDatabases {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly platform: PlatformPrisma,
+  ) {}
+
+  of(tenantId: string | null): MediaDb {
+    return tenantId === null ? this.platform.db : this.prisma.forTenant(tenantId);
+  }
+
+  /** The admin connection: the sweep selection and the sha256 rule read the items of all tenants. */
+  get admin(): MediaDb {
+    return this.platform.db;
+  }
+}
+
+/**
+ * The writes of one `media.process` run. Each write is one conditional UPDATE, so the result tells whether
+ * the item was in the expected state (count 1) or not (count 0).
+ */
+@Injectable()
+export class MediaRowStore {
+  constructor(private readonly databases: MediaDatabases) {}
+
+  /** The atomic claim: PENDING (or stale PROCESSING) to PROCESSING. True when this run holds the item. */
+  async claim(ref: MediaRef, now: Date, staleMinutes: number): Promise<boolean> {
+    const result = await this.databases.of(ref.tenantId).exerciseMedia.updateMany({
+      where: claimWhere(ref.mediaId, ref.tenantId, now, staleMinutes),
+      // The claim time is the start of the stale window of this run.
+      data: { status: 'PROCESSING', updatedAt: now },
+    });
+    return result.count === 1;
+  }
+
+  find(ref: MediaRef): Promise<MediaRow | null> {
+    return this.databases.of(ref.tenantId).exerciseMedia.findFirst({
+      where: { id: ref.mediaId, tenantId: ref.tenantId },
+      select: ROW_SELECT,
+    });
+  }
+
+  /**
+   * Writes the content hash before the upload of the variants, so the purge of a deleted item with the
+   * same hash sees this item as a user of the public objects.
+   */
+  async recordSha(ref: MediaRef, sha256: string): Promise<boolean> {
+    return this.update(ref, { sha256 });
+  }
+
+  async markReady(ref: MediaRef, data: ReadyData): Promise<boolean> {
+    return this.update(ref, {
+      status: 'READY',
+      kind: data.kind,
+      variants: data.variants as Prisma.InputJsonValue,
+      bytes: data.bytes,
+      durationSec: data.durationSec,
+      sha256: data.sha256,
+      processedAt: data.processedAt,
+      failReason: null,
+    });
+  }
+
+  async markFailed(ref: MediaRef, reason: MediaFailReason, now: Date): Promise<boolean> {
+    return this.update(ref, { status: 'FAILED', failReason: reason, processedAt: now });
+  }
+
+  /** Gives the item back (PROCESSING to PENDING) before a retry of a transient error. */
+  async release(ref: MediaRef): Promise<boolean> {
+    return this.update(ref, { status: 'PENDING' });
+  }
+
+  private async update(
+    ref: MediaRef,
+    data: Prisma.ExerciseMediaUpdateManyMutationInput,
+  ): Promise<boolean> {
+    const result = await this.databases.of(ref.tenantId).exerciseMedia.updateMany({
+      where: claimedWhere(ref.mediaId, ref.tenantId),
+      data,
+    });
+    return result.count === 1;
+  }
+}

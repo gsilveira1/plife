@@ -18,6 +18,25 @@ const cron = z
   .trim()
   .regex(/^\S+(\s+\S+){4,5}$/, 'must be a cron expression with five or six fields');
 
+/** Patch 1: the job groups. `scheduled`: the tenant jobs of finding A6. `media`: the media worker jobs. */
+export const JOB_GROUPS = ['scheduled', 'media'] as const;
+export type JobGroup = (typeof JOB_GROUPS)[number];
+
+export const JOBS_ROLES = ['api', 'worker', 'all'] as const;
+export type JobsRole = (typeof JOBS_ROLES)[number];
+
+/** The job groups that a process of this role runs. */
+export function jobGroupsOfRole(role: JobsRole): JobGroup[] {
+  switch (role) {
+    case 'api':
+      return ['scheduled'];
+    case 'worker':
+      return ['media'];
+    case 'all':
+      return ['scheduled', 'media'];
+  }
+}
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -108,6 +127,16 @@ const EnvSchema = z
     MEDIA_RAW_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
     /** Patch 1: days that the public objects of a deleted item stay, for offline devices (section 15.3). */
     MEDIA_DELETED_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+    /** Media worker: time-out of one ffmpeg or sharp step of `media.process` (section 15.7). */
+    MEDIA_PROCESS_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(1800).default(120),
+    /** Media worker: virtual memory limit of one ffmpeg process, in MiB (`ulimit -v`). 0 = no limit. */
+    MEDIA_FFMPEG_MEMORY_MB: z.coerce.number().int().min(0).max(16_384).default(1024),
+    /** Media worker: a PROCESSING item older than this is stale; a new job can claim it again. */
+    MEDIA_PROCESSING_STALE_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    /** Media worker: the sweep sends `media.process` for a PENDING item older than this (the upload had time to end). */
+    MEDIA_PENDING_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(10_080).default(60),
+    /** Media worker: `media.process` jobs that one process runs at the same time. */
+    MEDIA_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
     /** Admin console: local copy of the RepDB `exercises.json` for the import; without it the API downloads `EXERCISES_IMPORT_URL`. */
     SEED_EXERCISES_FILE: z.string().min(1).optional(),
     /** Patch 1 (section 8.3): the RepDB file of the pinned commit. */
@@ -116,6 +145,11 @@ const EnvSchema = z
     EXERCISES_PTBR_FILE: z.string().min(1).optional(),
     /** Job runner (pg-boss, finding A6). Default: `true`, but `false` when `NODE_ENV=test`. */
     JOBS_ENABLED: bool.optional(),
+    /**
+     * Patch 1: the job groups of this process. `api`: the scheduled jobs. `worker`: the media jobs
+     * (`media.process` and the media sweeps). `all`: both (local development). `dist/worker.js` always uses `worker`.
+     */
+    JOBS_ROLE: z.enum(JOBS_ROLES).default('all'),
     /** Retries of a job after a transient error. Then the job goes to the dead-letter queue. */
     JOBS_RETRY_LIMIT: z.coerce.number().int().min(0).max(10).default(3),
     /** First delay before a retry. pg-boss doubles it for each retry (backoff). */
@@ -128,6 +162,10 @@ const EnvSchema = z
     JOBS_CRON_ANAMNESIS_EXPIRE: cron.default('5 * * * *'),
     JOBS_CRON_CLIENTS_ANONYMIZE: cron.default('30 3 * * *'),
     JOBS_CRON_IDEMPOTENCY_PURGE: cron.default('15 4 * * *'),
+    /** Patch 1: media sweeps (the window of `media.sweep-pending` is one hour; of the purges, one day). */
+    JOBS_CRON_MEDIA_SWEEP_PENDING: cron.default('10 * * * *'),
+    JOBS_CRON_MEDIA_PURGE_RAW: cron.default('45 4 * * *'),
+    JOBS_CRON_MEDIA_PURGE_DELETED: cron.default('0 5 * * *'),
     /** LGPD retention of a soft-deleted client before the anonymization (section 9). Default: 30 days. */
     CLIENT_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).optional(),
   })
@@ -162,6 +200,15 @@ const EnvSchema = z
         message: 'MEDIA_PUBLIC_BUCKET must differ from S3_BUCKET and MEDIA_RAW_BUCKET',
       });
     }
+    // A claim becomes stale only after a full processing run can end (three ffmpeg steps and the uploads).
+    if (env.MEDIA_PROCESSING_STALE_MINUTES * 60 <= env.MEDIA_PROCESS_TIMEOUT_SECONDS * 3) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MEDIA_PROCESSING_STALE_MINUTES'],
+        message:
+          'MEDIA_PROCESSING_STALE_MINUTES must be longer than 3 x MEDIA_PROCESS_TIMEOUT_SECONDS',
+      });
+    }
     if (env.MEDIA_STORAGE === 'local' && env.NODE_ENV === 'production') {
       ctx.addIssue({
         code: 'custom',
@@ -175,6 +222,10 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   isProduction: boolean;
   /** `JOBS_ENABLED`, or `NODE_ENV !== 'test'` when it is not set. */
   jobsEnabled: boolean;
+  /** `JOBS_ROLE` is `api` or `all`: this process runs the scheduled tenant jobs. */
+  runsScheduledJobs: boolean;
+  /** `JOBS_ROLE` is `worker` or `all`: this process runs `media.process` and the media sweeps. */
+  runsMediaJobs: boolean;
   corsOrigins: string[];
   /** `PUBLIC_API_URL` or `http://localhost:<PORT>`, without a trailing slash. */
   publicApiUrl: string;
@@ -215,6 +266,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ...config,
     isProduction: config.NODE_ENV === 'production',
     jobsEnabled: config.JOBS_ENABLED ?? config.NODE_ENV !== 'test',
+    runsScheduledJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('scheduled'),
+    runsMediaJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('media'),
     corsOrigins: [...corsOrigins],
     publicApiUrl,
     mediaPublicBaseUrl: (

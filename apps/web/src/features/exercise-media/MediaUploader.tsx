@@ -199,10 +199,23 @@ export function MediaUploader({
         >
           {t('media.chooseFile')}
         </label>
+        {/* R-W8: the region stays mounted and announces only the start. The toast gives the end. */}
+        <p role="status" data-upload-status className="sr-only">
+          {progress ? t('media.uploadStarted', { name: progress.name }) : ''}
+        </p>
         {progress && (
-          <p role="status" className="text-sm text-text">
-            {t('media.uploading', { name: progress.name, percent: progress.percent })}
-          </p>
+          <div className="flex w-full flex-col gap-1 text-sm text-text">
+            <span aria-hidden="true">
+              {t('media.uploading', { name: progress.name, percent: progress.percent })}
+            </span>
+            <progress
+              max={100}
+              value={progress.percent}
+              aria-label={t('media.uploadProgressLabel', { name: progress.name })}
+              aria-valuetext={`${progress.percent}%`}
+              className="h-2 w-full accent-primary"
+            />
+          </div>
         )}
       </div>
       <form onSubmit={(event) => void addYoutube(event)} noValidate className="flex flex-col gap-2">

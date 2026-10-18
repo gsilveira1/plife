@@ -1,5 +1,5 @@
 import type { ExerciseMedia, ExerciseMediaListResponse } from '@personallife/contracts';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders.tsx';
@@ -282,6 +282,35 @@ describe('MediaManager: upload', () => {
       ),
     );
     await waitFor(() => expect(http.get.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('announces only the start of an upload and shows the percent in a progress bar (R-W8)', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    const xhr = fakeXhr();
+    xhr.send.mockImplementation(() => undefined);
+    renderManager({
+      uploadDeps: { xhr: () => xhr as unknown as XMLHttpRequest, probeDuration: async () => 20 },
+    });
+    await screen.findByText('Nenhuma mídia ainda.');
+    const region = document.querySelector('[data-upload-status]')!;
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toBeEmptyDOMElement();
+    await userEvent.click(rights());
+    await userEvent.upload(fileInput(), file('agacho.jpg', 'image/jpeg', 2000));
+    await waitFor(() => expect(xhr.send).toHaveBeenCalled());
+    expect(region).toHaveTextContent('Enviando agacho.jpg.');
+    act(() =>
+      xhr.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 } as ProgressEvent),
+    );
+    const bar = screen.getByRole('progressbar', { name: 'Progresso do envio de agacho.jpg' });
+    expect(bar).toHaveAttribute('aria-valuetext', '50%');
+    expect(bar.closest('[role="status"]')).toBeNull();
+    expect(region).toHaveTextContent('Enviando agacho.jpg.');
+    act(() => xhr.onload?.());
+    // The end goes to the toast region (R-W10), so this region is empty again.
+    await waitFor(() => expect(region).toBeEmptyDOMElement());
   });
 
   it('shows the pt-BR text of STORAGE_QUOTA_EXCEEDED and MEDIA_LIMIT_REACHED', async () => {

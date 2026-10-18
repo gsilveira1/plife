@@ -69,6 +69,8 @@ export const exerciseMediaTrainer = {
     rights: 'Declaro que tenho o direito de usar esta mídia (termo de uso).',
     rightsRequired: 'Confirme que você tem o direito de usar a mídia.',
     uploading: 'Enviando {name}: {percent}%',
+    uploadStarted: 'Enviando {name}.',
+    uploadProgressLabel: 'Progresso do envio de {name}',
     uploaded: 'Mídia enviada. O processamento começou.',
     youtubeLabel: 'Link do YouTube',
     youtubePlaceholder: 'https://www.youtube.com/watch?v=…',

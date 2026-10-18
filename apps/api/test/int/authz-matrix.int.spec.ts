@@ -128,8 +128,12 @@ describe('authorization matrix (section 5.3)', () => {
     expect(route?.permission).toBe(permission);
   });
 
-  it('patch 2 (S8): the register and the confirm routes are public', async () => {
-    for (const path of ['/v1/auth/register', '/v1/auth/register/confirm']) {
+  it('patch 2 (S8): the register, the preview, and the confirm routes are public', async () => {
+    for (const path of [
+      '/v1/auth/register',
+      '/v1/auth/register/preview',
+      '/v1/auth/register/confirm',
+    ]) {
       const route = routes.find((r) => r.method === 'POST' && r.path === path);
       expect(route, `POST ${path}`).toMatchObject({ isPublic: true, authenticated: false });
       expect(route?.permission).toBeUndefined();

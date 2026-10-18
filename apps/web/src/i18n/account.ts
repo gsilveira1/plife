@@ -21,11 +21,17 @@ export const account = {
     registerLoading: 'Criando conta…',
     registerDoneTitle: 'Confira seu e-mail',
     registerDone:
-      'Enviamos um link para o e-mail informado. Abra o link para confirmar o cadastro e entrar na sua área.',
+      'Enviamos um link para o e-mail informado. Abra o link para confirmar o cadastro e escolher a sua senha.',
     registerDoneHint:
-      'O e-mail pode levar alguns minutos. Se não chegar, confira a caixa de spam ou faça o cadastro de novo.',
+      'Se não chegar em 15 minutos, confira a caixa de spam ou faça o cadastro de novo com o mesmo e-mail.',
     confirmTitle: 'Confirmação do cadastro',
-    confirmWorking: 'Confirmando seu cadastro…',
+    confirmSubtitle: 'Escolha a senha da sua conta para terminar o cadastro.',
+    confirmChecking: 'Verificando o link…',
+    confirmFor: 'Cadastro do e-mail',
+    confirmPasswordRules:
+      'Use de 10 a 128 caracteres. Uma frase longa é mais segura e fácil de lembrar.',
+    confirmAction: 'Criar minha conta',
+    confirmLoading: 'Criando sua conta…',
     confirmInvalidTitle: 'Link de confirmação inválido',
     confirmInvalid:
       'Este link de confirmação não vale mais. Ele pode ter sido usado, ter vencido ou estar incompleto.',

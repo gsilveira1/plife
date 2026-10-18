@@ -33,6 +33,8 @@ REGION="${FLY_REGION:-gru}"
 MEDIA_ENABLED="${PREVIEW_MEDIA_ENABLED:-false}"
 # Patch 2 (section 16.4): fly.api.toml sends the e-mails to the production Mailpit. A preview writes its
 # e-mails to the log only (MAIL_TRANSPORT=log), so no preview e-mail reaches the production Mailpit.
+# Wave C (P2-A2): MAIL_LOG_LINKS=true writes the link of each e-mail to the log of the preview API
+# (`flyctl logs --app personallife-pr-<n>-api`). The API refuses it outside deployment.environment=preview.
 if [[ "$MEDIA_ENABLED" != "true" && "$MEDIA_ENABLED" != "false" ]]; then
   echo "preview: PREVIEW_MEDIA_ENABLED must be true or false (got '$MEDIA_ENABLED')" >&2
   exit 2
@@ -56,6 +58,25 @@ ensure_app() {
 }
 
 random_secret() { openssl rand -hex 24; }
+
+# The base64 of 32 random bytes (ENCRYPTION_MASTER_KEY of the API).
+random_master_key() { openssl rand -base64 32; }
+
+# A PEM file on one line with "\n" (the API reads JWT_PRIVATE_KEY and JWT_PUBLIC_KEY in this form).
+pem_one_line() { awk 'NF { printf "%s\\n", $0 }' "$1" | sed 's/\\n$//'; }
+
+# Item 16 (patch 2, wave C): the API signs its JWTs with RS256. Each run makes a new key pair, so no key
+# leaves the runner and a preview never shares a key with staging or production.
+# Sets jwt_private_key and jwt_public_key (PKCS#8 and SPKI PEM, one line each).
+generate_jwt_keys() {
+  local dir
+  dir="$(mktemp -d)"
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$dir/private.pem" 2>/dev/null
+  openssl pkey -in "$dir/private.pem" -pubout -out "$dir/public.pem"
+  jwt_private_key="$(pem_one_line "$dir/private.pem")"
+  jwt_public_key="$(pem_one_line "$dir/public.pem")"
+  rm -rf "$dir"
+}
 
 case "$cmd" in
   url)
@@ -83,13 +104,14 @@ case "$cmd" in
 
     log "deploy api (the release command runs the migrations)"
     db_host="${DB_APP}.internal"
+    generate_jwt_keys
     flyctl secrets set --app "$API_APP" --stage \
       "DATABASE_URL=postgresql://personallife_app:${app_password}@${db_host}:5432/personallife" \
       "DATABASE_URL_MIGRATE=postgresql://personallife_admin:${admin_password}@${db_host}:5432/personallife" \
       "DATABASE_URL_ADMIN=postgresql://personallife_admin:${admin_password}@${db_host}:5432/personallife" \
-      "JWT_ACCESS_SECRET=$(random_secret)" \
-      "JWT_LINK_SECRET=$(random_secret)" \
-      "ENCRYPTION_MASTER_KEY=$(random_secret)" \
+      "JWT_PRIVATE_KEY=${jwt_private_key}" \
+      "JWT_PUBLIC_KEY=${jwt_public_key}" \
+      "ENCRYPTION_MASTER_KEY=$(random_master_key)" \
       "SEED_ADMIN_EMAIL=admin@preview.personallife.test" \
       "SEED_ADMIN_PASSWORD=${seed_admin_password}"
     flyctl deploy . --app "$API_APP" --config infra/fly/fly.api.toml \
@@ -100,7 +122,8 @@ case "$cmd" in
       --env "OTEL_RESOURCE_ATTRIBUTES=deployment.environment=preview" \
       --env "MEDIA_ENABLED=${MEDIA_ENABLED}" \
       --env "MAIL_TRANSPORT=log" \
-      --env "MAIL_SMTP_URL="
+      --env "MAIL_SMTP_URL=" \
+      --env "MAIL_LOG_LINKS=true"
 
     if [[ "$MEDIA_ENABLED" == "false" ]]; then
       # The worker has no job when the media is off: no machine for the process group "worker".

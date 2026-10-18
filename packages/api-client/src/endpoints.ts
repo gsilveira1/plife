@@ -55,6 +55,8 @@ const passwordResetConfirm = route('auth', 'POST', '/v1/auth/password-reset/conf
 const changePassword = route('auth', 'PUT', '/v1/auth/password', 'contracts');
 // Patch 2 (review S8, section 16.4): the account exists after the e-mail confirmation.
 const registerConfirm = route('auth', 'POST', '/v1/auth/register/confirm', 'contracts');
+// Patch 2, wave C (P2-S4, additive): the e-mail of an open sign-up, for the confirmation page.
+const registerPreview = route('auth', 'POST', '/v1/auth/register/preview', 'contracts');
 
 // Patch 2 (section 1.3): the read-only plan catalog of the platform, for a trainer.
 const platformPlans = route('platform', 'GET', '/v1/platform/plans', 'contracts');
@@ -253,8 +255,11 @@ export function createApi(http: HttpClient) {
         http.request('POST', passwordResetConfirm.fill(), { body }),
       changePassword: (body: In<typeof c.ChangePasswordRequest>) =>
         http.request('PUT', changePassword.fill(), { body }),
+      // Wave C (HITL decision, not additive): the body has the password that the person chooses.
       registerConfirm: (body: In<typeof c.ConfirmRegistrationRequest>) =>
         http.request('POST', registerConfirm.fill(), { body, schema: c.TokenResponse }),
+      registerPreview: (body: In<typeof c.RegistrationPreviewRequest>) =>
+        http.request('POST', registerPreview.fill(), { body, schema: c.RegistrationPreview }),
     },
     platform: {
       plans: () => http.request('GET', platformPlans.fill(), { schema: c.PlatformPlanCatalog }),

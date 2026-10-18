@@ -10,6 +10,7 @@ import {
   AuthMailJobs,
   InvalidAuthMailPayloadError,
 } from './auth-mail.jobs';
+import type { AuthMailLimits } from './auth-mail-limits';
 import type { MailMessage, MailPort } from './mail.port';
 import type { PendingRegistrationsRepository } from './pending-registrations.repository';
 
@@ -19,10 +20,12 @@ const USER_ID = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 
 function setup(
   options: {
-    pending?: { email: string; name: string } | null;
+    pending?: { email: string } | null;
     user?: { id: string; email: string } | null;
     mailError?: Error;
     runsScheduledJobs?: boolean;
+    /** P2-S3: false = the hourly limit of the platform is reached. */
+    globalAllowed?: boolean;
   } = {},
 ) {
   const sent: MailMessage[] = [];
@@ -32,8 +35,11 @@ function setup(
       sent.push(message);
     }),
   };
-  const issueToken = vi.fn().mockResolvedValue(options.pending ?? null);
-  const pending = { issueToken } as unknown as PendingRegistrationsRepository;
+  const rotateToken = vi.fn().mockResolvedValue(options.pending ?? null);
+  const restoreToken = vi.fn().mockResolvedValue(undefined);
+  const pending = { rotateToken, restoreToken } as unknown as PendingRegistrationsRepository;
+  const allowGlobal = vi.fn().mockResolvedValue(options.globalAllowed ?? true);
+  const limits = { allowGlobal } as unknown as AuthMailLimits;
   const createToken = vi.fn().mockResolvedValue({ id: 'reset-1' });
   const deleteTokens = vi.fn().mockResolvedValue({ count: 1 });
   const prisma = {
@@ -45,16 +51,27 @@ function setup(
   const config = {
     PUBLIC_WEB_URL: 'http://localhost:4321/',
     PASSWORD_RESET_TTL_MINUTES: 60,
+    REGISTRATION_TTL_HOURS: 24,
     runsScheduledJobs: options.runsScheduledJobs ?? true,
   } as AppConfig;
   const clock = { now: () => NOW } as Clock;
   const eventJobs = new EventJobs();
-  const jobs = new AuthMailJobs(eventJobs, prisma, pending, clock, mail, config);
-  return { jobs, eventJobs, sent, issueToken, createToken, deleteTokens };
+  const jobs = new AuthMailJobs(eventJobs, prisma, pending, limits, clock, mail, config);
+  return {
+    jobs,
+    eventJobs,
+    sent,
+    rotateToken,
+    restoreToken,
+    allowGlobal,
+    createToken,
+    deleteTokens,
+  };
 }
 
+/** P2-S2: the token is in the fragment of the link. */
 function tokenOf(message: MailMessage): string {
-  return new URL(message.data.url).searchParams.get('token')!;
+  return new URLSearchParams(new URL(message.data.url).hash.slice(1)).get('token')!;
 }
 
 describe('AuthMailJobs (auth.mail, section 16.4)', () => {
@@ -74,19 +91,56 @@ describe('AuthMailJobs (auth.mail, section 16.4)', () => {
   });
 
   it('REGISTER_CONFIRM: writes the SHA-256 of a 32-byte token and sends the confirmation link', async () => {
-    const { jobs, sent, issueToken } = setup({
-      pending: { email: 'ana@example.com', name: 'Ana' },
+    const { jobs, sent, rotateToken, restoreToken } = setup({
+      pending: { email: 'ana@example.com' },
     });
     const output = await jobs.handle({ kind: 'REGISTER_CONFIRM', subjectId: PENDING_ID });
     expect(output).toEqual({ kind: 'REGISTER_CONFIRM', subjectId: PENDING_ID, sent: true });
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: 'ana@example.com', template: 'register-confirm' });
-    expect(sent[0]!.data.url).toMatch(/^http:\/\/localhost:4321\/confirm-registration\?token=/);
+    // P2-S2: the token is in the fragment, never in the query.
+    expect(sent[0]!.data.url).toMatch(/^http:\/\/localhost:4321\/confirm-registration#token=/);
+    expect(new URL(sent[0]!.data.url).search).toBe('');
+    expect(sent[0]!.data.validForMinutes).toBe(24 * 60);
     const token = tokenOf(sent[0]!);
     expect(Buffer.from(token, 'base64url')).toHaveLength(32);
-    expect(issueToken).toHaveBeenCalledWith(PENDING_ID, sha256Hex(token), NOW);
+    expect(rotateToken).toHaveBeenCalledWith(PENDING_ID, sha256Hex(token), NOW);
+    expect(restoreToken).not.toHaveBeenCalled();
     // The output that pg-boss keeps has no address and no token.
     expect(JSON.stringify(output)).not.toMatch(/ana@example\.com|token/);
+  });
+
+  it('REGISTER_CONFIRM: a failed delivery makes the earlier link current again (P2-A5)', async () => {
+    const transient = new TransientJobError('Temporary SMTP failure');
+    const { jobs, rotateToken, restoreToken } = setup({
+      pending: { email: 'ana@example.com' },
+      mailError: transient,
+    });
+    const error = await jobs
+      .handle({ kind: 'REGISTER_CONFIRM', subjectId: PENDING_ID })
+      .catch((caught: unknown) => caught);
+    expect(error).toBe(transient);
+    const [, tokenHash] = rotateToken.mock.calls[0] as [string, string, Date];
+    expect(restoreToken).toHaveBeenCalledWith(PENDING_ID, tokenHash);
+  });
+
+  it('P2-S3: over the hourly limit of the platform, sends nothing and makes no token', async () => {
+    const { jobs, sent, rotateToken, createToken } = setup({
+      pending: { email: 'ana@example.com' },
+      user: { id: USER_ID, email: 'bia@example.com' },
+      globalAllowed: false,
+    });
+    for (const kind of ['REGISTER_CONFIRM', 'REGISTER_NOTICE', 'PASSWORD_RESET'] as const) {
+      await expect(jobs.handle({ kind, subjectId: PENDING_ID })).resolves.toEqual({
+        kind,
+        subjectId: PENDING_ID,
+        sent: false,
+        limited: true,
+      });
+    }
+    expect(sent).toEqual([]);
+    expect(rotateToken).not.toHaveBeenCalled();
+    expect(createToken).not.toHaveBeenCalled();
   });
 
   it('REGISTER_CONFIRM: ends with no e-mail when the pending row is gone or expired', async () => {
@@ -97,9 +151,10 @@ describe('AuthMailJobs (auth.mail, section 16.4)', () => {
     expect(sent).toEqual([]);
   });
 
-  it('REGISTER_NOTICE: sends the notice with the link of the forgot-password page', async () => {
-    const { jobs, sent } = setup({ user: { id: USER_ID, email: 'bia@example.com' } });
+  it('REGISTER_NOTICE: sends the notice with the link of the forgot-password page and no token', async () => {
+    const { jobs, sent, createToken } = setup({ user: { id: USER_ID, email: 'bia@example.com' } });
     await jobs.handle({ kind: 'REGISTER_NOTICE', subjectId: USER_ID });
+    expect(createToken).not.toHaveBeenCalled();
     expect(sent).toEqual([
       {
         to: 'bia@example.com',
@@ -109,11 +164,17 @@ describe('AuthMailJobs (auth.mail, section 16.4)', () => {
     ]);
   });
 
-  it('PASSWORD_RESET: creates the reset token and sends the reset link', async () => {
-    const { jobs, sent, createToken } = setup({ user: { id: USER_ID, email: 'bia@example.com' } });
+  it('PASSWORD_RESET: creates the reset token, sends the reset link, then removes the older tokens', async () => {
+    const { jobs, sent, createToken, deleteTokens } = setup({
+      user: { id: USER_ID, email: 'bia@example.com' },
+    });
     await jobs.handle({ kind: 'PASSWORD_RESET', subjectId: USER_ID });
     const token = tokenOf(sent[0]!);
-    expect(sent[0]!.data.url).toMatch(/^http:\/\/localhost:4321\/reset-password\?token=/);
+    expect(sent[0]!.data.url).toMatch(/^http:\/\/localhost:4321\/reset-password#token=/);
+    expect(sent[0]!.data.validForMinutes).toBe(60);
+    expect(deleteTokens).toHaveBeenCalledWith({
+      where: { userId: USER_ID, usedAt: null, id: { not: 'reset-1' } },
+    });
     expect(createToken).toHaveBeenCalledWith({
       data: {
         userId: USER_ID,
@@ -135,6 +196,8 @@ describe('AuthMailJobs (auth.mail, section 16.4)', () => {
       .catch((caught: unknown) => caught);
     expect(error).toBe(transient);
     expect(classifyError(error)).toBe('transient');
+    // Only the new token goes away: the older links stay valid after a failed delivery.
+    expect(deleteTokens).toHaveBeenCalledTimes(1);
     expect(deleteTokens).toHaveBeenCalledWith({ where: { id: 'reset-1' } });
   });
 

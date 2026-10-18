@@ -296,17 +296,19 @@ model PasswordResetToken {
 }
 
 /// Patch 2 (review S8, section 16.4): a sign-up that waits for the e-mail confirmation. The confirmation
-/// creates the tenant and the user, then deletes the row. A new sign-up with the same e-mail replaces the row.
-/// The job `auth.mail` writes `tokenHash` when it sends the e-mail; the database keeps only the SHA-256 hash.
+/// creates the tenant and the user, then deletes the row.
+/// Wave C (HITL decision 2026-10-18): the row has no password. The person chooses it on the confirmation page.
+/// P2-S1: a second sign-up of an open row changes nothing; only an expired row takes the new data.
+/// P2-A5: the job `auth.mail` writes a new `tokenHash` for each e-mail and keeps the earlier hash in
+/// `previousTokenHash`, so that the link of the earlier e-mail stays valid. The database keeps only SHA-256 hashes.
 model PendingRegistration {
   id                   String    @id @default(uuid()) @db.Uuid
   email                String    @unique
   name                 String
-  /// argon2id hash, as `User.passwordHash`.
-  passwordHash         String
   tenantName           String?
   acceptedTermsVersion String
   tokenHash            String?   @unique
+  previousTokenHash    String?   @unique
   expiresAt            DateTime
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt

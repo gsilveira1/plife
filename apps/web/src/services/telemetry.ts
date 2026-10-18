@@ -84,13 +84,13 @@ export function scrubAttributes(input: Attributes | undefined): Attributes {
 
 /**
  * Removes a token from a URL path so a path like `/l/<token>` is safe to log. Patch 2: also the token of
- * the sign-up confirmation link.
+ * the sign-up confirmation link. Wave C (P2-S2): the e-mail links carry the token in the fragment
+ * (`#token=`), and an old link has it in the query. Both parts go away for the two pages.
  */
 export function scrubPath(path: string): string {
   return path
     .replace(/\/l\/[^/?#]+/, '/l/[token]')
-    .replace(/\/reset-password\?.*$/, '/reset-password?[redacted]')
-    .replace(/\/confirm-registration\?.*$/, '/confirm-registration?[redacted]');
+    .replace(/\/(reset-password|confirm-registration)(\/?)[?#].*$/, '/$1$2?[redacted]');
 }
 
 function randomHex(bytes: number): string {

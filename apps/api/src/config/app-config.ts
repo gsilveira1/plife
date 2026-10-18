@@ -49,6 +49,21 @@ export function jobGroupsOfRole(role: JobsRole): JobGroup[] {
   }
 }
 
+/**
+ * The value of `deployment.environment` in `OTEL_RESOURCE_ATTRIBUTES` (`key=value` pairs, comma-separated),
+ * or null. `fly.api.toml` sets `production`, `deploy.yml` sets `staging`, and `preview.sh` sets `preview`.
+ */
+export function deploymentEnvironmentOf(attributes: string | undefined): string | null {
+  for (const pair of (attributes ?? '').split(',')) {
+    const [key, ...rest] = pair.split('=');
+    if (key?.trim() === 'deployment.environment') return rest.join('=').trim() || null;
+  }
+  return null;
+}
+
+/** Wave C (P2-S3): the limits of the auth e-mails when the variables are not set. */
+const AUTH_MAIL_LIMIT_DEFAULTS = { globalHourly: 200, ipDaily: 20, test: 100_000 } as const;
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -111,6 +126,25 @@ const EnvSchema = z
     MAIL_SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
     /** Patch 2: the sender of the auth e-mails. */
     MAIL_FROM: z.string().min(3).default('PersonalLife <nao-responda@personallife.com.br>'),
+    /**
+     * Wave C (P2-A2): the `log` transport also writes the link of each e-mail to the log in production mode.
+     * Only a preview app can use it (`deployment.environment=preview` in `OTEL_RESOURCE_ATTRIBUTES`).
+     * Outside production the `log` transport always writes the link.
+     */
+    MAIL_LOG_LINKS: bool.default(false),
+    /** Standard OpenTelemetry resource attributes. The API reads `deployment.environment` from them. */
+    OTEL_RESOURCE_ATTRIBUTES: z.string().optional(),
+    /**
+     * Wave C (P2-S3): the auth e-mails of all the people together in one hour (the `auth.mail` job). Over the
+     * limit the job sends nothing, logs `alert=auth.mail_limit`, and increments
+     * `personallife.auth.mail_limited`. Default: 200, or 100000 when `NODE_ENV=test`.
+     */
+    AUTH_MAIL_GLOBAL_HOURLY_LIMIT: z.coerce.number().int().min(1).max(1_000_000).optional(),
+    /**
+     * Wave C (P2-S3): the sign-ups and the password reset requests of one IP address in one day. Over the
+     * limit the route still answers 202, but sends no e-mail. Default: 20, or 100000 when `NODE_ENV=test`.
+     */
+    AUTH_MAIL_IP_DAILY_LIMIT: z.coerce.number().int().min(1).max(1_000_000).optional(),
     /** Patch 2 (S8): hours that a sign-up waits for the e-mail confirmation. */
     REGISTRATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     /** Requests for each IP and minute on the sensitive public routes (login, refresh, unlock, forgot). */
@@ -230,6 +264,19 @@ const EnvSchema = z
         message: 'MAIL_SMTP_URL is required when MAIL_TRANSPORT=smtp',
       });
     }
+    // P2-A2: a link in the log opens an account. Only a preview app can write the links in production mode.
+    if (
+      env.MAIL_LOG_LINKS &&
+      env.NODE_ENV === 'production' &&
+      deploymentEnvironmentOf(env.OTEL_RESOURCE_ATTRIBUTES) !== 'preview'
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_LOG_LINKS'],
+        message:
+          'MAIL_LOG_LINKS=true is allowed in production mode only for a preview app (OTEL_RESOURCE_ATTRIBUTES with deployment.environment=preview)',
+      });
+    }
     if (env.MEDIA_ENABLED && env.MEDIA_STORAGE === 's3') {
       for (const name of [
         'S3_REGION',
@@ -300,6 +347,14 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   publicApiUrl: string;
   /** `MEDIA_PUBLIC_BASE_URL`, or the local public route in local mode, without a trailing slash. */
   mediaPublicBaseUrl: string;
+  /** `deployment.environment` of `OTEL_RESOURCE_ATTRIBUTES`, or null. */
+  deploymentEnvironment: string | null;
+  /** P2-A2: the `log` transport writes the link of each e-mail (always outside production). */
+  mailLogLinks: boolean;
+  /** P2-S3: `AUTH_MAIL_GLOBAL_HOURLY_LIMIT` or its default. */
+  authMailGlobalHourlyLimit: number;
+  /** P2-S3: `AUTH_MAIL_IP_DAILY_LIMIT` or its default. */
+  authMailIpDailyLimit: number;
 };
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -331,9 +386,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     /\/$/,
     '',
   );
+  const isTest = config.NODE_ENV === 'test';
   return {
     ...config,
     isProduction: config.NODE_ENV === 'production',
+    deploymentEnvironment: deploymentEnvironmentOf(config.OTEL_RESOURCE_ATTRIBUTES),
+    mailLogLinks: config.NODE_ENV !== 'production' || config.MAIL_LOG_LINKS,
+    authMailGlobalHourlyLimit:
+      config.AUTH_MAIL_GLOBAL_HOURLY_LIMIT ??
+      (isTest ? AUTH_MAIL_LIMIT_DEFAULTS.test : AUTH_MAIL_LIMIT_DEFAULTS.globalHourly),
+    authMailIpDailyLimit:
+      config.AUTH_MAIL_IP_DAILY_LIMIT ??
+      (isTest ? AUTH_MAIL_LIMIT_DEFAULTS.test : AUTH_MAIL_LIMIT_DEFAULTS.ipDaily),
     jobsEnabled: config.JOBS_ENABLED ?? config.NODE_ENV !== 'test',
     runsScheduledJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('scheduled'),
     runsMediaJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('media'),

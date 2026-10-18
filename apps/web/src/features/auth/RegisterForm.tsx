@@ -19,9 +19,11 @@ export interface RegisterFormProps {
 }
 
 /**
- * Trainer self sign-up (RN04). The password rules come from the contracts schema.
- * Patch 2 (S8): the API answers 202 for every e-mail, so the form shows the same "check your e-mail" text
+ * Trainer self sign-up (RN04).
+ * Patch 2 (S8): the API answers 202 for every e-mail, so the form shows the same "check your e-mail" texts
  * for a new and for a known e-mail. The account exists after the link of the e-mail (`/confirm-registration`).
+ * Wave C (HITL decision): the form asks only for the name, the e-mail, and the tenant name. The person
+ * chooses the password on the confirmation page. After the 202 the focus goes to the heading (P2-W3).
  */
 export function RegisterForm({ container }: RegisterFormProps) {
   const [done, setDone] = useState(false);
@@ -34,15 +36,11 @@ export function RegisterForm({ container }: RegisterFormProps) {
     const parsed = validate(RegisterSchema, {
       name: values.name,
       email: values.email,
-      password: values.password,
       tenantName: values.tenantName ? values.tenantName : undefined,
       acceptedTermsVersion: values.acceptTerms === true ? TERMS_VERSION : '',
     });
-    const errors = parsed.ok ? {} : { ...parsed.errors };
-    if (values.password !== values.passwordConfirm)
-      errors.passwordConfirm = t('form.passwordMismatch');
-    if (!parsed.ok || Object.keys(errors).length > 0) {
-      await submit.run(async () => undefined, errors);
+    if (!parsed.ok) {
+      await submit.run(async () => undefined, parsed.errors);
       return;
     }
     const ok = await submit.run(async () => {
@@ -57,7 +55,7 @@ export function RegisterForm({ container }: RegisterFormProps) {
 
   if (done) {
     return (
-      <AuthCard title={t('auth.registerDoneTitle')}>
+      <AuthCard title={t('auth.registerDoneTitle')} focusTitle>
         <p role="status" className="rounded-card bg-success-soft p-3 text-sm text-success-soft-fg">
           {t('auth.registerDone')}
         </p>
@@ -107,24 +105,6 @@ export function RegisterForm({ container }: RegisterFormProps) {
           label={`${t('form.tenantName')} (${t('common.optional')})`}
           autoComplete="organization"
           error={submit.fieldErrors.tenantName}
-        />
-        <Input
-          name="password"
-          label={t('form.password')}
-          type="password"
-          autoComplete="new-password"
-          revealable
-          required
-          hint={t('form.passwordMin')}
-          error={submit.fieldErrors.password}
-        />
-        <Input
-          name="passwordConfirm"
-          label={t('form.passwordConfirm')}
-          type="password"
-          autoComplete="new-password"
-          required
-          error={submit.fieldErrors.passwordConfirm}
         />
         <div className="flex flex-col gap-1">
           <label className="flex items-start gap-3 text-sm text-text">

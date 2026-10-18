@@ -67,6 +67,11 @@ export const ErrorCode = z.enum([
   'STORAGE_QUOTA_EXCEEDED',
   /** Additive (patch 2, S8): the registration token is used, expired, or unknown (404). */
   'REGISTRATION_TOKEN_INVALID',
+  /**
+   * Additive (patch 2, wave C, P2-S6): `acceptedTermsVersion` of the sign-up is not the current terms
+   * version of the platform (409). The PWA asks the person to load the page again.
+   */
+  'TERMS_VERSION_MISMATCH',
   /** Additive (patch 2, section 16.1): a client plan uses the service plan, so it cannot be deleted (409). */
   'SERVICE_PLAN_IN_USE',
   /** Additive (patch 2, section 16.1): the service plan is inactive, so it cannot go to a client (409). */

@@ -311,7 +311,7 @@ export async function plantRegistrationToken(db: TestDatabase, email: string): P
 
 /**
  * Registers a trainer through the API (RN04, patch 2): `POST /v1/auth/register` (202), a planted token on
- * the pending row, then `POST /v1/auth/register/confirm`. Returns the session of the confirmation.
+ * the pending row, then `POST /v1/auth/register/confirm` with the password. Returns the session.
  */
 export async function registerTrainer(
   http: TestApp['http'],
@@ -324,12 +324,13 @@ export async function registerTrainer(
   if (!db) throw new Error('registerTrainer needs an app of createTestApp');
   await request(http)
     .post('/v1/auth/register')
-    .send({ name: `Trainer ${counter}`, email, password, acceptedTermsVersion: '2026-10' })
+    .send({ name: `Trainer ${counter}`, email, acceptedTermsVersion: '2026-10' })
     .expect(202, { status: 'CONFIRMATION_SENT' });
   const token = await plantRegistrationToken(db, email);
+  // Wave C: the person chooses the password on the confirmation page.
   const response = await request(http)
     .post('/v1/auth/register/confirm')
-    .send({ token })
+    .send({ token, password })
     .expect(200);
   const body = response.body as { accessToken: string; user: { id: string; tenantId: string } };
   return {

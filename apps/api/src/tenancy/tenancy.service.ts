@@ -30,25 +30,38 @@ export class TenancyService {
 
   async createTenant(input: CreateTenantInput): Promise<CreatedTenant> {
     const tenantId = randomUUID();
+    return this.prisma
+      .forTenant(tenantId)
+      .$transaction((tx) => this.createTenantIn(tx, tenantId, input));
+  }
+
+  /**
+   * Writes the tenant, the memberships, and the data key in a transaction of the caller. `tx` must be a
+   * transaction of `prisma.forTenant(tenantId)`, so that RLS accepts the tenant rows. Patch 2, wave C: the
+   * sign-up confirmation creates the user and the tenant in one transaction.
+   */
+  async createTenantIn(
+    tx: TenantTx,
+    tenantId: string,
+    input: CreateTenantInput,
+  ): Promise<CreatedTenant> {
     const roleKeys = input.roleKeys ?? ['TENANT_OWNER', 'TRAINER'];
     for (const key of roleKeys) {
       if (SYSTEM_ROLES[key].scope !== 'TENANT') throw new Error(`Role ${key} is not a tenant role`);
     }
-    return this.prisma.forTenant(tenantId).$transaction(async (tx) => {
-      await tx.tenant.create({ data: { id: tenantId, name: input.name } });
-      const roles = await tx.role.findMany({
-        where: { tenantId: null, system: true, key: { in: roleKeys } },
-        select: { id: true, key: true },
-      });
-      if (roles.length !== roleKeys.length) {
-        throw new Error('System roles are missing. Run the platform seed.');
-      }
-      await tx.membership.createMany({
-        data: roles.map((role) => ({ userId: input.ownerUserId, tenantId, roleId: role.id })),
-      });
-      await this.tenantKeys.createForTenant(tx, tenantId);
-      return { tenantId, roleIds: roles.map((role) => role.id) };
+    await tx.tenant.create({ data: { id: tenantId, name: input.name } });
+    const roles = await tx.role.findMany({
+      where: { tenantId: null, system: true, key: { in: roleKeys } },
+      select: { id: true, key: true },
     });
+    if (roles.length !== roleKeys.length) {
+      throw new Error('System roles are missing. Run the platform seed.');
+    }
+    await tx.membership.createMany({
+      data: roles.map((role) => ({ userId: input.ownerUserId, tenantId, roleId: role.id })),
+    });
+    await this.tenantKeys.createForTenant(tx, tenantId);
+    return { tenantId, roleIds: roles.map((role) => role.id) };
   }
 
   /** Adds the memberships of a user in an existing tenant (studio scenario). */

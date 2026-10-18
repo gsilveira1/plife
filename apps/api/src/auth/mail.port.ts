@@ -27,20 +27,21 @@ export function recipientHash(to: string): string {
 
 /**
  * Logging transport (RC05): logs the template and a hash of the recipient, never the address.
- * Outside production it also logs the link under `devOnly`, so that a developer can finish the flow.
+ * When `logLinks` is true it also logs the link under `devOnly`, so that a developer or the operator of a
+ * preview app can finish the flow (`AppConfig.mailLogLinks`, P2-A2).
  */
 @Injectable()
 export class LoggingMailAdapter implements MailPort {
   private readonly logger = getLogger('mail');
 
-  constructor(private readonly production: boolean) {}
+  constructor(private readonly logLinks: boolean) {}
 
   async send(message: MailMessage): Promise<void> {
     const entry: Record<string, unknown> = {
       template: message.template,
       recipientHash: recipientHash(message.to),
     };
-    if (!this.production) entry['devOnly'] = { url: message.data.url };
+    if (this.logLinks) entry['devOnly'] = { url: message.data.url };
     this.logger.info(entry, 'mail queued (logging transport)');
   }
 }

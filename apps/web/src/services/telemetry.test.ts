@@ -23,6 +23,13 @@ describe('scrubPath()', () => {
     expect(scrubPath('/l/abcDEF123_-xyz')).toBe('/l/[token]');
     expect(scrubPath('/reset-password?token=abc')).toBe('/reset-password?[redacted]');
     expect(scrubPath('/confirm-registration?token=abc')).toBe('/confirm-registration?[redacted]');
+    // P2-S2: the token of the fragment, also after the trailing slash of the static page.
+    expect(scrubPath('/reset-password#token=abc')).toBe('/reset-password?[redacted]');
+    expect(scrubPath('/confirm-registration/#token=abc')).toBe('/confirm-registration/?[redacted]');
+    expect(scrubPath('/confirm-registration/?token=a#token=b')).toBe(
+      '/confirm-registration/?[redacted]',
+    );
+    expect(scrubPath('/confirm-registration/')).toBe('/confirm-registration/');
     expect(scrubPath('/app/clients')).toBe('/app/clients');
   });
 });

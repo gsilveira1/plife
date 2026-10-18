@@ -21,12 +21,13 @@ describe('Input', () => {
     await expectNoA11yViolations(container);
   });
 
-  it('keeps the hint (the rules) visible and linked next to an error', () => {
+  it('with persistentHint, keeps the hint (the rules) visible and linked next to an error', () => {
     render(
       <Input
         label="Senha"
         type="password"
         hint="Use de 10 a 128 caracteres."
+        persistentHint
         error="A senha deve ter pelo menos 10 caracteres."
       />,
     );
@@ -34,6 +35,14 @@ describe('Input', () => {
     expect(screen.getByLabelText('Senha')).toHaveAccessibleDescription(
       'A senha deve ter pelo menos 10 caracteres. Use de 10 a 128 caracteres.',
     );
+  });
+
+  it('by default, an error replaces the hint, and the description has no hidden text', () => {
+    render(<Input label="Nome" hint="Como no documento." error="Informe o nome." />);
+    expect(screen.queryByText('Como no documento.')).not.toBeInTheDocument();
+    const input = screen.getByLabelText('Nome');
+    expect(input).toHaveAccessibleDescription('Informe o nome.');
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toHaveLength(1);
   });
 
   it('P2-W16: the reveal toggle has one fixed name and tells its state with aria-pressed', async () => {

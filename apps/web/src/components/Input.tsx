@@ -5,8 +5,13 @@ import { t } from '../i18n/index.ts';
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
   label: string;
   error?: string | undefined;
-  /** A rule or a help text. It stays visible next to an error (both are in `aria-describedby`). */
+  /** A help text. By default an error replaces it. */
   hint?: string | undefined;
+  /**
+   * The hint stays visible next to an error, and `aria-describedby` links both (for example, the rules of
+   * a new password: requirement 11 of the patch 2 review).
+   */
+  persistentHint?: boolean;
   /** Adds a show/hide toggle for password fields. */
   revealable?: boolean;
 }
@@ -39,15 +44,27 @@ function EyeIcon({ crossed }: { crossed: boolean }) {
  * The button is a 48 px target, and the focus stays on it after a press.
  */
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { label, error, hint, revealable = false, className, type = 'text', required, ...rest },
+  {
+    label,
+    error,
+    hint,
+    persistentHint = false,
+    revealable = false,
+    className,
+    type = 'text',
+    required,
+    ...rest
+  },
   ref,
 ) {
   const id = useId();
   const [revealed, setRevealed] = useState(false);
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
+  const showHint = Boolean(hint) && (persistentHint || !error);
+  // Only the texts that the page shows are in the description.
   const describedBy =
-    [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined;
+    [error ? errorId : null, showHint ? hintId : null].filter(Boolean).join(' ') || undefined;
   const canReveal = revealable && type === 'password';
   const effectiveType = canReveal && revealed ? 'text' : type;
 
@@ -94,7 +111,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           {error}
         </p>
       )}
-      {hint && (
+      {showHint && (
         <p id={hintId} className="text-sm text-text-muted">
           {hint}
         </p>

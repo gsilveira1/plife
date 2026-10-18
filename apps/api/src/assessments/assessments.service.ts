@@ -288,7 +288,7 @@ export class AssessmentsService {
 
   private async withPhotos(row: AssessmentRow): Promise<AssessmentDto> {
     if (row.type !== 'POSTURE' || !row.posture) return toAssessmentDto(row);
-    return toAssessmentDto(row, await this.media.signedReadUrls(row.posture.photoKeys));
+    return toAssessmentDto(row, await this.media.readableUrls(row.posture.photoKeys));
   }
 
   private recordAudit(

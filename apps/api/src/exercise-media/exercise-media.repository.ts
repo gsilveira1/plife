@@ -128,6 +128,14 @@ export class ExerciseMediaRepository {
   }
 
   /**
+   * R-S1: after the API deleted the raw object of a deleted item, the row forgets the key. The condition on
+   * the key makes the write a no-op when a different writer changed the row in the meantime.
+   */
+  async clearRawKey(db: TenantTx, mediaId: string, rawKey: string): Promise<void> {
+    await db.exerciseMedia.updateMany({ where: { id: mediaId, rawKey }, data: { rawKey: null } });
+  }
+
+  /**
    * The READY items that are not deleted for a set of exercises, in ONE query (no N+1). In a tenant
    * transaction the extension and RLS give the rows of the tenant and the platform rows only. The index
    * `exercise_media_exerciseId_tenantId_position_idx` serves the `exerciseId IN (...)` filter.

@@ -16,6 +16,11 @@ const enqueueFailures = meter.createCounter('personallife.exercise_media.enqueue
   description: 'Confirmed uploads that the API could not send to the media.process queue',
 });
 
+const rawDeleteFailures = meter.createCounter('personallife.exercise_media.raw_delete_failures', {
+  description:
+    'Deleted items that were not READY whose raw original the API could not delete (the worker sweep retries)',
+});
+
 const brokenVariants = meter.createCounter('personallife.exercise_media.broken_variants', {
   description: 'READY items with variants that are not valid (not shown to the client)',
 });
@@ -41,6 +46,9 @@ export const exerciseMediaMetrics = {
   },
   enqueueFailure(owner: MediaOwner): void {
     enqueueFailures.add(1, { 'media.owner': owner });
+  },
+  rawDeleteFailure(owner: MediaOwner): void {
+    rawDeleteFailures.add(1, { 'media.owner': owner });
   },
   brokenVariants(count: number): void {
     if (count > 0) brokenVariants.add(count);

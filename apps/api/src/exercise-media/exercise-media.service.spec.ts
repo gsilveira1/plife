@@ -74,9 +74,12 @@ function setup(row: ExerciseMediaRow | null = pendingRow()) {
       bytes,
     })),
     markFailed: vi.fn(async () => pendingRow({ status: 'FAILED' })),
+    softDelete: vi.fn(async () => pendingRow({ deletedAt: NOW })),
+    clearRawKey: vi.fn(async () => undefined),
   };
   const storage = {
     headObject: vi.fn(async () => ({ sizeBytes: 1000, contentType: 'image/jpeg' })),
+    deleteObject: vi.fn(async () => undefined),
     presignUpload: vi.fn(async () => ({
       url: 'https://storage.test/upload',
       headers: { 'content-type': 'image/jpeg' },
@@ -252,6 +255,47 @@ describe('ExerciseMediaService.addYoutube', () => {
       processedAt: NOW,
     });
     expect(dto.youtubeId).toBe('dQw4w9WgXcQ');
+  });
+});
+
+describe('ExerciseMediaService.remove (R-S1)', () => {
+  it.each(['PENDING', 'PROCESSING', 'FAILED'] as const)(
+    'deletes the raw object of a %s item at once and clears the raw key',
+    async (status) => {
+      const { service, scope, repository, storage } = setup(pendingRow({ status }));
+      await service.remove(scope, EXERCISE, MEDIA);
+      expect(repository.softDelete).toHaveBeenCalledWith({}, MEDIA, NOW);
+      expect(storage.deleteObject).toHaveBeenCalledWith(pendingRow().rawKey, 'raw');
+      expect(repository.clearRawKey).toHaveBeenCalledWith({}, MEDIA, pendingRow().rawKey);
+      // The soft delete commits first: the raw object is deleted after the transaction.
+      expect(repository.softDelete.mock.invocationCallOrder[0]).toBeLessThan(
+        storage.deleteObject.mock.invocationCallOrder[0]!,
+      );
+    },
+  );
+
+  it('keeps the raw object of a READY item for the raw retention', async () => {
+    const { service, scope, repository, storage } = setup(pendingRow({ status: 'READY' }));
+    await service.remove(scope, EXERCISE, MEDIA);
+    expect(repository.softDelete).toHaveBeenCalled();
+    expect(storage.deleteObject).not.toHaveBeenCalled();
+    expect(repository.clearRawKey).not.toHaveBeenCalled();
+  });
+
+  it('does nothing in the storage for an item without a raw key (YouTube)', async () => {
+    const { service, scope, storage } = setup(
+      pendingRow({ kind: 'YOUTUBE', status: 'READY', youtubeId: 'dQw4w9WgXcQ', rawKey: null }),
+    );
+    await service.remove(scope, EXERCISE, MEDIA);
+    expect(storage.deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('keeps the raw key for the worker sweep and still answers when the storage delete fails', async () => {
+    const { service, scope, repository, storage } = setup();
+    storage.deleteObject.mockRejectedValue(new Error('storage down'));
+    await expect(service.remove(scope, EXERCISE, MEDIA)).resolves.toBeUndefined();
+    expect(repository.softDelete).toHaveBeenCalled();
+    expect(repository.clearRawKey).not.toHaveBeenCalled();
   });
 });
 

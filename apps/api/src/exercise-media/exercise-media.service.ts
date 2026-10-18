@@ -229,13 +229,20 @@ export class ExerciseMediaService {
     });
   }
 
-  /** `DELETE .../media/:mediaId`: soft delete (RN41). The worker purges the objects after the retention. */
+  /**
+   * `DELETE .../media/:mediaId`: soft delete (RN41). The worker purges the public objects after the
+   * retention. R-S1: an item that never became READY has no public objects for offline devices, so the
+   * API deletes its raw original at once, after the commit (see `deleteRawOriginal`).
+   */
   async remove(scope: MediaOwnerScope, exerciseId: string, mediaId: string): Promise<void> {
-    await scope.transaction(async (db) => {
-      await this.requireOwned(db, scope, exerciseId, mediaId);
+    const row = await scope.transaction(async (db) => {
+      const owned = await this.requireOwned(db, scope, exerciseId, mediaId);
       await this.repository.softDelete(db, mediaId, this.clock.now());
       await this.recordAudit(db, scope, 'delete', mediaId);
+      return owned;
     });
+    if (row.status !== 'READY' && row.rawKey)
+      await this.deleteRawOriginal(scope, row.id, row.rawKey);
   }
 
   /** `GET /v1/tenant/storage`: the bytes in use and the limit of the plan (section 15.3). */
@@ -341,6 +348,28 @@ export class ExerciseMediaService {
       this.logger.error(
         { owner: scope.owner, mediaId: row.id, ...errorSummary(error) },
         'exercise media could not be sent to processing',
+      );
+    }
+  }
+
+  /**
+   * R-S1, best effort: deletes the raw original of a deleted item, then clears `rawKey`. When the storage
+   * fails, the row keeps the key: the call still answers 204 (the soft delete is committed), the error
+   * goes to the log and to a metric, and the worker sweep deletes the object later.
+   */
+  private async deleteRawOriginal(
+    scope: MediaOwnerScope,
+    mediaId: string,
+    rawKey: string,
+  ): Promise<void> {
+    try {
+      await this.storage.deleteObject(rawKey, 'raw');
+      await scope.transaction((db) => this.repository.clearRawKey(db, mediaId, rawKey));
+    } catch (error) {
+      exerciseMediaMetrics.rawDeleteFailure(scope.owner);
+      this.logger.error(
+        { owner: scope.owner, tenantId: scope.tenantId, mediaId, ...errorSummary(error) },
+        'exercise media: the raw original of a deleted item could not be deleted',
       );
     }
   }

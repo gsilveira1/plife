@@ -134,7 +134,10 @@ export class AdminExerciseLibraryMediaController {
   @RequirePermission('platform:exercise-library:manage')
   @Delete(':id/media/:mediaId')
   @HttpCode(204)
-  @ApiOperation({ summary: 'Removes a platform item (soft delete).' })
+  @ApiOperation({
+    summary:
+      'Removes a platform item (soft delete). The raw original of an item that is not READY is deleted at once.',
+  })
   @ApiNoContentResponse()
   async remove(
     @Req() request: RequestWithPrincipal,

@@ -146,7 +146,10 @@ export class ExerciseMediaController {
   @RequirePermission('exercise-media:write')
   @Delete(':id/media/:mediaId')
   @HttpCode(204)
-  @ApiOperation({ summary: 'Removes an item of the tenant (soft delete, RN41).' })
+  @ApiOperation({
+    summary:
+      'Removes an item of the tenant (soft delete, RN41). The raw original of an item that is not READY is deleted at once.',
+  })
   @ApiNoContentResponse()
   async remove(
     @Req() request: RequestWithPrincipal,

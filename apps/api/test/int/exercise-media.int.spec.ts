@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { STORAGE_QUOTA_BYTES_BY_PLAN } from '@personallife/contracts';
@@ -230,6 +230,26 @@ describe('exercise media API (patch 1)', () => {
     });
     expect(row).toMatchObject({ status: 'FAILED', failReason: 'TOO_LARGE', bytes: 0 });
     expect(await jobsOf(created.body.mediaId)).toHaveLength(0);
+  });
+
+  it('R-S1: delete of an item that is not READY deletes its raw object at once and clears the raw key', async () => {
+    const exerciseId = await newPlatformExercise('Apagar original');
+    const created = await requestUpload(trainerA.accessToken, exerciseId, 1000).expect(201);
+    const mediaId: string = created.body.mediaId;
+    await putFile(created.body.uploadUrl, 1000);
+    const { rawKey } = await db.owner.exerciseMedia.findUniqueOrThrow({ where: { id: mediaId } });
+    const file = path.join(mediaDir, ...rawKey!.split('/'));
+    await expect(stat(file)).resolves.toBeTruthy();
+
+    await request(app.http)
+      .delete(media(exerciseId, `/${mediaId}`))
+      .set(auth(trainerA.accessToken))
+      .expect(204);
+
+    await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
+    const row = await db.owner.exerciseMedia.findUniqueOrThrow({ where: { id: mediaId } });
+    expect(row.deletedAt).not.toBeNull();
+    expect(row.rawKey).toBeNull();
   });
 
   it('upload: RN40 and RN42 refusals are validation errors', async () => {

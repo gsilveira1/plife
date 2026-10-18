@@ -6,7 +6,8 @@
  * - The workout of the day first, then the other workouts in their order.
  * - Thumbnails, full images, and video posters: always.
  * - Videos of the workout of the day: always. Other videos: only on a fast connection that is not
- *   metered. Without the Network Information API (iPhone), all videos when the total is below 50 MB.
+ *   metered. Without the Network Information API (iPhone), all videos when the videos total below
+ *   50 MB.
  *   "Baixar tudo agora" (`force`) takes all videos.
  * - YouTube items are not stored (the YouTube terms do not allow it).
  * - The total stays below the cache limit (300 MB); the files after the limit are skipped.
@@ -158,17 +159,24 @@ function candidates(sheet: PlannerSheet, workoutOfDayId: string | null): Planned
   return [...byUrl.values()];
 }
 
-function takesOptionalVideos(options: PlanOptions, totalBytes: number): boolean {
+/**
+ * R-W14 (section 15.5: "baixa todos [os vídeos] se somarem menos de 50 MB"): without the Network
+ * Information API, the rule counts the bytes of the videos only, not the images and posters.
+ */
+function takesOptionalVideos(options: PlanOptions, videoBytes: number): boolean {
   if (options.force) return true;
   if (options.connection.supported) return isFastUnmetered(options.connection);
-  return totalBytes < (options.smallTotalBytes ?? SMALL_TOTAL_BYTES);
+  return videoBytes < (options.smallTotalBytes ?? SMALL_TOTAL_BYTES);
 }
 
 /** Builds the pre-download plan of the active sheet. */
 export function planPredownload(sheet: PlannerSheet, options: PlanOptions): PredownloadPlan {
   const all = candidates(sheet, options.workoutOfDayId);
   const totalBytes = all.reduce((sum, asset) => sum + asset.bytes, 0);
-  const optionalVideos = takesOptionalVideos(options, totalBytes);
+  const videoBytes = all
+    .filter((asset) => asset.role === 'video')
+    .reduce((sum, asset) => sum + asset.bytes, 0);
+  const optionalVideos = takesOptionalVideos(options, videoBytes);
   const wanted: PlannedAsset[] = [];
   const skipped: PlannedAsset[] = [];
   for (const asset of all) {

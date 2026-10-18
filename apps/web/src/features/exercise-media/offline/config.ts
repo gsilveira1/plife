@@ -26,5 +26,5 @@ export const MEDIA_CACHE_MAX_BYTES = 300 * MIB;
  */
 export const MEDIA_CACHE_MAX_ENTRIES = 1500;
 
-/** Section 15.5: without the Network Information API (iPhone), all videos download below this total. */
+/** Section 15.5: without the Network Information API (iPhone), all videos download when they total less. */
 export const SMALL_TOTAL_BYTES = 50 * MIB;

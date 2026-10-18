@@ -137,6 +137,27 @@ describe('planPredownload', () => {
     expect(large.totalBytes).toBeGreaterThanOrEqual(SMALL_TOTAL_BYTES);
   });
 
+  it('without the API (iPhone), counts only the videos for the 50 MB rule, not the images (R-W14)', () => {
+    const heavyImages: PlannerSheet = {
+      ...sheet(4 * MB),
+      exercises: sheet(4 * MB).exercises.map((exercise) => ({
+        ...exercise,
+        media: exercise.media.map((item) =>
+          item.kind === 'IMAGE'
+            ? imageMedia(
+                exercise.id === 'squat' ? 'a' : 'b',
+                { id: item.id, position: item.position },
+                { thumb: MB, full: 40 * MB },
+              )
+            : item,
+        ),
+      })),
+    };
+    const plan = planPredownload(heavyImages, { workoutOfDayId: W_A, connection: NO_API });
+    expect(plan.totalBytes).toBeGreaterThanOrEqual(SMALL_TOTAL_BYTES);
+    expect(urls(plan)).toContain(variantUrl('d', 'video'));
+  });
+
   it('takes all videos with "Baixar tudo agora", whatever the connection', () => {
     const plan = planPredownload(sheet(30 * MB), {
       workoutOfDayId: W_A,

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../../config/app-config';
 import { rawMediaKey } from '../media-keys';
 import {
   lateUploadBefore,
   objectsStillUsedWhere,
   ownedRawKey,
+  pendingBefore,
   rawKeyCandidates,
   pendingSweepWhere,
   publicKeysOf,
@@ -159,5 +161,63 @@ describe('publicKeysOf', () => {
       `ex/${SHA}/video.mp4`,
       `ex/${SHA}/poster.webp`,
     ]);
+  });
+});
+
+describe('patch 2: the maximum time of a PENDING item with the 15-minute sweep', () => {
+  const MINUTE = 60_000;
+  const config = loadConfig({
+    DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
+    JWT_PRIVATE_KEY: 'private',
+    JWT_PUBLIC_KEY: 'public',
+    PUBLIC_WEB_URL: 'http://localhost:4321',
+    ENCRYPTION_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
+  });
+  // The default cron `*/15 * * * *` runs at the minutes 0, 15, 30, and 45 of each hour.
+  const period = Number(/^\*\/(\d+) /.exec(config.JOBS_CRON_MEDIA_SWEEP_PENDING)![1]) * MINUTE;
+  const start = Date.parse('2026-10-18T09:00:00.000Z');
+
+  /** The first sweep run after `createdAt` that acts on the item, in minutes after `createdAt`. */
+  function minutesUntilSwept(createdAt: Date, acts: (now: Date) => boolean): number {
+    let run = Math.ceil(createdAt.getTime() / period) * period;
+    while (!acts(new Date(run))) run += period;
+    return (run - createdAt.getTime()) / MINUTE;
+  }
+
+  // One creation time for each 20 seconds of one hour: all the phases of the cron.
+  const created = Array.from({ length: 180 }, (_, i) => new Date(start + i * 20_000));
+
+  it('marks an item with no upload FAILED 20 to 35 minutes after its creation (R-A3)', () => {
+    const waits = created.map((createdAt) =>
+      minutesUntilSwept(
+        createdAt,
+        (now) => createdAt < uploadMissingBefore(now, config.MEDIA_SIGNED_URL_TTL_SECONDS),
+      ),
+    );
+    expect(Math.min(...waits)).toBeGreaterThanOrEqual(20);
+    expect(Math.max(...waits)).toBeLessThanOrEqual(35);
+  });
+
+  it('sends media.process for an uploaded item with no confirm in the same 20 to 35 minutes', () => {
+    const waits = created.map((createdAt) =>
+      minutesUntilSwept(
+        createdAt,
+        (now) =>
+          createdAt <
+          pendingBefore({ now, pendingAfterMinutes: config.MEDIA_PENDING_SWEEP_AFTER_MINUTES }),
+      ),
+    );
+    expect(Math.min(...waits)).toBeGreaterThanOrEqual(20);
+    expect(Math.max(...waits)).toBeLessThanOrEqual(35);
+  });
+
+  it('never sends media.process before the signed URL time plus the grace (an upload can still run)', () => {
+    const now = new Date(start);
+    expect(
+      pendingBefore({
+        now,
+        pendingAfterMinutes: config.MEDIA_PENDING_SWEEP_AFTER_MINUTES,
+      }).getTime(),
+    ).toBeLessThanOrEqual(uploadMissingBefore(now, config.MEDIA_SIGNED_URL_TTL_SECONDS).getTime());
   });
 });

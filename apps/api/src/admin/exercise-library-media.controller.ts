@@ -39,6 +39,7 @@ import {
   ReorderExerciseMediaDto,
 } from '../exercise-media/dto';
 import { ExerciseMediaService } from '../exercise-media/exercise-media.service';
+import { MediaFeature } from '../media/media-feature.guard';
 import type { MediaOwnerScope } from '../exercise-media/media-owner-scope';
 import { PlatformMediaScopes } from './platform-media-scopes';
 
@@ -55,6 +56,7 @@ import { PlatformMediaScopes } from './platform-media-scopes';
   type: ProblemDetailsDto,
 })
 @Controller('v1/admin/exercise-library')
+@MediaFeature()
 export class AdminExerciseLibraryMediaController {
   constructor(
     private readonly media: ExerciseMediaService,

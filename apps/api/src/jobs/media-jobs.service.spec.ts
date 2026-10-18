@@ -78,6 +78,26 @@ describe('MediaJobsService start rules', () => {
     expect(init).not.toHaveBeenCalled();
   });
 
+  it('patch 2: starts no media job with MEDIA_ENABLED=false, also in the strict worker', async () => {
+    for (const [role, strict] of [
+      ['worker', true],
+      ['all', false],
+    ] as const) {
+      const init = vi.fn();
+      // No admin connection and no ffmpeg: the worker of a preview app has neither.
+      const subject = service(
+        { JOBS_ROLE: role, MEDIA_ENABLED: 'false', DATABASE_URL_ADMIN: '' },
+        strict,
+        init,
+      );
+      await expect(subject.onApplicationBootstrap()).resolves.toBeUndefined();
+      expect(subject.state).toBe('disabled');
+      expect(init).not.toHaveBeenCalled();
+      await expect(subject.trigger('media.sweep-pending')).rejects.toThrow(/not running/);
+      await expect(subject.onModuleDestroy()).resolves.toBeUndefined();
+    }
+  });
+
   it('refuses a manual trigger when it is not running', async () => {
     const subject = service({ JOBS_ROLE: 'api' }, false);
     await subject.onApplicationBootstrap();

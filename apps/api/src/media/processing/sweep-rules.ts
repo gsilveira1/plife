@@ -1,5 +1,6 @@
 import type { MediaVariantName } from '@personallife/contracts';
 import { ExerciseMediaContentType, MEDIA_VARIANT_NAMES } from '@personallife/contracts';
+import { MEDIA_UPLOAD_GRACE_MINUTES } from '../../config/app-config';
 import type { Prisma } from '../../generated/prisma/client';
 import { parseRawMediaKey, publicMediaKey, rawMediaKey } from '../media-keys';
 import { PROCESSABLE_KINDS, staleBefore } from './media-claim';
@@ -80,9 +81,10 @@ export const LATE_UPLOAD_MARGIN_MINUTES = 60;
 
 /**
  * R-A3: a PENDING item with no raw object this time after the end of its signed URL has no upload. It
- * becomes FAILED (`UPLOAD_MISSING`), so it holds no quota and no slot.
+ * becomes FAILED (`UPLOAD_MISSING`), so it holds no quota and no slot. The configuration owns the value,
+ * because its check of `MEDIA_PENDING_SWEEP_AFTER_MINUTES` uses it too.
  */
-export const UPLOAD_GRACE_MINUTES = 5;
+export const UPLOAD_GRACE_MINUTES = MEDIA_UPLOAD_GRACE_MINUTES;
 
 /** The rows created before this time can get no more PUT of their raw object (R-S1). */
 export function lateUploadBefore(now: Date, signedUrlTtlSeconds: number): Date {

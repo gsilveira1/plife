@@ -32,6 +32,23 @@ describe('windowOf', () => {
     expect(windowOf('day', now)).toBe('20261017');
     expect(windowOf('hour', new Date('2026-10-17T04:00:00.000Z'))).toBe('20261017T04');
   });
+
+  it('gives the UTC 15-minute window as YYYYMMDDTHHMM, with the start minute of the window (patch 2)', () => {
+    expect(windowOf('quarter-hour', new Date('2026-10-18T09:00:00.000Z'))).toBe('20261018T0900');
+    expect(windowOf('quarter-hour', new Date('2026-10-18T09:14:59.999Z'))).toBe('20261018T0900');
+    expect(windowOf('quarter-hour', new Date('2026-10-18T09:15:00.000Z'))).toBe('20261018T0915');
+    expect(windowOf('quarter-hour', new Date('2026-10-18T09:44:00.000Z'))).toBe('20261018T0930');
+    expect(windowOf('quarter-hour', new Date('2026-10-18T23:59:59.999Z'))).toBe('20261018T2345');
+    expect(windowOf('quarter-hour', new Date('2026-12-31T23:45:00.000Z'))).toBe('20261231T2345');
+  });
+
+  it('gives four distinct 15-minute windows in one hour, each a valid window label', () => {
+    const labels = [0, 15, 30, 45].map((minute) =>
+      windowOf('quarter-hour', new Date(Date.UTC(2026, 9, 18, 9, minute, 30))),
+    );
+    expect(new Set(labels).size).toBe(4);
+    expect(labels.every((label) => parsePrimaryData({ window: label }) !== null)).toBe(true);
+  });
 });
 
 describe('queueNames', () => {
@@ -118,7 +135,8 @@ describe('media sweeps (patch 1)', () => {
     expect(JOB_TYPES).toEqual([...SCHEDULED_JOB_TYPES, ...MEDIA_JOB_TYPES]);
     expect(SCHEDULED_JOB_TYPES.some((type) => isMediaJobType(type))).toBe(false);
     expect(MEDIA_JOB_TYPES.every((type) => isJobType(type) && isMediaJobType(type))).toBe(true);
-    expect(JOB_WINDOW['media.sweep-pending']).toBe('hour');
+    // Patch 2 (section 16.5): the sweep runs every 15 minutes, with 15-minute windows.
+    expect(JOB_WINDOW['media.sweep-pending']).toBe('quarter-hour');
     expect(JOB_WINDOW['media.purge-raw']).toBe('day');
     expect(JOB_WINDOW['media.purge-deleted']).toBe('day');
   });

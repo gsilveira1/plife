@@ -22,6 +22,18 @@ const cron = z
 export const JOB_GROUPS = ['scheduled', 'media'] as const;
 export type JobGroup = (typeof JOB_GROUPS)[number];
 
+/**
+ * R-A3: a PENDING item with no raw object this many minutes after the end of its signed URL has no
+ * upload. `media.sweep-pending` marks it FAILED (`UPLOAD_MISSING`). It is also the minimum margin between
+ * the signed URL time and `MEDIA_PENDING_SWEEP_AFTER_MINUTES`.
+ */
+export const MEDIA_UPLOAD_GRACE_MINUTES = 5;
+
+/** The shortest `MEDIA_PENDING_SWEEP_AFTER_MINUTES` for a signed URL time: the TTL plus the grace. */
+export function minPendingSweepMinutes(signedUrlTtlSeconds: number): number {
+  return Math.ceil(signedUrlTtlSeconds / 60) + MEDIA_UPLOAD_GRACE_MINUTES;
+}
+
 export const JOBS_ROLES = ['api', 'worker', 'all'] as const;
 export type JobsRole = (typeof JOBS_ROLES)[number];
 
@@ -151,8 +163,13 @@ const EnvSchema = z
     MEDIA_FFMPEG_MEMORY_MB: z.coerce.number().int().min(0).max(16_384).default(1024),
     /** Media worker: a PROCESSING item older than this is stale; a new job can claim it again. */
     MEDIA_PROCESSING_STALE_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
-    /** Media worker: the sweep sends `media.process` for a PENDING item older than this (the upload had time to end). */
-    MEDIA_PENDING_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(10_080).default(60),
+    /**
+     * Media worker: the sweep sends `media.process` for a PENDING item older than this (the upload had time
+     * to end). Patch 2: the default is the signed URL time (15 min) plus the upload grace (5 min), so a
+     * PENDING item leaves PENDING 20 to 35 minutes after its creation with the 15-minute sweep cron.
+     * The value must be at least `MEDIA_SIGNED_URL_TTL_SECONDS` plus the grace (`minPendingSweepMinutes`).
+     */
+    MEDIA_PENDING_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(10_080).default(20),
     /** Media worker: `media.process` jobs that one process runs at the same time. */
     MEDIA_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
     /**
@@ -187,8 +204,11 @@ const EnvSchema = z
     JOBS_CRON_IDEMPOTENCY_PURGE: cron.default('15 4 * * *'),
     /** Patch 2 (S8): the daily purge of the expired pending registrations. */
     JOBS_CRON_REGISTRATIONS_PURGE: cron.default('20 4 * * *'),
-    /** Patch 1: media sweeps (the window of `media.sweep-pending` is one hour; of the purges, one day). */
-    JOBS_CRON_MEDIA_SWEEP_PENDING: cron.default('10 * * * *'),
+    /**
+     * Media sweeps. Patch 2 (section 16.5): `media.sweep-pending` runs every 15 minutes and its window is
+     * 15 minutes (`YYYYMMDDTHHMM`). The window of the purges is one day.
+     */
+    JOBS_CRON_MEDIA_SWEEP_PENDING: cron.default('*/15 * * * *'),
     JOBS_CRON_MEDIA_PURGE_RAW: cron.default('45 4 * * *'),
     JOBS_CRON_MEDIA_PURGE_DELETED: cron.default('0 5 * * *'),
     /** LGPD retention of a soft-deleted client before the anonymization (section 9). Default: 30 days. */
@@ -239,6 +259,15 @@ const EnvSchema = z
         path: ['MEDIA_PROCESSING_STALE_MINUTES'],
         message:
           'MEDIA_PROCESSING_STALE_MINUTES must be longer than 3 x MEDIA_PROCESS_TIMEOUT_SECONDS',
+      });
+    }
+    // Patch 2: a sweep before the end of the signed URL can process (and fail) an item while its upload runs.
+    const minPendingSweep = minPendingSweepMinutes(env.MEDIA_SIGNED_URL_TTL_SECONDS);
+    if (env.MEDIA_PENDING_SWEEP_AFTER_MINUTES < minPendingSweep) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MEDIA_PENDING_SWEEP_AFTER_MINUTES'],
+        message: `MEDIA_PENDING_SWEEP_AFTER_MINUTES must be at least ${minPendingSweep} (MEDIA_SIGNED_URL_TTL_SECONDS in minutes plus ${MEDIA_UPLOAD_GRACE_MINUTES})`,
       });
     }
     if (env.MEDIA_ENABLED && env.MEDIA_STORAGE === 'local' && env.NODE_ENV === 'production') {

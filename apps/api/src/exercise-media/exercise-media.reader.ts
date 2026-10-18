@@ -24,11 +24,14 @@ import { ExerciseMediaRepository } from './exercise-media.repository';
 export class ExerciseMediaReader {
   private readonly logger = getLogger('exercise-media');
   readonly urlOf: PublicUrlOf;
+  /** Patch 2: `MEDIA_ENABLED`. When it is false, the sheets show no media (there is no CDN). */
+  private readonly mediaEnabled: boolean;
 
   constructor(
     private readonly repository: ExerciseMediaRepository,
     @Inject(APP_CONFIG) config: AppConfig,
   ) {
+    this.mediaEnabled = config.MEDIA_ENABLED;
     const base = config.mediaPublicBaseUrl;
     this.urlOf = (key) => publicMediaUrl(base, key);
   }
@@ -52,11 +55,14 @@ export class ExerciseMediaReader {
    * sorted; a maximum of 6; public URLs. One query for all the exercises. `db` must be a tenant
    * transaction (the link session or the trainer), so RLS gives only the tenant rows and the platform rows.
    * An exercise without media gets no entry.
+   * Patch 2: with `MEDIA_ENABLED=false` the map is empty and there is no query, so each exercise of the
+   * sheet gets `media: []` and the client page works without the CDN.
    */
   async resolvedByExercise(
     db: TenantTx,
     exerciseIds: readonly string[],
   ): Promise<Map<string, ResolvedExerciseMedia[]>> {
+    if (!this.mediaEnabled) return new Map();
     const unique = [...new Set(exerciseIds)];
     const rows = await this.repository.readyOfExercises(db, unique);
     const byExercise = new Map<string, ExerciseMedia[]>();

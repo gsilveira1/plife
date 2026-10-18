@@ -244,42 +244,72 @@ describe('HowToSheet', () => {
     expect(allow.sort()).toEqual(['encrypted-media', 'fullscreen', 'picture-in-picture']);
   });
 
-  it('moves the focus into the sheet, keeps Tab inside, closes on Escape, and gives the focus back', async () => {
-    function Harness() {
-      const [open, setOpen] = useState(false);
-      return (
-        <>
-          <button type="button" onClick={() => setOpen(true)}>
-            Abrir
-          </button>
-          <button type="button">Marcar série 1 como feita</button>
-          <HowToSheet
-            exercise={
-              open
-                ? exercise({
-                    media: [imageMedia('a', { position: 0 }), imageMedia('b', { position: 1 })],
-                  })
-                : null
-            }
-            onClose={() => setOpen(false)}
-          />
-        </>
-      );
-    }
-    render(<Harness />);
+  function SheetHarness() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Abrir
+        </button>
+        <button type="button">Marcar série 1 como feita</button>
+        <HowToSheet
+          exercise={
+            open
+              ? exercise({
+                  media: [imageMedia('a', { position: 0 }), imageMedia('b', { position: 1 })],
+                })
+              : null
+          }
+          onClose={() => setOpen(false)}
+        />
+        <button type="button">Pular descanso</button>
+      </>
+    );
+  }
+
+  it('moves the focus into the sheet, does not trap Tab, closes on Escape, and gives the focus back (R-W2)', async () => {
+    render(<SheetHarness />);
     const opener = screen.getByRole('button', { name: 'Abrir' });
     await userEvent.click(opener);
     const close = screen.getByRole('button', { name: 'Fechar janela' });
     expect(close).toHaveFocus();
-    // The sheet does not block the page: the set button behind it stays usable with a pointer.
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'false');
-    expect(screen.getByRole('button', { name: 'Marcar série 1 como feita' })).toBeEnabled();
+    // Non-modal (section 15.4): Tab leaves the sheet, so a keyboard user can mark a set with it open.
     await userEvent.tab({ shift: true });
-    expect(screen.getByRole('button', { name: 'Próxima mídia' })).toHaveFocus();
+    const setButton = screen.getByRole('button', { name: 'Marcar série 1 como feita' });
+    expect(setButton).toHaveFocus();
+    await userEvent.click(close);
+    await userEvent.click(opener);
+    // The close button, then "Próxima mídia" ("Mídia anterior" is disabled), then the page after the sheet.
     await userEvent.tab();
-    expect(close).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Pular descanso' })).toHaveFocus();
+    // Escape on a control of the page that is not the opener does not close the sheet.
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // Escape inside the sheet closes it, and the focus goes back to the opener.
+    screen.getByRole('button', { name: 'Próxima mídia' }).focus();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(opener).toHaveFocus();
+  });
+
+  it('closes on Escape when the focus is on the opener (R-W2)', async () => {
+    render(<SheetHarness />);
+    const opener = screen.getByRole('button', { name: 'Abrir' });
+    await userEvent.click(opener);
+    opener.focus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('adds a scroll padding at the bottom of the page while the sheet is open (R-W2, WCAG 2.4.11)', async () => {
+    render(<SheetHarness />);
+    const root = document.documentElement;
+    expect(root.style.scrollPaddingBottom).toBe('');
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir' }));
+    expect(root.style.scrollPaddingBottom).toBe('60dvh');
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar janela' }));
+    expect(root.style.scrollPaddingBottom).toBe('');
   });
 });

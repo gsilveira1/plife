@@ -125,7 +125,7 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
       retryLimit: this.config.JOBS_RETRY_LIMIT,
       retryDelaySeconds: this.config.JOBS_RETRY_DELAY_SECONDS,
     };
-    await configureMediaProcessQueue(boss, retry);
+    await configureMediaProcessQueue(boss, retry, this.config.MEDIA_PROCESS_TIMEOUT_SECONDS);
     await boss.work(
       MEDIA_PROCESS_JOB,
       { ...this.workOptions(), localConcurrency: this.config.MEDIA_WORKER_CONCURRENCY },

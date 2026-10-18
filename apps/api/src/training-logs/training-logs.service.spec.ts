@@ -38,6 +38,7 @@ function service(db: TenantPrisma) {
     prisma,
     new SheetReadRepository(
       new ExerciseMediaReader(new ExerciseMediaRepository(), {
+        MEDIA_ENABLED: true,
         mediaPublicBaseUrl: 'https://cdn.test/media',
       } as AppConfig),
     ),

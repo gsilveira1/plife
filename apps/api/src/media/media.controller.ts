@@ -11,6 +11,7 @@ import { RequirePermission } from '../authz/decorators';
 import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import { CreateUploadDto, UploadTargetDto } from './dto';
+import { MediaFeature } from './media-feature.guard';
 import { MediaService } from './media.service';
 
 function userOf(request: RequestWithPrincipal): UserPrincipal {
@@ -26,6 +27,7 @@ function userOf(request: RequestWithPrincipal): UserPrincipal {
   type: ProblemDetailsDto,
 })
 @Controller('v1/media')
+@MediaFeature()
 export class MediaController {
   constructor(private readonly media: MediaService) {}
 

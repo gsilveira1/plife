@@ -1263,11 +1263,11 @@ Segunda mudança sobre a v1.0 (versão 1.4 do documento, release `v0.3.0`). Esco
 O treinador cria os próprios planos (por exemplo, "Consultoria mensal", R$ 300,00) e liga um plano a cada cliente. Não confundir com os planos da plataforma (seção 1.3), que a plataforma cobra do treinador.
 
 - RN44. Um plano tem nome (único no tenant), descrição opcional, preço em centavos (BRL, até R$ 100.000,00), período (`MONTHLY`, `QUARTERLY`, `SEMIANNUAL`, `YEARLY`) e situação (ativo ou inativo). O plano pertence ao tenant.
-- RN45. Um cliente tem zero ou um plano atual. Trocar de plano encerra o atual na data de início do novo; o sistema guarda o histórico. Cada período guarda uma cópia do preço e do período do plano no dia em que começou; mudar o preço do plano não muda os clientes que já o têm.
-- RN46. Um plano que algum cliente usa ou usou não pode ser apagado, só desativado. Um plano inativo não pode ser dado a um cliente novo.
+- RN45. Um cliente tem zero ou um plano atual. Trocar de plano encerra o atual na data de início do novo; o sistema guarda o histórico. A data de início é hoje ou uma data passada no fuso `America/Sao_Paulo` (não há plano agendado para o futuro) e não pode ser antes do início do plano atual. Dar de novo o mesmo plano, com o mesmo preço e período, não muda nada; com outra data de início, a API recusa (400). Cada período guarda uma cópia do preço e do período do plano no dia em que começou; mudar o preço do plano não muda os clientes que já o têm.
+- RN46. Um plano que algum cliente usa ou usou não pode ser apagado, só desativado. Um plano inativo não pode ser dado a um cliente novo. A troca de plano trava a linha do plano (`FOR SHARE`), então uma desativação em paralelo não passa entre a verificação e a gravação.
 - RN47. Na `v0.3.0` não há cobrança nem registro de pagamento, e a página do cliente não mostra o plano. As datas usam o fuso `America/Sao_Paulo`.
 
-Modelo: `ServicePlan` e `ClientServicePlan` (tabelas de tenant com RLS estrita). Um índice único parcial garante um só plano atual por cliente. A exportação LGPD do cliente inclui o histórico de planos. Permissões: `service-plan:read` e `service-plan:write` (`TENANT_OWNER` e `TRAINER`); a regra de dono do cliente (`:own`) vale para o plano do cliente.
+Modelo: `ServicePlan` e `ClientServicePlan` (tabelas de tenant com RLS estrita). Um índice único parcial garante um só plano atual por cliente. A exportação LGPD do cliente inclui o histórico de planos. Permissões: `service-plan:read` e `service-plan:write` (`TENANT_OWNER` e `TRAINER`); a regra de dono do cliente (`:own`) vale para o plano do cliente. Mudar o plano de um cliente também exige `client:write`.
 
 ### 16.2 Preços dos planos da plataforma
 

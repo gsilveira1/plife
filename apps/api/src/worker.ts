@@ -1,6 +1,8 @@
 import './load-env';
 import 'reflect-metadata';
 import { loadConfig } from './config/app-config';
+import { countWorkerRuntimeError } from './jobs/worker-runtime-errors';
+import { createShutdown } from './jobs/worker-shutdown';
 import { createRootLogger, getLogger } from './telemetry/logger';
 import { startTelemetry } from './telemetry/otel';
 
@@ -29,16 +31,17 @@ async function main(): Promise<void> {
   });
   logger.info({ env: config.NODE_ENV, role: config.JOBS_ROLE }, 'media worker started');
 
-  let stopping = false;
-  const shutdown = async (signal: string): Promise<void> => {
-    if (stopping) return;
-    stopping = true;
-    logger.info({ signal }, 'media worker shutdown requested');
-    // `close()` runs `onModuleDestroy`: pg-boss drains the active jobs, then Prisma disconnects.
-    await app.close();
-    await telemetry?.shutdown();
-    process.exit(0);
-  };
+  // `close()` runs `onModuleDestroy`: pg-boss drains the active jobs, then Prisma disconnects.
+  // A failure is logged and counted, and the exit code is 1.
+  const shutdown = createShutdown({
+    close: () => app.close(),
+    flushTelemetry: async () => {
+      await telemetry?.shutdown();
+    },
+    exit: (code) => process.exit(code),
+    countError: countWorkerRuntimeError,
+    logger,
+  });
   process.once('SIGTERM', () => void shutdown('SIGTERM'));
   process.once('SIGINT', () => void shutdown('SIGINT'));
 }

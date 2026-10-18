@@ -1,6 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import { metrics } from '@opentelemetry/api';
 import type { Job } from 'pg-boss';
 import { Clock } from '../common/clock';
 import { APP_CONFIG } from '../config/app-config';
@@ -24,18 +23,13 @@ import {
 } from './job-definitions';
 import { errorSummary } from './job-errors';
 import { JOB_METRICS, runJob } from './job-runner';
+import { countWorkerRuntimeError } from './worker-runtime-errors';
 import type { JobKind, JobMetrics, JobSettlement, RunnableJobType } from './job-runner';
 
 /** `true` in `dist/worker.js`: a start problem stops the process (fail loudly), instead of a degraded API. */
 export const MEDIA_WORKER_STRICT = Symbol('MEDIA_WORKER_STRICT');
 
 export type MediaJobsState = 'disabled' | 'starting' | 'running' | 'failed' | 'stopped';
-
-const runtimeErrors = metrics
-  .getMeter('personallife-api')
-  .createCounter('personallife.media.worker.runtime_errors', {
-    description: 'Errors of the media worker runtime (start failures and background errors)',
-  });
 
 /**
  * The media worker runner (patch 1, section 15.3). It runs when `JOBS_ROLE` is `worker` or `all`:
@@ -241,7 +235,7 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   private onRuntimeError(phase: 'start' | 'stop' | 'background', error: unknown): void {
-    runtimeErrors.add(1, { 'jobs.phase': phase });
+    countWorkerRuntimeError(phase);
     // The start errors (ffmpeg, configuration, pg-boss) carry no personal data.
     const message = error instanceof Error ? error.message : String(error);
     this.logger.error({ phase, ...errorSummary(error), message }, 'media worker error');

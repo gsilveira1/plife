@@ -1,6 +1,6 @@
 {
   "name": "@personallife/assessments",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Pure domain rules: skinfold calculation (JP7 + Siri), workout rotation, PIN lock, session rules, sheet activation",
   "type": "module",

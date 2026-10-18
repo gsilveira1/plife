@@ -1,5 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
+import { REPDB_ATTRIBUTION } from '@personallife/contracts';
+import { REPDB_URL } from '../features/about/AboutPage.tsx';
 import { ptBR } from '../i18n/pt-BR.ts';
 const L = ptBR.landing;
 ---
@@ -36,10 +38,12 @@ const L = ptBR.landing;
       <h2 id="about-title" class="text-2xl font-bold text-text">{L.aboutTitle}</h2>
       <p class="text-text-muted">{L.aboutBody}</p>
       <h3 class="text-lg font-semibold text-text">{L.creditsTitle}</h3>
+      <p class="text-text-muted">{ptBR.media.creditsExercises}</p>
       <p class="text-text-muted">
-        {L.creditsExercises.replace('{name}', 'free-exercise-db')}
-        <a href="https://github.com/yuhonas/free-exercise-db" rel="noopener noreferrer" target="_blank" class="font-medium text-primary underline">{L.creditsLink}</a>
+        {ptBR.media.creditsLink}
+        <a href={REPDB_URL} rel="noopener noreferrer" target="_blank" class="font-medium text-primary underline">{REPDB_ATTRIBUTION}</a>
       </p>
+      <a href="/sobre" class="font-medium text-primary underline">{ptBR.media.aboutTitle}</a>
     </section>
     <footer class="text-sm text-text-muted">{ptBR.app.version.replace('{version}', import.meta.env.PUBLIC_APP_VERSION ?? '0.0.0')}</footer>
   </main>

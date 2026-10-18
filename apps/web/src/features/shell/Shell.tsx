@@ -113,6 +113,12 @@ export function Shell({ title, items, onLogout, children }: ShellProps) {
           className="flex flex-1 flex-col px-4 py-2 outline-none md:px-0"
         >
           {children ?? <Outlet />}
+          <footer className="mt-auto py-4 text-center text-xs text-text-muted">
+            {/* Section 8.3: the "Sobre" page has the credit of the exercise library. */}
+            <a href="/sobre" className="underline">
+              {t('media.about')}
+            </a>
+          </footer>
         </main>
       </div>
     </div>

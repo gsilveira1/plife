@@ -107,6 +107,5 @@ export const exerciseMediaTrainer = {
     creditsExercises:
       'A biblioteca padrão de exercícios e as suas ilustrações vêm da RepDB (edição gratuita), com tradução para o português do Brasil feita pela equipe do PersonalLife.',
     creditsLink: 'Crédito obrigatório da licença:',
-    aboutBack: 'Voltar',
   },
 } as const;

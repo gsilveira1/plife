@@ -18,17 +18,99 @@ export interface ServicePlansListPageProps {
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-/** `/app/service-plans`: search, the inactive filter, the cursor pages, and one card for each plan. */
-export function ServicePlansListPage({ container, nav }: ServicePlansListPageProps) {
+/** The text of the search field and the query text, which follows it after a pause of 300 ms. */
+function useDebouncedSearch() {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
-  const [includeInactive, setIncludeInactive] = useState(false);
-  const canWrite = container.authStore.getState().can('service-plan:write');
-
   useEffect(() => {
     const timer = setTimeout(() => setQ(search.trim()), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [search]);
+  return { search, setSearch, q };
+}
+
+interface PlanSearchFormProps {
+  search: string;
+  onSearch: (value: string) => void;
+  includeInactive: boolean;
+  onIncludeInactive: (value: boolean) => void;
+}
+
+/** The search field and the filter of the inactive plans. */
+function PlanSearchForm({
+  search,
+  onSearch,
+  includeInactive,
+  onIncludeInactive,
+}: PlanSearchFormProps) {
+  return (
+    <form
+      role="search"
+      onSubmit={(e) => e.preventDefault()}
+      className="mb-4 grid items-end gap-3 sm:grid-cols-[1fr_auto]"
+    >
+      <label className="flex flex-col gap-1 text-sm font-medium text-text">
+        {t('servicePlans.searchLabel')}
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => onSearch(e.target.value)}
+          placeholder={t('servicePlans.searchPlaceholder')}
+          className="min-h-12 rounded-card border border-border-strong bg-surface-raised px-3 text-base text-text placeholder:text-text-muted"
+        />
+      </label>
+      <label className="flex min-h-12 items-center gap-2 text-sm font-medium text-text">
+        <input
+          type="checkbox"
+          checked={includeInactive}
+          onChange={(e) => onIncludeInactive(e.target.checked)}
+          className="size-5 accent-primary"
+        />
+        {t('servicePlans.showInactive')}
+      </label>
+    </form>
+  );
+}
+
+/** The error of the list read, with a retry. */
+function PlansLoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-col gap-3 rounded-card bg-danger-soft p-4 text-danger-soft-fg"
+    >
+      <p>
+        {t('servicePlans.loadError')}{' '}
+        {isHttpError(error) ? tError(error.code) : t('common.networkError')}
+      </p>
+      <Button variant="secondary" onClick={onRetry}>
+        {t('common.retry')}
+      </Button>
+    </div>
+  );
+}
+
+/** The button that reads the next cursor page. */
+function MorePlans({ loading, onMore }: { loading: boolean; onMore: () => void }) {
+  return (
+    <div className="flex justify-center py-4">
+      <Button
+        variant="secondary"
+        loading={loading}
+        loadingLabel={t('servicePlans.loadingMore')}
+        onClick={onMore}
+      >
+        {t('servicePlans.loadMore')}
+      </Button>
+    </div>
+  );
+}
+
+/** `/app/service-plans`: search, the inactive filter, the cursor pages, and one card for each plan. */
+export function ServicePlansListPage({ container, nav }: ServicePlansListPageProps) {
+  const { search, setSearch, q } = useDebouncedSearch();
+  const [includeInactive, setIncludeInactive] = useState(false);
+  const canWrite = container.authStore.getState().can('service-plan:write');
 
   const query = useServicePlansInfinite(container, { q: q || undefined, includeInactive });
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
@@ -41,47 +123,14 @@ export function ServicePlansListPage({ container, nav }: ServicePlansListPagePro
     <>
       <PageHeader title={t('servicePlans.title')} actions={newAction} />
       <p className="mb-4 text-sm text-text-muted">{t('servicePlans.intro')}</p>
-      <form
-        role="search"
-        onSubmit={(e) => e.preventDefault()}
-        className="mb-4 grid items-end gap-3 sm:grid-cols-[1fr_auto]"
-      >
-        <label className="flex flex-col gap-1 text-sm font-medium text-text">
-          {t('servicePlans.searchLabel')}
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('servicePlans.searchPlaceholder')}
-            className="min-h-12 rounded-card border border-border-strong bg-surface-raised px-3 text-base text-text placeholder:text-text-muted"
-          />
-        </label>
-        <label className="flex min-h-12 items-center gap-2 text-sm font-medium text-text">
-          <input
-            type="checkbox"
-            checked={includeInactive}
-            onChange={(e) => setIncludeInactive(e.target.checked)}
-            className="size-5 accent-primary"
-          />
-          {t('servicePlans.showInactive')}
-        </label>
-      </form>
-
+      <PlanSearchForm
+        search={search}
+        onSearch={setSearch}
+        includeInactive={includeInactive}
+        onIncludeInactive={setIncludeInactive}
+      />
       {query.isPending && <Skeleton lines={4} />}
-      {query.isError && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-card bg-danger-soft p-4 text-danger-soft-fg"
-        >
-          <p>
-            {t('servicePlans.loadError')}{' '}
-            {isHttpError(query.error) ? tError(query.error.code) : t('common.networkError')}
-          </p>
-          <Button variant="secondary" onClick={() => void query.refetch()}>
-            {t('common.retry')}
-          </Button>
-        </div>
-      )}
+      {query.isError && <PlansLoadError error={query.error} onRetry={() => void query.refetch()} />}
       {query.isSuccess && items.length === 0 && (
         <EmptyState
           title={filtered ? t('servicePlans.emptyFilteredTitle') : t('servicePlans.emptyTitle')}
@@ -97,16 +146,7 @@ export function ServicePlansListPage({ container, nav }: ServicePlansListPagePro
         </ul>
       )}
       {query.hasNextPage && (
-        <div className="flex justify-center py-4">
-          <Button
-            variant="secondary"
-            loading={query.isFetchingNextPage}
-            loadingLabel={t('servicePlans.loadingMore')}
-            onClick={() => void query.fetchNextPage()}
-          >
-            {t('servicePlans.loadMore')}
-          </Button>
-        </div>
+        <MorePlans loading={query.isFetchingNextPage} onMore={() => void query.fetchNextPage()} />
       )}
     </>
   );

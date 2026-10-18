@@ -25,6 +25,9 @@ export const PERMISSIONS = [
   'exercise:write',
   // exercise media (patch 1, RN39): upload, reorder, and remove the tenant media of an exercise
   'exercise-media:write',
+  // service plans of the trainer (patch 2, section 16.1): the plans and the plan of each client
+  'service-plan:read',
+  'service-plan:write',
   // workout sheets
   'sheet:read',
   'sheet:write',
@@ -51,6 +54,9 @@ export const PERMISSIONS = [
   'platform:anamnesis-template:manage',
   'platform:audit:read',
   'platform:config:manage',
+  // pg-boss panel (patch 2, section 16.3): PLATFORM_ADMIN only
+  'platform:jobs:read',
+  'platform:jobs:manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

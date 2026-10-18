@@ -178,6 +178,27 @@ enum MediaStatus {
   FAILED
 }
 
+/// Patch 2 (section 8.3): the RepDB body part of an exercise.
+enum BodyPart {
+  CORE
+  FULL_BODY
+  BACK
+  CHEST
+  SHOULDERS
+  UPPER_ARMS
+  LOWER_ARMS
+  UPPER_LEGS
+  LOWER_LEGS
+}
+
+/// Patch 2 (section 16.1): the billing period of a service plan of the trainer.
+enum ServicePlanPeriod {
+  MONTHLY
+  QUARTERLY
+  SEMIANNUAL
+  YEARLY
+}
+
 // ---------------------------------------------------------------------------
 // Platform tables (no tenantId, no RLS). Access to them is only through grants.
 // ---------------------------------------------------------------------------
@@ -199,6 +220,8 @@ model Tenant {
   templates      AnamnesisTemplate[]
   exercises      Exercise[]
   exerciseMedia  ExerciseMedia[]
+  servicePlans   ServicePlan[]
+  clientPlans    ClientServicePlan[]
   assessments    Assessment[]
   sessions       TrainingSession[]
   consents       Consent[]
@@ -235,6 +258,8 @@ model User {
   assessments         Assessment[]         @relation("AssessmentTrainer")
   magicLinks          MagicLink[]          @relation("LinkCreator")
   exerciseMedia       ExerciseMedia[]      @relation("MediaCreator")
+  servicePlans        ServicePlan[]        @relation("ServicePlanCreator")
+  clientPlans         ClientServicePlan[]  @relation("ClientPlanAssigner")
 
   @@map("users")
 }
@@ -268,6 +293,26 @@ model PasswordResetToken {
 
   @@index([userId])
   @@map("password_reset_tokens")
+}
+
+/// Patch 2 (review S8, section 16.4): a sign-up that waits for the e-mail confirmation. The confirmation
+/// creates the tenant and the user, then deletes the row. A new sign-up with the same e-mail replaces the row.
+/// The job `auth.mail` writes `tokenHash` when it sends the e-mail; the database keeps only the SHA-256 hash.
+model PendingRegistration {
+  id                   String    @id @default(uuid()) @db.Uuid
+  email                String    @unique
+  name                 String
+  /// argon2id hash, as `User.passwordHash`.
+  passwordHash         String
+  tenantName           String?
+  acceptedTermsVersion String
+  tokenHash            String?   @unique
+  expiresAt            DateTime
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([expiresAt])
+  @@map("pending_registrations")
 }
 
 /// Runtime configuration of the platform (RN37). Key `default` holds `PlatformConfig` from contracts.
@@ -385,6 +430,7 @@ model Client {
   anamneses       Anamnesis[]
   assessments     Assessment[]
   sessions        TrainingSession[]
+  servicePlans    ClientServicePlan[]
 
   @@index([tenantId, trainerId, status])
   /// Keyset order of the client list (`clients.repository.ts`: name, id).
@@ -573,6 +619,8 @@ model Exercise {
   /// Patch 1: metabolic equivalent of the task.
   met              Decimal?          @db.Decimal(5, 2)
   isUnilateral     Boolean           @default(false)
+  /// Patch 2 (section 8.3): the RepDB body part.
+  bodyPart         BodyPart?
   /// Origin of an imported row, for example `repdb-free`.
   source           String?
   sourceId         String?
@@ -636,6 +684,55 @@ model ExerciseMedia {
 }
 
 /// Workout sheet (RN07 to RN12).
+/// Patch 2 (section 16.1): a service plan of the trainer, for example "Consultoria mensal".
+model ServicePlan {
+  id          String              @id @default(uuid()) @db.Uuid
+  tenantId    String              @db.Uuid
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  /// Centavos (BRL).
+  priceCents  Int
+  period      ServicePlanPeriod
+  /// An inactive plan stays in the history. It cannot go to a new client.
+  active      Boolean             @default(true)
+  version     Int                 @default(1)
+  createdById String?             @db.Uuid
+  createdBy   User?               @relation("ServicePlanCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  clientPlans ClientServicePlan[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId, active, name])
+  @@map("service_plans")
+}
+
+/// Patch 2 (section 16.1): one period of a plan of a client. `endsOn` null = the current plan.
+/// The migration adds a partial unique index: one current plan for each client.
+model ClientServicePlan {
+  id           String            @id @default(uuid()) @db.Uuid
+  tenantId     String            @db.Uuid
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId     String            @db.Uuid
+  client       Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  /// RESTRICT: a plan with a client plan cannot be deleted (409 `SERVICE_PLAN_IN_USE`).
+  planId       String            @db.Uuid
+  plan         ServicePlan       @relation(fields: [planId], references: [id], onDelete: Restrict)
+  /// Copies of the plan on `startsOn`. A later price change does not change them.
+  priceCents   Int
+  period       ServicePlanPeriod
+  startsOn     DateTime          @db.Date
+  endsOn       DateTime?         @db.Date
+  assignedById String?           @db.Uuid
+  assignedBy   User?             @relation("ClientPlanAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime          @default(now())
+
+  @@index([tenantId, clientId, startsOn])
+  @@index([planId])
+  @@map("client_service_plans")
+}
+
 model WorkoutSheet {
   id           String      @id @default(uuid()) @db.Uuid
   tenantId     String      @db.Uuid

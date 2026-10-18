@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CursorQuery, isoDateTime, page, uuid } from './common.js';
-import { AuditActorType, Plan } from './enums.js';
+import { AuditActorType, DEFAULT_PLAN_PRICES, Plan } from './enums.js';
 import { Email, Password } from './auth.js';
 import { TemplateSchema } from './anamnesis.js';
 
@@ -83,6 +83,19 @@ export type ListAuditQuery = z.infer<typeof ListAuditQuery>;
 export const AuditPage = page(AuditEntry);
 export type AuditPage = z.infer<typeof AuditPage>;
 
+/** Additive (patch 2, section 1.3): an amount of money in centavos (BRL). The maximum is R$ 100.000,00. */
+export const PriceCents = z.number().int().min(0).max(10_000_000);
+export type PriceCents = z.infer<typeof PriceCents>;
+
+/** Additive (patch 2, section 1.3): the monthly price of each platform plan. `null` = not decided yet. */
+export const PlanPrices = z.object({
+  FREE: PriceCents.nullable(),
+  START: PriceCents.nullable(),
+  PRO: PriceCents.nullable(),
+  STUDIO: PriceCents.nullable(),
+});
+export type PlanPrices = z.infer<typeof PlanPrices>;
+
 /** RN37: plan limits live in platform configuration. `null` = no limit. */
 export const PlatformConfig = z.object({
   planLimits: z.object({
@@ -92,8 +105,38 @@ export const PlatformConfig = z.object({
     STUDIO: z.number().int().min(0).nullable(),
   }),
   termsVersion: z.string().min(1),
+  /**
+   * Additive (patch 2, section 1.3): only the platform admin edits the prices (`platform:config:manage`).
+   * A stored row without prices reads as `DEFAULT_PLAN_PRICES`.
+   */
+  planPrices: PlanPrices.default({ ...DEFAULT_PLAN_PRICES }),
 });
 export type PlatformConfig = z.infer<typeof PlatformConfig>;
+
+/**
+ * Additive (patch 2): the body of `PUT /v1/admin/config`. When `planPrices` is absent, the API keeps the
+ * stored prices. Thus, an old admin page does not erase them.
+ */
+export const UpdatePlatformConfigRequest = PlatformConfig.extend({
+  planPrices: PlanPrices.optional(),
+});
+export type UpdatePlatformConfigRequest = z.infer<typeof UpdatePlatformConfigRequest>;
+
+/** Additive (patch 2): `GET /v1/platform/plans`, the read-only plan catalog for a trainer (`tenant:read`). */
+export const PlatformPlanCatalog = z.object({
+  plans: z.array(
+    z.object({
+      plan: Plan,
+      /** Active clients of the plan. `null` = no limit. */
+      clientLimit: z.number().int().min(0).nullable(),
+      /** Monthly price in centavos. `null` = not decided yet. */
+      priceCents: PriceCents.nullable(),
+    }),
+  ),
+  /** The plan of the tenant of the session. */
+  currentPlan: Plan,
+});
+export type PlatformPlanCatalog = z.infer<typeof PlatformPlanCatalog>;
 
 export const AdminUser = z.object({
   id: uuid,

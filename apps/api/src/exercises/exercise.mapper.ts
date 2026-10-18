@@ -28,6 +28,7 @@ export function toExerciseDto(row: Exercise): ExerciseDto {
     tags: row.tags,
     met: row.met === null ? null : row.met.toNumber(),
     isUnilateral: row.isUnilateral,
+    bodyPart: row.bodyPart,
     source: row.source,
     sourceId: row.sourceId,
     active: row.active,

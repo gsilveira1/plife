@@ -31,6 +31,8 @@ const TRAINER_PERMISSIONS: readonly Permission[] = [
   'exercise:read',
   'exercise:write',
   'exercise-media:write',
+  'service-plan:read',
+  'service-plan:write',
   'sheet:read',
   'sheet:write',
   'sheet:activate',

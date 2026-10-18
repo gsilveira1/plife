@@ -65,6 +65,16 @@ export const ErrorCode = z.enum([
   'MEDIA_LIMIT_REACHED',
   /** Additive (patch 1, section 15.3): the upload is larger than the free storage of the plan (409). */
   'STORAGE_QUOTA_EXCEEDED',
+  /** Additive (patch 2, S8): the registration token is used, expired, or unknown (404). */
+  'REGISTRATION_TOKEN_INVALID',
+  /** Additive (patch 2, section 16.1): a client plan uses the service plan, so it cannot be deleted (409). */
+  'SERVICE_PLAN_IN_USE',
+  /** Additive (patch 2, section 16.1): the service plan is inactive, so it cannot go to a client (409). */
+  'SERVICE_PLAN_INACTIVE',
+  /** Additive (patch 2, section 16.3): the job is not in a state that allows the action (409). */
+  'JOB_STATE_CONFLICT',
+  /** Additive (patch 2): `MEDIA_ENABLED=false` (preview apps). The media routes answer 503. */
+  'MEDIA_DISABLED',
   'SHEET_NOT_ACTIVE',
   'SHEET_READ_ONLY',
   'NO_ACTIVE_SHEET',

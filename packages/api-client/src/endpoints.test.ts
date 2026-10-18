@@ -84,7 +84,7 @@ describe('ENDPOINT_CATALOGUE', () => {
 });
 
 describe('createApi', () => {
-  it('exposes the eleven groups', () => {
+  it('exposes the thirteen groups (patch 2: platform, servicePlans)', () => {
     const { http } = fakeHttp();
     const api = createApi(http);
     expect(Object.keys(api).sort()).toEqual(
@@ -98,10 +98,22 @@ describe('createApi', () => {
         'exercises',
         'link',
         'links',
+        'platform',
+        'servicePlans',
         'sheets',
         'trainingLogs',
       ].sort(),
     );
+  });
+
+  it('patch 2: servicePlans.update sends a PATCH and the admin job routes fill the queue and the id', async () => {
+    const { http, request } = fakeHttp();
+    const api = createApi(http);
+    await api.servicePlans.update('p1', { version: 1, active: false });
+    await api.admin.retryJob('auth.mail', 'j1', { reason: 'retry after the SMTP fix' });
+    expect(
+      request.mock.calls.map((call: unknown[]) => `${String(call[0])} ${String(call[1])}`),
+    ).toEqual(['PATCH /v1/service-plans/p1', 'POST /v1/admin/jobs/auth.mail/j1/retry']);
   });
 
   it('auth.login posts the credentials and validates with LoginResponse', async () => {

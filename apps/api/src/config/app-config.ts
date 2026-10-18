@@ -90,7 +90,17 @@ const EnvSchema = z
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
-    MAIL_TRANSPORT: z.enum(['log']).default('log'),
+    /**
+     * Patch 2 (section 16.4): `smtp` sends through `MAIL_SMTP_URL` (Mailpit in local runs, tests, and
+     * production until a real provider exists). `log` writes the e-mail to the log only.
+     */
+    MAIL_TRANSPORT: z.enum(['log', 'smtp']).default('log'),
+    /** Patch 2: for example `smtp://personallife-mailpit.internal:1025`. Required when MAIL_TRANSPORT=smtp. */
+    MAIL_SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
+    /** Patch 2: the sender of the auth e-mails. */
+    MAIL_FROM: z.string().min(3).default('PersonalLife <nao-responda@personallife.com.br>'),
+    /** Patch 2 (S8): hours that a sign-up waits for the e-mail confirmation. */
+    REGISTRATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     /** Requests for each IP and minute on the sensitive public routes (login, refresh, unlock, forgot). */
     THROTTLE_AUTH_LIMIT: z.coerce.number().int().min(1).default(10),
     THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(1).default(300),
@@ -102,6 +112,11 @@ const EnvSchema = z
     MFA_ISSUER: z.string().default('PersonalLife'),
     /** Public base URL of this API. The local media storage builds its signed URLs from it. Default: `http://localhost:<PORT>`. */
     PUBLIC_API_URL: z.url().optional(),
+    /**
+     * Patch 2: `false` turns off the exercise media (preview apps without S3 and without the worker). The
+     * media routes answer 503 `MEDIA_DISABLED`, and the S3 settings are not required.
+     */
+    MEDIA_ENABLED: bool.default(true),
     /** Object storage of the media module (section 12): `s3` (Tigris, MinIO, AWS) or `local` (development and tests only). */
     MEDIA_STORAGE: z.enum(['local', 's3']).default('local'),
     /** Directory of the local object storage. */
@@ -120,7 +135,7 @@ const EnvSchema = z
     /** Patch 1: public-read bucket of the processed exercise media (`media-public`, behind the CDN). Required when MEDIA_STORAGE=s3. */
     MEDIA_PUBLIC_BUCKET: z.string().min(1).optional(),
     /**
-     * Patch 1: base URL of the CDN in front of the public bucket, for example `https://media.example.com`.
+     * Patch 1: base URL of the CDN in front of the public bucket, for example `https://media.personallife.com.br`.
      * Required when MEDIA_STORAGE=s3. Default in local mode: `<PUBLIC_API_URL>/v1/media/local/public`.
      */
     MEDIA_PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
@@ -170,6 +185,8 @@ const EnvSchema = z
     JOBS_CRON_ANAMNESIS_EXPIRE: cron.default('5 * * * *'),
     JOBS_CRON_CLIENTS_ANONYMIZE: cron.default('30 3 * * *'),
     JOBS_CRON_IDEMPOTENCY_PURGE: cron.default('15 4 * * *'),
+    /** Patch 2 (S8): the daily purge of the expired pending registrations. */
+    JOBS_CRON_REGISTRATIONS_PURGE: cron.default('20 4 * * *'),
     /** Patch 1: media sweeps (the window of `media.sweep-pending` is one hour; of the purges, one day). */
     JOBS_CRON_MEDIA_SWEEP_PENDING: cron.default('10 * * * *'),
     JOBS_CRON_MEDIA_PURGE_RAW: cron.default('45 4 * * *'),
@@ -178,7 +195,14 @@ const EnvSchema = z
     CLIENT_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).optional(),
   })
   .superRefine((env, ctx) => {
-    if (env.MEDIA_STORAGE === 's3') {
+    if (env.MAIL_TRANSPORT === 'smtp' && !env.MAIL_SMTP_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_SMTP_URL'],
+        message: 'MAIL_SMTP_URL is required when MAIL_TRANSPORT=smtp',
+      });
+    }
+    if (env.MEDIA_ENABLED && env.MEDIA_STORAGE === 's3') {
       for (const name of [
         'S3_REGION',
         'S3_BUCKET',
@@ -217,7 +241,7 @@ const EnvSchema = z
           'MEDIA_PROCESSING_STALE_MINUTES must be longer than 3 x MEDIA_PROCESS_TIMEOUT_SECONDS',
       });
     }
-    if (env.MEDIA_STORAGE === 'local' && env.NODE_ENV === 'production') {
+    if (env.MEDIA_ENABLED && env.MEDIA_STORAGE === 'local' && env.NODE_ENV === 'production') {
       ctx.addIssue({
         code: 'custom',
         path: ['MEDIA_STORAGE'],

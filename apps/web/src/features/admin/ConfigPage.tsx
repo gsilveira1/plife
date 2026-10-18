@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Plan, PlatformConfig } from '@personallife/contracts';
+import type { PlatformConfig } from '@personallife/contracts';
+import { Plan, UpdatePlatformConfigRequest } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -28,7 +29,7 @@ function toLimits(config: PlatformConfig): Limits {
 export function parseConfigForm(
   limits: Limits,
   termsVersion: string,
-): { ok: true; data: PlatformConfig } | { ok: false; errors: FieldErrors } {
+): { ok: true; data: UpdatePlatformConfigRequest } | { ok: false; errors: FieldErrors } {
   const errors: FieldErrors = {};
   const planLimits = {} as PlatformConfig['planLimits'];
   for (const plan of Plan.options) {
@@ -43,7 +44,11 @@ export function parseConfigForm(
   }
   if (termsVersion.trim() === '') errors['termsVersion'] = t('adminConsole.configTermsRequired');
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  const parsed = PlatformConfig.safeParse({ planLimits, termsVersion: termsVersion.trim() });
+  // Patch 2: without `planPrices`, the API keeps the stored prices.
+  const parsed = UpdatePlatformConfigRequest.safeParse({
+    planLimits,
+    termsVersion: termsVersion.trim(),
+  });
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const field = String(issue.path[issue.path.length - 1] ?? 'termsVersion');

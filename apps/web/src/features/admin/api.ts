@@ -1,6 +1,7 @@
 /**
  * Typed calls of the admin console. Every response is validated against the contract.
  */
+import type { UpdatePlatformConfigRequest } from '@personallife/contracts';
 import {
   AdminTenantDetail,
   AdminUserDetail,
@@ -48,7 +49,7 @@ export function adminApi(http: HttpClient) {
     removeMembership: (userId: string, membershipId: string) =>
       http.delete<void>(`/v1/admin/users/${userId}/memberships/${membershipId}`),
     config: () => http.get('/v1/admin/config', { schema: PlatformConfig }),
-    saveConfig: (body: PlatformConfig) =>
+    saveConfig: (body: UpdatePlatformConfigRequest) =>
       http.put('/v1/admin/config', body, { schema: PlatformConfig }),
     library: (params: { q?: string; includeInactive?: string; cursor?: string | null }) =>
       http.get(`/v1/admin/exercise-library${query(params)}`, { schema: ExercisePage }),

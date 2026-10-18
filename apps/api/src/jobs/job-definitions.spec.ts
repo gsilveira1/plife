@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AUTH_MAIL_JOB,
+  AUTH_MAIL_QUEUES,
+  authMailJobKeys,
+  authMailWindowOf,
+  parseAuthMailData,
   JOB_TYPES,
   JOB_WINDOW,
   MEDIA_JOB_TYPES,
@@ -124,5 +129,44 @@ describe('media sweeps (patch 1)', () => {
     expect(first.id).not.toBe(mediaProcessJobKeys(MEDIA).id);
     expect(mediaSweepJobKeys(MEDIA, '20261018T10')).toEqual(first);
     expect(mediaSweepJobKeys(MEDIA, '20261018T11').id).not.toBe(first.id);
+  });
+});
+
+describe('auth.mail (patch 2, review S8)', () => {
+  const subjectId = '11111111-1111-4111-8111-111111111111';
+
+  it('has its own queue and dead-letter queue, outside the scheduled types', () => {
+    expect(AUTH_MAIL_QUEUES).toEqual({ queue: 'auth.mail', deadLetter: 'auth.mail.dlq' });
+    expect(isJobType(AUTH_MAIL_JOB)).toBe(false);
+  });
+
+  it('uses 15-minute UTC windows', () => {
+    expect(authMailWindowOf(new Date('2026-10-18T09:00:00Z'))).toBe('20261018T0900');
+    expect(authMailWindowOf(new Date('2026-10-18T09:14:59Z'))).toBe('20261018T0900');
+    expect(authMailWindowOf(new Date('2026-10-18T09:15:00Z'))).toBe('20261018T0915');
+    expect(authMailWindowOf(new Date('2026-10-18T23:59:59Z'))).toBe('20261018T2345');
+  });
+
+  it('gives the same keys to the same kind and subject in one window, and new keys in the next window', () => {
+    const data = { kind: 'PASSWORD_RESET' as const, subjectId };
+    const first = authMailJobKeys(data, new Date('2026-10-18T09:01:00Z'));
+    expect(first.singletonKey).toBe(`auth.mail:PASSWORD_RESET:${subjectId}:20261018T0900`);
+    expect(authMailJobKeys(data, new Date('2026-10-18T09:14:00Z'))).toEqual(first);
+    expect(authMailJobKeys(data, new Date('2026-10-18T09:16:00Z')).id).not.toBe(first.id);
+    expect(
+      authMailJobKeys({ kind: 'REGISTER_NOTICE', subjectId }, new Date('2026-10-18T09:01:00Z')).id,
+    ).not.toBe(first.id);
+  });
+
+  it('parses a valid payload and refuses the other payloads', () => {
+    expect(parseAuthMailData({ kind: 'REGISTER_CONFIRM', subjectId })).toEqual({
+      kind: 'REGISTER_CONFIRM',
+      subjectId,
+    });
+    expect(parseAuthMailData({ kind: 'OTHER', subjectId })).toBeNull();
+    expect(parseAuthMailData({ kind: 'PASSWORD_RESET', subjectId: 'x' })).toBeNull();
+    expect(parseAuthMailData({ kind: 'PASSWORD_RESET' })).toBeNull();
+    expect(parseAuthMailData(null)).toBeNull();
+    expect(parseAuthMailData('PASSWORD_RESET')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer } from '@nestjs/core';
+import { DEFAULT_PLAN_PRICES } from '@personallife/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { Clock } from '../../src/common/clock';
@@ -354,12 +355,13 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
       .set(asAdmin())
       .send(next)
       .expect(200);
-    expect(updated.body).toEqual(next);
+    // Patch 2: a request without `planPrices` keeps the stored prices (the defaults here).
+    expect(updated.body).toEqual({ ...next, planPrices: DEFAULT_PLAN_PRICES });
     const read = await request(app.http).get('/v1/admin/config').set(asAdmin()).expect(200);
     expect(read.body.planLimits.FREE).toBe(2);
     expect((await dashboardOf()).body.planLimit).toBe(2);
     const row = await db.owner.platformConfig.findUniqueOrThrow({ where: { key: 'default' } });
-    expect(row.value).toEqual(next);
+    expect(row.value).toEqual({ ...next, planPrices: DEFAULT_PLAN_PRICES });
     const audit = await db.owner.auditLog.findFirst({ where: { action: 'admin.config.change' } });
     expect(audit?.actorId).toBe(admin.userId);
     expect(audit?.reason).toContain('"FREE":2');

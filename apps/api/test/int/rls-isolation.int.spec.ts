@@ -154,6 +154,29 @@ async function createFixture(db: TestDatabase): Promise<Set<string>> {
     },
   });
   add('ExerciseMedia');
+  // Patch 2 (section 16.1): the service plans of the trainer and the plan of each client.
+  const servicePlan = await o.servicePlan.create({
+    data: {
+      tenantId: TENANT_A,
+      name: 'Consultoria mensal',
+      priceCents: 30000,
+      period: 'MONTHLY',
+      createdById: trainer.id,
+    },
+  });
+  add('ServicePlan');
+  await o.clientServicePlan.create({
+    data: {
+      tenantId: TENANT_A,
+      clientId: client.id,
+      planId: servicePlan.id,
+      priceCents: 30000,
+      period: 'MONTHLY',
+      startsOn: new Date('2026-10-18'),
+      assignedById: trainer.id,
+    },
+  });
+  add('ClientServicePlan');
   const sheet = await o.workoutSheet.create({
     data: { tenantId: TENANT_A, clientId: client.id, trainerId: trainer.id, name: 'S' },
   });

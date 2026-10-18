@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminJob, AdminJobDetail, AdminJobsOverview } from '@personallife/contracts';
@@ -89,13 +89,13 @@ describe('JobsPage', () => {
     expect(within(row).getByText('2')).toBeInTheDocument();
     expect(within(row).getByText('40')).toBeInTheDocument();
     expect(within(table).getByText('5 * * * *')).toBeInTheDocument();
-    expect(screen.getByText(/Executor de jobs da API: em execução/)).toBeInTheDocument();
+    expect(screen.getByText(/Executor de tarefas da API: em execução/)).toBeInTheDocument();
     // "Rodar agora" only on a primary queue.
     expect(
-      screen.getByRole('button', { name: 'Rodar agora o job primário anamnesis.expire' }),
+      screen.getByRole('button', { name: 'Rodar agora a tarefa primária anamnesis.expire' }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Rodar agora/ })).toHaveLength(1);
-    await screen.findByRole('table', { name: 'Jobs' });
+    await screen.findByRole('table', { name: 'Tarefas' });
     await expectNoA11yViolations(el);
   });
 
@@ -103,7 +103,7 @@ describe('JobsPage', () => {
     mockReads();
     renderWithQuery(container, <JobsPage />);
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Ver os jobs da fila anamnesis.expire.tenant' }),
+      await screen.findByRole('button', { name: 'Ver tarefas da fila anamnesis.expire.tenant' }),
     );
     await vi.waitFor(() =>
       expect(container.get).toHaveBeenCalledWith(
@@ -133,7 +133,7 @@ describe('JobsPage', () => {
   it('refuses a tenant id that is not valid, with the focus on the field', async () => {
     mockReads();
     renderWithQuery(container, <JobsPage />);
-    await screen.findByRole('table', { name: 'Jobs' });
+    await screen.findByRole('table', { name: 'Tarefas' });
     await userEvent.type(screen.getByLabelText('Tenant (id)'), 'not-a-uuid');
     await userEvent.click(screen.getByRole('button', { name: 'Filtrar' }));
     expect(await screen.findByText('Informe um id de tenant válido.')).toBeInTheDocument();
@@ -143,9 +143,11 @@ describe('JobsPage', () => {
   it('shows the detail with the formatted payload and the redacted and truncated marks', async () => {
     mockReads();
     renderWithQuery(container, <JobsPage />);
-    await userEvent.click(await screen.findByRole('button', { name: `Detalhes do job ${JOB_ID}` }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: `Detalhes da tarefa ${JOB_ID}` }),
+    );
     const dialog = await screen.findByRole('dialog', {
-      name: 'Job da fila anamnesis.expire.tenant',
+      name: 'Tarefa da fila anamnesis.expire.tenant',
     });
     expect(await within(dialog).findByText('Valores sensíveis ocultados')).toBeInTheDocument();
     expect(within(dialog).getByText('Conteúdo cortado')).toBeInTheDocument();
@@ -157,7 +159,7 @@ describe('JobsPage', () => {
     await expectNoA11yViolations(dialog);
     expect(within(dialog).getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
     // A failed job cannot be cancelled.
-    expect(within(dialog).queryByRole('button', { name: 'Cancelar job' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Cancelar tarefa' })).toBeNull();
   });
 
   it('retries a job with a reason and a confirmation, and announces only the result', async () => {
@@ -165,13 +167,15 @@ describe('JobsPage', () => {
     container.post.mockResolvedValue({ job: { ...job, state: 'retry' }, auditId: 'audit-7' });
     renderWithQuery(container, <JobsPage />);
     const status = screen.getByRole('status', { name: RESULT });
-    await userEvent.click(await screen.findByRole('button', { name: `Detalhes do job ${JOB_ID}` }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: `Detalhes da tarefa ${JOB_ID}` }),
+    );
     const detailDialog = await screen.findByRole('dialog');
     await userEvent.click(
       await within(detailDialog).findByRole('button', { name: 'Tentar de novo' }),
     );
 
-    const dialog = await screen.findByRole('dialog', { name: 'Tentar de novo o job' });
+    const dialog = await screen.findByRole('dialog', { name: 'Tentar de novo a tarefa' });
     const reason = within(dialog).getByLabelText(/Motivo/);
     expect(reason).toHaveFocus();
     await userEvent.type(reason, 'curto');
@@ -186,7 +190,7 @@ describe('JobsPage', () => {
     await userEvent.type(reason, REASON);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }));
     const summary = await within(dialog).findByText(
-      `O job ${JOB_ID} da fila anamnesis.expire.tenant volta para a fila e roda de novo.`,
+      `A tarefa ${JOB_ID} da fila anamnesis.expire.tenant volta para a fila e roda de novo.`,
     );
     expect(summary).toHaveFocus();
     expect(status).toHaveTextContent('');
@@ -199,20 +203,28 @@ describe('JobsPage', () => {
         expect.anything(),
       ),
     );
+    // P2-W14: the live region announces a short text; the ids show on the page, outside the region.
     expect(await screen.findByRole('status', { name: RESULT })).toHaveTextContent(
-      'Job enviado para nova tentativa. Registro de auditoria audit-7.',
+      /^Tarefa enviada para nova tentativa\.$/,
     );
-    // The page goes back to the detail of the job.
-    expect(await screen.findByRole('dialog', { name: /Job da fila/ })).toBeInTheDocument();
+    expect(
+      screen.getByText(`Tarefa ${JOB_ID}. Registro de auditoria audit-7.`),
+    ).toBeInTheDocument();
+    expect(status).not.toHaveTextContent(JOB_ID);
+    // The page goes back to the detail of the job, and the focus is in the dialog (P2-W4).
+    const back = await screen.findByRole('dialog', { name: /Tarefa da fila/ });
+    await vi.waitFor(() => expect(back).toContainElement(document.activeElement as HTMLElement));
   });
 
   it('offers no cancel for an active job (the handler does not stop)', async () => {
     mockReads({ detail: { ...detail, state: 'active' } });
     renderWithQuery(container, <JobsPage />);
-    await userEvent.click(await screen.findByRole('button', { name: `Detalhes do job ${JOB_ID}` }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: `Detalhes da tarefa ${JOB_ID}` }),
+    );
     const detailDialog = await screen.findByRole('dialog');
     await within(detailDialog).findByText(JOB_ID);
-    expect(within(detailDialog).queryByRole('button', { name: 'Cancelar job' })).toBeNull();
+    expect(within(detailDialog).queryByRole('button', { name: 'Cancelar tarefa' })).toBeNull();
   });
 
   it('shows the state conflict of the API and returns to the reason step', async () => {
@@ -226,17 +238,21 @@ describe('JobsPage', () => {
       }),
     );
     renderWithQuery(container, <JobsPage />);
-    await userEvent.click(await screen.findByRole('button', { name: `Detalhes do job ${JOB_ID}` }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: `Detalhes da tarefa ${JOB_ID}` }),
+    );
     const detailDialog = await screen.findByRole('dialog');
     await userEvent.click(
-      await within(detailDialog).findByRole('button', { name: 'Cancelar job' }),
+      await within(detailDialog).findByRole('button', { name: 'Cancelar tarefa' }),
     );
-    const dialog = await screen.findByRole('dialog', { name: 'Cancelar o job' });
+    const dialog = await screen.findByRole('dialog', { name: 'Cancelar a tarefa' });
     await userEvent.type(within(dialog).getByLabelText(/Motivo/), REASON);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }));
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Confirmar' }));
     expect(
-      await within(dialog).findByText('O estado do job mudou. Atualize a lista e tente de novo.'),
+      await within(dialog).findByText(
+        'O estado da tarefa mudou. Atualize a lista e tente de novo.',
+      ),
     ).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/Motivo/)).toHaveFocus();
     expect(screen.getByRole('status', { name: RESULT })).toHaveTextContent('');
@@ -251,7 +267,7 @@ describe('JobsPage', () => {
     });
     renderWithQuery(container, <JobsPage />);
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Rodar agora o job primário anamnesis.expire' }),
+      await screen.findByRole('button', { name: 'Rodar agora a tarefa primária anamnesis.expire' }),
     );
     const dialog = await screen.findByRole('dialog', { name: 'Rodar agora: anamnesis.expire' });
     const windowField = within(dialog).getByLabelText('Janela (opcional)');
@@ -267,7 +283,7 @@ describe('JobsPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }));
     expect(
       await within(dialog).findByText(
-        'O job primário anamnesis.expire roda agora, na janela manual-1.',
+        'A tarefa primária anamnesis.expire roda agora, na janela manual-1.',
       ),
     ).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
@@ -279,9 +295,105 @@ describe('JobsPage', () => {
       ),
     );
     expect(await screen.findByRole('status', { name: RESULT })).toHaveTextContent(
-      `Job primário anamnesis.expire enviado (${JOB_ID}). Registro de auditoria audit-9.`,
+      /^Tarefa primária anamnesis\.expire enviada\.$/,
     );
+    expect(
+      screen.getByText(`Tarefa ${JOB_ID}. Registro de auditoria audit-9.`),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
+    // P2-W4: the focus goes back to the button that opened the dialog.
+    expect(
+      screen.getByRole('button', { name: 'Rodar agora a tarefa primária anamnesis.expire' }),
+    ).toHaveFocus();
+  });
+
+  it('P2-W14: clears the live region before each result, so that two equal results are both announced', async () => {
+    mockReads();
+    let resolve: (value: unknown) => void = () => undefined;
+    container.post.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    renderWithQuery(container, <JobsPage />);
+    const status = screen.getByRole('status', { name: RESULT });
+    const run = async () => {
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: 'Rodar agora a tarefa primária anamnesis.expire',
+        }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Rodar agora: anamnesis.expire' });
+      await userEvent.type(within(dialog).getByLabelText(/Motivo/), REASON);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }));
+      await userEvent.click(await within(dialog).findByRole('button', { name: 'Confirmar' }));
+    };
+    await run();
+    resolve({ jobId: null, queue: 'anamnesis.expire', auditId: 'audit-1' });
+    const skipped =
+      'Já existe uma tarefa primária anamnesis.expire na fila; nenhuma tarefa nova foi criada.';
+    await vi.waitFor(() => expect(status).toHaveTextContent(skipped));
+    await run();
+    // The second action is in progress: the region is empty, so the same text is a new announcement.
+    expect(status).toHaveTextContent(/^$/);
+    resolve({ jobId: null, queue: 'anamnesis.expire', auditId: 'audit-2' });
+    await vi.waitFor(() => expect(status).toHaveTextContent(skipped));
+    expect(screen.getByText('Registro de auditoria audit-2.')).toBeInTheDocument();
+  });
+
+  it('P2-W4: gives the focus back to the opener after Escape and after the close button', async () => {
+    mockReads();
+    renderWithQuery(container, <JobsPage />);
+    const opener = await screen.findByRole('button', { name: `Detalhes da tarefa ${JOB_ID}` });
+    await userEvent.click(opener);
+    let dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText(JOB_ID);
+    // The browser sends `cancel` to the dialog on Escape (jsdom has no native dialog).
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(opener).toHaveFocus();
+
+    await userEvent.click(opener);
+    dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Fechar janela' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
+  it('P2-W4: gives the focus to the detail when an action goes back, and to the opener at the end', async () => {
+    mockReads();
+    renderWithQuery(container, <JobsPage />);
+    const opener = await screen.findByRole('button', { name: `Detalhes da tarefa ${JOB_ID}` });
+    await userEvent.click(opener);
+    const detailDialog = await screen.findByRole('dialog');
+    await userEvent.click(
+      await within(detailDialog).findByRole('button', { name: 'Tentar de novo' }),
+    );
+    const action = await screen.findByRole('dialog', { name: 'Tentar de novo a tarefa' });
+    await userEvent.click(within(action).getByRole('button', { name: 'Voltar' }));
+    const back = await screen.findByRole('dialog', { name: /Tarefa da fila/ });
+    await vi.waitFor(() => expect(back).toContainElement(document.activeElement as HTMLElement));
+    fireEvent(back, new Event('cancel', { cancelable: true }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(opener).toHaveFocus();
+  });
+
+  it('P2-W5 and P2-W15: "Ver tarefas" keeps its visible text in its name and moves the focus to the list', async () => {
+    mockReads();
+    renderWithQuery(container, <JobsPage />);
+    const show = await screen.findByRole('button', {
+      name: 'Ver tarefas da fila anamnesis.expire.tenant',
+    });
+    // WCAG 2.5.3: no aria-label; the visible text is the start of the name.
+    expect(show).not.toHaveAttribute('aria-label');
+    const visible = [...show.childNodes]
+      .filter((node) => !(node instanceof HTMLElement && node.classList.contains('sr-only')))
+      .map((node) => node.textContent)
+      .join('');
+    expect(visible).toBe('Ver tarefas');
+    await userEvent.click(show);
+    expect(screen.getByRole('heading', { level: 2, name: 'Tarefas' })).toHaveFocus();
   });
 
   it('hides the actions without platform:jobs:manage', async () => {
@@ -293,7 +405,9 @@ describe('JobsPage', () => {
     renderWithQuery(container, <JobsPage />);
     await screen.findByRole('table', { name: 'Filas' });
     expect(screen.queryByRole('button', { name: /Rodar agora/ })).toBeNull();
-    await userEvent.click(await screen.findByRole('button', { name: `Detalhes do job ${JOB_ID}` }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: `Detalhes da tarefa ${JOB_ID}` }),
+    );
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('Valores sensíveis ocultados');
     expect(within(dialog).queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
@@ -313,7 +427,9 @@ describe('JobsPage', () => {
         : Promise.resolve({ items: [], nextCursor: null }),
     );
     renderWithQuery(container, <JobsPage />);
-    expect(await screen.findByText('Os jobs estão desligados neste ambiente.')).toBeInTheDocument();
-    expect(await screen.findByText('Nenhum job encontrado')).toBeInTheDocument();
+    expect(
+      await screen.findByText('As tarefas estão desligadas neste ambiente.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Nenhuma tarefa encontrada')).toBeInTheDocument();
   });
 });

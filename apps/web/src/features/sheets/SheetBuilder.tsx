@@ -1,5 +1,5 @@
 import type { Exercise, Sheet, SheetWithExercises } from '@personallife/contracts';
-import { useEffect, useReducer, useState, type FormEvent } from 'react';
+import { useEffect, useReducer, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
 import { Modal } from '../../components/Modal.tsx';
@@ -9,6 +9,7 @@ import { cn } from '../../utils/cn.ts';
 import { useUi } from '../../app/hooks.ts';
 import { ExercisePicker } from '../exercises/ExercisePicker.tsx';
 import { useCreateSheet, useUpdateSheet } from './api.ts';
+import { BuilderThumb, type KnownExercise } from './BuilderThumb.tsx';
 import {
   builderReducer,
   emptyBuilder,
@@ -49,6 +50,18 @@ export function SheetBuilder(props: SheetBuilderProps) {
   const [errors, setErrors] = useState<string[]>([]);
   const [conflict, setConflict] = useState(false);
   const [picking, setPicking] = useState(false);
+  /** Media and muscles of the exercises, for the thumbnails (section 15.4). */
+  const [known, setKnown] = useState<Map<string, KnownExercise>>(
+    () =>
+      new Map(
+        props.mode === 'edit'
+          ? props.sheet.exercises.map((e) => [
+              e.id,
+              { media: e.media, primaryMuscles: e.primaryMuscles },
+            ])
+          : [],
+      ),
+  );
   const pushToast = useUi((s) => s.pushToast);
   const create = useCreateSheet();
   const update = useUpdateSheet();
@@ -247,6 +260,13 @@ export function SheetBuilder(props: SheetBuilderProps) {
                 <ItemRow
                   key={item.id}
                   item={item}
+                  thumb={
+                    <BuilderThumb
+                      exerciseId={item.exerciseId}
+                      exerciseName={item.exerciseName}
+                      known={known.get(item.exerciseId)}
+                    />
+                  }
                   index={i}
                   count={workout.items.length}
                   onChange={(patch) =>
@@ -291,13 +311,18 @@ export function SheetBuilder(props: SheetBuilderProps) {
       <ExercisePicker
         open={picking}
         onClose={() => setPicking(false)}
-        onPick={(exercise: Exercise) =>
+        onPick={(exercise: Exercise) => {
+          setKnown((current) =>
+            current.has(exercise.id)
+              ? current
+              : new Map(current).set(exercise.id, { primaryMuscles: exercise.primaryMuscles }),
+          );
           dispatch({
             type: 'addItem',
             workoutIndex: state.activeWorkout,
             exercise: { id: exercise.id, name: exercise.name },
-          })
-        }
+          });
+        }}
       />
 
       <Modal
@@ -335,6 +360,8 @@ function nextName(index: number): string {
 
 interface ItemRowProps {
   item: BuilderItem;
+  /** The thumbnail next to the exercise name (section 15.4). */
+  thumb: ReactNode;
   index: number;
   count: number;
   onChange: (patch: Partial<Omit<BuilderItem, 'id' | 'exerciseId' | 'exerciseName'>>) => void;
@@ -342,13 +369,16 @@ interface ItemRowProps {
   onRemove: () => void;
 }
 
-function ItemRow({ item, index, count, onChange, onMove, onRemove }: ItemRowProps) {
+function ItemRow({ item, thumb, index, count, onChange, onMove, onRemove }: ItemRowProps) {
   const name = item.exerciseName;
   return (
     <li className="flex flex-col gap-2 rounded-card border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold text-text">
-          {index + 1}. {name}
+        <span className="flex items-center gap-2 font-semibold text-text">
+          {thumb}
+          <span>
+            {index + 1}. {name}
+          </span>
         </span>
         <span className="flex gap-1">
           <Button

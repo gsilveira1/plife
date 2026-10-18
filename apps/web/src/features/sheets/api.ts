@@ -13,6 +13,7 @@ import {
   type UpdateSheetRequest,
 } from '@personallife/contracts';
 import { getContainer } from '../../services/container.ts';
+import { queryString } from '../../services/query-string.ts';
 
 export const sheetKeys = {
   all: ['sheets'] as const,
@@ -23,19 +24,12 @@ export const sheetKeys = {
   clients: ['sheets', 'clients'] as const,
 };
 
-function withQuery(path: string, params: Record<string, string | undefined>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
-  const text = search.toString();
-  return text ? `${path}?${text}` : path;
-}
-
 /** Every sheet the trainer can read (`GET /v1/sheets`), one page of 100. */
 export function useAllSheets(status?: SheetStatus) {
   return useQuery({
     queryKey: sheetKeys.list({ status }),
     queryFn: () =>
-      getContainer().http.get(withQuery('/v1/sheets', { status, limit: '100' }), {
+      getContainer().http.get(`/v1/sheets${queryString({ status, limit: '100' })}`, {
         schema: SheetPage,
       }),
   });
@@ -45,7 +39,7 @@ export function useClientSheets(clientId: string) {
   return useQuery({
     queryKey: sheetKeys.list({ clientId }),
     queryFn: () =>
-      getContainer().http.get(withQuery(`/v1/clients/${clientId}/sheets`, { limit: '100' }), {
+      getContainer().http.get(`/v1/clients/${clientId}/sheets${queryString({ limit: '100' })}`, {
         schema: SheetPage,
       }),
   });
@@ -122,9 +116,13 @@ export function useDuplicateSheet() {
   const done = useInvalidateSheets();
   return useMutation({
     mutationFn: ({ id, clientId }: { id: string; clientId?: string }) =>
-      getContainer().http.post(withQuery(`/v1/sheets/${id}/duplicate`, { clientId }), undefined, {
-        schema: Sheet,
-      }),
+      getContainer().http.post(
+        `/v1/sheets/${id}/duplicate${queryString({ clientId })}`,
+        undefined,
+        {
+          schema: Sheet,
+        },
+      ),
     onSuccess: done,
   });
 }

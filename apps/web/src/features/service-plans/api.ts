@@ -11,6 +11,7 @@ import {
   type UpdateServicePlanRequest,
 } from '@personallife/contracts';
 import { rereadById, type HttpClient } from '../../services/http.ts';
+import { queryString } from '../../services/query-string.ts';
 
 export interface ServicePlanListFilters {
   q?: string | undefined;
@@ -22,12 +23,8 @@ export const PAGE_SIZE = 20;
 export const SELECT_PAGE_SIZE = 100;
 
 function listPath(filters: ServicePlanListFilters, cursor: string | undefined, limit: number) {
-  const params = new URLSearchParams();
-  params.set('limit', String(limit));
-  if (cursor) params.set('cursor', cursor);
-  if (filters.q) params.set('q', filters.q);
-  if (filters.includeInactive) params.set('includeInactive', 'true');
-  return `/v1/service-plans?${params.toString()}`;
+  const includeInactive = filters.includeInactive ? 'true' : undefined;
+  return `/v1/service-plans${queryString({ limit, cursor, q: filters.q, includeInactive })}`;
 }
 
 export function servicePlansApi(http: HttpClient) {

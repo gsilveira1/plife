@@ -22,28 +22,20 @@ import {
   type UpdateTenantPlanRequest,
 } from '@personallife/contracts';
 import type { HttpClient } from '../../services/http.ts';
-
-export function query(params: Record<string, string | undefined | null>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') search.set(key, value);
-  }
-  const text = search.toString();
-  return text ? `?${text}` : '';
-}
+import { queryString } from '../../services/query-string.ts';
 
 export function adminApi(http: HttpClient) {
   return {
     stats: () => http.get('/v1/admin/stats', { schema: PlatformStats }),
     tenants: (params: { q?: string; plan?: string; cursor?: string | null }) =>
-      http.get(`/v1/admin/tenants${query(params)}`, { schema: TenantPage }),
+      http.get(`/v1/admin/tenants${queryString(params)}`, { schema: TenantPage }),
     tenant: (id: string) => http.get(`/v1/admin/tenants/${id}`, { schema: AdminTenantDetail }),
     updatePlan: (id: string, body: UpdateTenantPlanRequest) =>
       http.put(`/v1/admin/tenants/${id}/plan`, body, { schema: AdminTenantDetail }),
     access: (id: string, body: TenantAccessRequest) =>
       http.post(`/v1/admin/tenants/${id}/access`, body, { schema: TenantAccessResponse }),
     users: (params: { q?: string; tenantId?: string; cursor?: string | null }) =>
-      http.get(`/v1/admin/users${query(params)}`, { schema: AdminUserPage }),
+      http.get(`/v1/admin/users${queryString(params)}`, { schema: AdminUserPage }),
     createUser: (body: CreatePlatformUserRequest) =>
       http.post('/v1/admin/users', body, { schema: AdminUserDetail }),
     removeMembership: (userId: string, membershipId: string) =>
@@ -56,7 +48,7 @@ export function adminApi(http: HttpClient) {
       includeInactive?: string;
       bodyPart?: string;
       cursor?: string | null;
-    }) => http.get(`/v1/admin/exercise-library${query(params)}`, { schema: ExercisePage }),
+    }) => http.get(`/v1/admin/exercise-library${queryString(params)}`, { schema: ExercisePage }),
     createExercise: (body: SaveExerciseRequest) =>
       http.post('/v1/admin/exercise-library', body, { schema: Exercise }),
     updateExercise: (id: string, body: SaveExerciseRequest) =>
@@ -72,7 +64,7 @@ export function adminApi(http: HttpClient) {
       from?: string;
       to?: string;
       cursor?: string | null;
-    }) => http.get(`/v1/admin/audit${query(params)}`, { schema: AuditPage }),
+    }) => http.get(`/v1/admin/audit${queryString(params)}`, { schema: AuditPage }),
   };
 }
 

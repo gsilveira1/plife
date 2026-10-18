@@ -14,7 +14,7 @@ import {
   type RunPrimaryJobRequest,
 } from '@personallife/contracts';
 import type { HttpClient } from '../../../services/http.ts';
-import { query } from '../api.ts';
+import { queryString } from '../../../services/query-string.ts';
 
 export interface JobFilters {
   queue?: string | undefined;
@@ -31,7 +31,7 @@ export function jobsApi(http: HttpClient) {
   return {
     overview: () => http.get('/v1/admin/jobs/overview', { schema: AdminJobsOverview }),
     list: (filters: JobFilters & { cursor?: string | null }) =>
-      http.get(`/v1/admin/jobs${query({ ...filters })}`, { schema: AdminJobPage }),
+      http.get(`/v1/admin/jobs${queryString({ ...filters })}`, { schema: AdminJobPage }),
     detail: (queue: string, id: string) => http.get(path(queue, id), { schema: AdminJobDetail }),
     retry: (queue: string, id: string, body: AdminJobActionRequest) =>
       http.post(path(queue, id, '/retry'), body, { schema: AdminJobActionResponse }),

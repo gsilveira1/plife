@@ -3,14 +3,34 @@ import type { PendingRegistration } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 
-/** The sign-up data that waits for the e-mail confirmation (review S8, section 16.4). */
+/**
+ * The sign-up data that waits for the e-mail confirmation (review S8, section 16.4). Wave C: no password.
+ * The person chooses the password on the confirmation page.
+ */
 export interface PendingRegistrationInput {
   email: string;
   name: string;
-  /** argon2id hash, as `User.passwordHash`. */
-  passwordHash: string;
   tenantName: string | null;
   acceptedTermsVersion: string;
+}
+
+/** The row of a sign-up, read by the confirmation and by the preview of the confirmation page. */
+export type OpenPendingRegistration = Pick<
+  PendingRegistration,
+  'id' | 'email' | 'name' | 'tenantName' | 'acceptedTermsVersion'
+>;
+
+const OPEN_ROW_FIELDS = {
+  id: true,
+  email: true,
+  name: true,
+  tenantName: true,
+  acceptedTermsVersion: true,
+} as const;
+
+/** A token hash matches the current token or the token of the earlier e-mail (P2-A5). */
+function tokenMatch(tokenHash: string) {
+  return [{ tokenHash }, { previousTokenHash: tokenHash }];
 }
 
 /**
@@ -23,61 +43,89 @@ export class PendingRegistrationsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Writes the sign-up of `input.email` and returns the id of the row. The id is stable for one e-mail, so
-   * that the 15-minute window of `auth.mail` limits the confirmation e-mails for each person.
+   * Records the sign-up of `input.email` and returns the id of the row, or null when the row went away
+   * at the same time (a confirmation). The id is stable for one e-mail, so that the 15-minute window of
+   * `auth.mail` limits the confirmation e-mails for each person.
    * - A new e-mail inserts a row.
-   * - A second sign-up of the same e-mail replaces the data (the last sign-up wins) and extends the expiry.
-   *   An open token stays valid, because the window of `auth.mail` can skip the next e-mail. The token of an
-   *   expired row is removed first, so that an old link does not become valid again.
+   * - P2-S1: an open row does not change. A second sign-up cannot replace the data of the first sign-up,
+   *   and it does not extend the time that the personal data stays (LGPD). The caller only sends the
+   *   e-mail again.
+   * - An expired row (the purge did not delete it yet) takes the new data and a new expiry. Its tokens are
+   *   removed, so that an old link does not become valid again.
+   * Each step is one atomic statement, so two concurrent sign-ups of one e-mail make one row.
    */
-  async upsert(input: PendingRegistrationInput, now: Date, expiresAt: Date): Promise<string> {
-    await this.prisma.base.pendingRegistration.updateMany({
-      where: { email: input.email, expiresAt: { lte: now }, tokenHash: { not: null } },
-      data: { tokenHash: null },
+  async record(input: PendingRegistrationInput, now: Date, expiresAt: Date): Promise<string | null> {
+    await this.prisma.base.pendingRegistration.createMany({
+      data: [{ ...input, expiresAt }],
+      skipDuplicates: true,
     });
-    const row = await this.prisma.base.pendingRegistration.upsert({
+    await this.prisma.base.pendingRegistration.updateMany({
+      where: { email: input.email, expiresAt: { lte: now } },
+      data: { ...input, expiresAt, tokenHash: null, previousTokenHash: null },
+    });
+    const row = await this.prisma.base.pendingRegistration.findUnique({
       where: { email: input.email },
-      create: { ...input, expiresAt },
-      update: { ...input, expiresAt },
       select: { id: true },
     });
-    return row.id;
+    return row?.id ?? null;
   }
 
   /**
-   * Writes the hash of a new confirmation token on an open row. Returns the e-mail and the name, or `null`
-   * when the row is gone or expired. A new token replaces the token of an earlier e-mail.
+   * P2-A5: writes the hash of a new confirmation token on an open row and keeps the hash of the earlier
+   * token in `previousTokenHash`, so that the link of the earlier e-mail stays valid. Returns the e-mail,
+   * or null when the row is gone or expired. The row lock makes the move of the two hashes atomic.
    */
-  async issueToken(
-    id: string,
-    tokenHash: string,
-    now: Date,
-  ): Promise<{ email: string; name: string } | null> {
-    const updated = await this.prisma.base.pendingRegistration.updateMany({
-      where: { id, expiresAt: { gt: now } },
-      data: { tokenHash },
+  async rotateToken(id: string, tokenHash: string, now: Date): Promise<{ email: string } | null> {
+    return this.prisma.base.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "pending_registrations" WHERE "id" = ${id}::uuid FOR UPDATE`;
+      const row = await tx.pendingRegistration.findFirst({
+        where: { id, expiresAt: { gt: now } },
+        select: { email: true, tokenHash: true },
+      });
+      if (!row) return null;
+      await tx.pendingRegistration.update({
+        where: { id },
+        data: { tokenHash, previousTokenHash: row.tokenHash },
+      });
+      return { email: row.email };
     });
-    if (updated.count !== 1) return null;
-    return this.prisma.base.pendingRegistration.findFirst({
-      where: { id, tokenHash },
-      select: { email: true, name: true },
+  }
+
+  /**
+   * The e-mail of a new token was not delivered: the earlier token becomes the current token again. It
+   * changes nothing when a newer token replaced `tokenHash` in the meantime.
+   */
+  async restoreToken(id: string, tokenHash: string): Promise<void> {
+    await this.prisma.base.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "pending_registrations" WHERE "id" = ${id}::uuid FOR UPDATE`;
+      const row = await tx.pendingRegistration.findFirst({
+        where: { id, tokenHash },
+        select: { previousTokenHash: true },
+      });
+      if (!row) return;
+      await tx.pendingRegistration.update({
+        where: { id },
+        data: { tokenHash: row.previousTokenHash, previousTokenHash: null },
+      });
     });
   }
 
   /** The open row of a token hash, or `null` for a used, expired, or unknown token. */
-  findOpenByTokenHash(tokenHash: string, now: Date): Promise<PendingRegistration | null> {
+  findOpenByTokenHash(tokenHash: string, now: Date): Promise<OpenPendingRegistration | null> {
     return this.prisma.base.pendingRegistration.findFirst({
-      where: { tokenHash, expiresAt: { gt: now } },
+      where: { OR: tokenMatch(tokenHash), expiresAt: { gt: now } },
+      select: OPEN_ROW_FIELDS,
     });
   }
 
   /**
    * Atomic claim (single use): deletes the row only when it still has this token and is open. Two
-   * concurrent confirmations of one token cannot both get the count 1.
+   * concurrent confirmations of one token cannot both get the count 1. The claim is in the transaction
+   * of the account, so a failure after the claim keeps the row and the link.
    */
-  async claim(tx: TenantTx, row: PendingRegistration, now: Date): Promise<boolean> {
+  async claim(tx: TenantTx, id: string, tokenHash: string, now: Date): Promise<boolean> {
     const deleted = await tx.pendingRegistration.deleteMany({
-      where: { id: row.id, tokenHash: row.tokenHash, expiresAt: { gt: now } },
+      where: { id, OR: tokenMatch(tokenHash), expiresAt: { gt: now } },
     });
     return deleted.count === 1;
   }

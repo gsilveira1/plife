@@ -11,10 +11,13 @@ export function newEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${counter}@test.local`;
 }
 
-/** The body of `POST /v1/auth/register`. */
+/** The body of `POST /v1/auth/register`. Wave C: no password. */
 export function signUp(email: string, name = 'Treinadora Nova') {
-  return { name, email, password: 'StrongPassword123!', acceptedTermsVersion: '2026-10' };
+  return { name, email, acceptedTermsVersion: '2026-10' };
 }
+
+/** The password that the tests choose on the confirmation page. */
+export const CONFIRM_PASSWORD = 'StrongPassword123!';
 
 /** The token of the link of an auth e-mail: the fragment (`#token=`, P2-S2) or the old query. */
 export function tokenOf(message: MailMessage | undefined): string {

@@ -32,11 +32,13 @@ function stateOf(world: ApiWorld): SignUpState {
   return state;
 }
 
-function newSignUp(): RegisterTrainerRequest {
+/** Wave C: the password goes with the confirmation, not with the sign-up. */
+const CONFIRM_PASSWORD = 'Cadastro-senha-BDD-1';
+
+function newSignUp(name = 'Treinadora Cadastro BDD'): RegisterTrainerRequest {
   return {
-    name: 'Treinadora Cadastro BDD',
+    name,
     email: `cadastro-${Date.now()}-${randomUUID().slice(0, 8)}@personallife.test`,
-    password: 'Cadastro-senha-BDD-1',
     acceptedTermsVersion: process.env.BDD_TERMS_VERSION ?? '2026-10',
   };
 }
@@ -88,7 +90,12 @@ Then('o job de e-mail do cadastro guarda só ids', async function (this: ApiWorl
 When('confirmo o cadastro com o link do e-mail', async function (this: ApiWorld) {
   const state = stateOf(this);
   state.token = await plantRegistrationToken(requireInput(this).email);
-  await this.request('POST', '/v1/auth/register/confirm', { token: state.token }, { auth: false });
+  await this.request(
+    'POST',
+    '/v1/auth/register/confirm',
+    { token: state.token, password: CONFIRM_PASSWORD },
+    { auth: false },
+  );
 });
 
 Then('a confirmação abre a sessão do novo treinador', async function (this: ApiWorld) {
@@ -108,7 +115,7 @@ Given('que um treinador confirmou o cadastro', async function (this: ApiWorld) {
   const confirmed = await this.request(
     'POST',
     '/v1/auth/register/confirm',
-    { token: state.token },
+    { token: state.token, password: CONFIRM_PASSWORD },
     { auth: false },
   );
   assert.equal(confirmed.status, 200);
@@ -117,14 +124,46 @@ Given('que um treinador confirmou o cadastro', async function (this: ApiWorld) {
 When('confirmo o cadastro de novo com o mesmo link', async function (this: ApiWorld) {
   const token = stateOf(this).token;
   if (!token) throw new Error('no confirmation token in this scenario');
-  await this.request('POST', '/v1/auth/register/confirm', { token }, { auth: false });
+  await this.request(
+    'POST',
+    '/v1/auth/register/confirm',
+    { token, password: CONFIRM_PASSWORD },
+    { auth: false },
+  );
 });
 
 When('confirmo o cadastro com um link desconhecido', async function (this: ApiWorld) {
   await this.request(
     'POST',
     '/v1/auth/register/confirm',
-    { token: randomBytes(32).toString('base64url') },
+    { token: randomBytes(32).toString('base64url'), password: CONFIRM_PASSWORD },
     { auth: false },
   );
+});
+
+// --- Wave C: P2-S1 and P2-S6 ---------------------------------------------------
+
+When(
+  'outra pessoa pede o cadastro com o mesmo e-mail e o nome {string}',
+  async function (this: ApiWorld, name: string) {
+    const input = requireInput(this);
+    await this.request(
+      'POST',
+      '/v1/auth/register',
+      { ...input, name, tenantName: 'Studio de Outra Pessoa' },
+      { auth: false },
+    );
+  },
+);
+
+Then('a sessão da confirmação tem o nome do primeiro cadastro', function (this: ApiWorld) {
+  const session = this.lastResponse?.body as TokenResponse;
+  assert.equal(session.user.name, requireInput(this).name);
+  assert.equal(session.user.memberships[0]?.tenantName, requireInput(this).name);
+});
+
+When('peço o cadastro com uma versão antiga dos termos', async function (this: ApiWorld) {
+  const input = { ...newSignUp(), acceptedTermsVersion: '2000-01' };
+  stateOf(this).input = input;
+  await this.request('POST', '/v1/auth/register', input, { auth: false });
 });

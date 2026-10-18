@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Put, Req, Res } from '@nestjs/co
 import {
   ApiAcceptedResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -14,6 +15,7 @@ import type {
   LoginResponse,
   MfaSetupResponse,
   RegisterAccepted,
+  RegistrationPreview,
   TokenResponse,
 } from '@personallife/contracts';
 import type { Request, Response } from 'express';
@@ -27,6 +29,7 @@ import {
   MfaSetupResponseDto,
   ProblemDetailsDto,
   RegisterAcceptedDto,
+  RegistrationPreviewDto as RegistrationPreviewResponseDto,
   TokenResponseDto,
 } from '../common/response-dtos';
 import { AUTH_THROTTLE } from '../common/throttle';
@@ -40,6 +43,7 @@ import {
   PasswordResetConfirmDto,
   PasswordResetRequestDto,
   RegisterDto,
+  RegistrationPreviewDto,
 } from './dto';
 
 function cookieOf(request: Request): string | undefined {
@@ -63,11 +67,32 @@ export class AuthController {
   @HttpCode(202)
   @ApiOperation({
     summary:
-      'Always 202 after a fixed floor (S8). A new e-mail gets a confirmation link; a known e-mail gets a notice. The account exists after POST /v1/auth/register/confirm (RN04).',
+      'Always 202 after a fixed floor (S8). A new e-mail gets a confirmation link; a known e-mail gets a notice. The body has no password: the person chooses it on the confirmation page. The account exists after POST /v1/auth/register/confirm (RN04).',
   })
   @ApiAcceptedResponse({ type: RegisterAcceptedDto })
+  @ApiConflictResponse({
+    description: 'TERMS_VERSION_MISMATCH: acceptedTermsVersion is not the current terms version',
+    type: ProblemDetailsDto,
+  })
   register(@Body() body: RegisterDto): Promise<RegisterAccepted> {
     return this.auth.register(body);
+  }
+
+  @Public()
+  @Throttle({ default: AUTH_THROTTLE })
+  @Post('register/preview')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'The e-mail of an open sign-up, for the confirmation page (P2-S4). Opens no session and changes nothing.',
+  })
+  @ApiOkResponse({ type: RegistrationPreviewResponseDto })
+  @ApiNotFoundResponse({
+    description: 'REGISTRATION_TOKEN_INVALID: the token is used, expired, or unknown',
+    type: ProblemDetailsDto,
+  })
+  previewRegistration(@Body() body: RegistrationPreviewDto): Promise<RegistrationPreview> {
+    return this.auth.previewRegistration(body.token);
   }
 
   @Public()
@@ -76,7 +101,7 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({
     summary:
-      'Creates the trainer account and the tenant with the e-mailed token, and opens the session (RN04, S8)',
+      'Creates the trainer account and the tenant with the e-mailed token and the chosen password, and opens the session (RN04, S8)',
   })
   @ApiOkResponse({ type: TokenResponseDto })
   @ApiNotFoundResponse({
@@ -87,7 +112,7 @@ export class AuthController {
     @Body() body: ConfirmRegistrationDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<TokenResponse> {
-    return this.auth.confirmRegistration(body.token, response);
+    return this.auth.confirmRegistration(body, response);
   }
 
   @Public()

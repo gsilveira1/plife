@@ -14,7 +14,7 @@ import {
   withInlineAuthMail,
 } from './harness';
 import type { TestApp, TestDatabase } from './harness';
-import { HOUR_MS, newEmail, signUp, tokenOf } from './auth-mail-helpers';
+import { CONFIRM_PASSWORD, HOUR_MS, newEmail, signUp, tokenOf } from './auth-mail-helpers';
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
@@ -89,10 +89,12 @@ describe('registration with e-mail confirmation (S8)', () => {
       .send({ ...signUp(email), tenantName: 'Studio Nova' })
       .expect(202);
     const pending = await db.owner.pendingRegistration.findUniqueOrThrow({ where: { email } });
-    expect(pending.passwordHash).toMatch(/^\$argon2id\$/);
+    // Wave C: the sign-up keeps no password. The person chooses it on the confirmation page.
+    expect(pending).not.toHaveProperty('passwordHash');
     expect(await db.owner.user.count({ where: { email } })).toBe(0);
     const message = mailTo(email, 'register-confirm');
-    expect(message?.data.url).toMatch(/^http:\/\/localhost:4321\/confirm-registration\?token=/);
+    // P2-S2: the token is in the fragment of the link.
+    expect(message?.data.url).toMatch(/^http:\/\/localhost:4321\/confirm-registration#token=/);
     const token = tokenOf(message);
     expect(Buffer.from(token, 'base64url')).toHaveLength(32);
     // Only the hash of the token is in the database.
@@ -100,7 +102,7 @@ describe('registration with e-mail confirmation (S8)', () => {
 
     const confirmed = await request(app.http)
       .post('/v1/auth/register/confirm')
-      .send({ token })
+      .send({ token, password: CONFIRM_PASSWORD })
       .expect(200);
     expect(confirmed.body.accessToken).toBeTypeOf('string');
     expect(confirmed.body.user.email).toBe(email);
@@ -115,21 +117,21 @@ describe('registration with e-mail confirmation (S8)', () => {
     });
     expect(audit.reason).toBe('terms:2026-10');
 
-    // The password of the sign-up works for the login.
+    // The password of the confirmation page works for the login.
     await request(app.http)
       .post('/v1/auth/login')
-      .send({ email, password: 'StrongPassword123!' })
+      .send({ email, password: CONFIRM_PASSWORD })
       .expect(200);
 
     // A used token gives the same 404 as an unknown token.
     const used = await request(app.http)
       .post('/v1/auth/register/confirm')
-      .send({ token })
+      .send({ token, password: CONFIRM_PASSWORD })
       .expect(404);
     expect(used.body.code).toBe('REGISTRATION_TOKEN_INVALID');
     const unknown = await request(app.http)
       .post('/v1/auth/register/confirm')
-      .send({ token: randomBytes(32).toString('base64url') })
+      .send({ token: randomBytes(32).toString('base64url'), password: CONFIRM_PASSWORD })
       .expect(404);
     expect(unknown.body.code).toBe('REGISTRATION_TOKEN_INVALID');
     expect(unknown.body.detail).toBe(used.body.detail);
@@ -145,7 +147,7 @@ describe('registration with e-mail confirmation (S8)', () => {
     });
     const response = await request(app.http)
       .post('/v1/auth/register/confirm')
-      .send({ token })
+      .send({ token, password: CONFIRM_PASSWORD })
       .expect(404);
     expect(response.body.code).toBe('REGISTRATION_TOKEN_INVALID');
     expect(await db.owner.user.count({ where: { email } })).toBe(0);
@@ -156,7 +158,11 @@ describe('registration with e-mail confirmation (S8)', () => {
     await request(app.http).post('/v1/auth/register').send(signUp(email)).expect(202);
     const token = await plantRegistrationToken(db, email);
     const results = await Promise.all(
-      [0, 1, 2].map(() => request(app.http).post('/v1/auth/register/confirm').send({ token })),
+      [0, 1, 2].map(() =>
+        request(app.http)
+          .post('/v1/auth/register/confirm')
+          .send({ token, password: CONFIRM_PASSWORD }),
+      ),
     );
     expect(results.map((result) => result.status).sort()).toEqual([200, 404, 404]);
     expect(await db.owner.user.count({ where: { email } })).toBe(1);
@@ -170,7 +176,6 @@ describe('registration with e-mail confirmation (S8)', () => {
       data: {
         email: existing.email,
         name: 'Outra pessoa',
-        passwordHash: 'x',
         acceptedTermsVersion: '2026-10',
         tokenHash: sha256(token),
         expiresAt: new Date(Date.now() + HOUR_MS),
@@ -178,37 +183,33 @@ describe('registration with e-mail confirmation (S8)', () => {
     });
     const response = await request(app.http)
       .post('/v1/auth/register/confirm')
-      .send({ token })
+      .send({ token, password: CONFIRM_PASSWORD })
       .expect(404);
     expect(response.body.code).toBe('REGISTRATION_TOKEN_INVALID');
     expect(await db.owner.user.count({ where: { email: existing.email } })).toBe(1);
     expect(await db.owner.pendingRegistration.count({ where: { email: existing.email } })).toBe(0);
   });
 
-  it('a second sign-up keeps the id of the row and replaces the data', async () => {
-    const email = newEmail('again');
-    await request(app.http).post('/v1/auth/register').send(signUp(email, 'Primeiro')).expect(202);
-    const first = await db.owner.pendingRegistration.findUniqueOrThrow({ where: { email } });
-    await request(app.http).post('/v1/auth/register').send(signUp(email, 'Segundo')).expect(202);
-    const second = await db.owner.pendingRegistration.findUniqueOrThrow({ where: { email } });
-    expect(second.id).toBe(first.id);
-    expect(second.name).toBe('Segundo');
-    expect(second.expiresAt.getTime()).toBeGreaterThanOrEqual(first.expiresAt.getTime());
-  });
-
-  it('a sign-up of an expired row removes the old token first', async () => {
+  it('a sign-up of an expired row takes the new data and removes the old tokens', async () => {
     const email = newEmail('stale');
-    await request(app.http).post('/v1/auth/register').send(signUp(email)).expect(202);
+    await request(app.http).post('/v1/auth/register').send(signUp(email, 'Primeiro')).expect(202);
     const oldToken = await plantRegistrationToken(db, email);
-    await db.owner.pendingRegistration.update({
+    const first = await db.owner.pendingRegistration.update({
       where: { email },
       data: { expiresAt: new Date(Date.now() - 1000) },
     });
     // The inline queue writes a new token at once; the old token must not become valid again.
-    await request(app.http).post('/v1/auth/register').send(signUp(email)).expect(202);
+    await request(app.http).post('/v1/auth/register').send(signUp(email, 'Segundo')).expect(202);
     const row = await db.owner.pendingRegistration.findUniqueOrThrow({ where: { email } });
+    expect(row.id).toBe(first.id);
+    expect(row.name).toBe('Segundo');
+    expect(row.expiresAt.getTime()).toBeGreaterThan(Date.now());
     expect(row.tokenHash).not.toBe(sha256(oldToken));
-    await request(app.http).post('/v1/auth/register/confirm').send({ token: oldToken }).expect(404);
+    expect(row.previousTokenHash).toBeNull();
+    await request(app.http)
+      .post('/v1/auth/register/confirm')
+      .send({ token: oldToken, password: CONFIRM_PASSWORD })
+      .expect(404);
   });
 
   it('P2-S1: a second sign-up of an open row keeps the data of the first sign-up', async () => {
@@ -288,12 +289,94 @@ describe('registration with e-mail confirmation (S8)', () => {
     expect(confirmed.body.user.tenantId).toBeTypeOf('string');
   });
 
-  it('validates the body of the confirmation', async () => {
-    const response = await request(app.http)
-      .post('/v1/auth/register/confirm')
-      .send({ token: 'short' })
+  it('validates the body of the confirmation: the token and the password rule', async () => {
+    const token = randomBytes(32).toString('base64url');
+    for (const body of [
+      { token: 'short', password: CONFIRM_PASSWORD },
+      { token },
+      { token, password: 'short' },
+      { token, password: 'x'.repeat(129) },
+    ]) {
+      const response = await request(app.http)
+        .post('/v1/auth/register/confirm')
+        .send(body)
+        .expect(400);
+      expect(response.body.code).toBe('VALIDATION_FAILED');
+    }
+  });
+
+  it('P2-S6: refuses a terms version that is not the current version', async () => {
+    const email = newEmail('terms');
+    const old = await request(app.http)
+      .post('/v1/auth/register')
+      .send({ ...signUp(email), acceptedTermsVersion: '2025-01' })
+      .expect(409);
+    expect(old.body.code).toBe('TERMS_VERSION_MISMATCH');
+    const long = await request(app.http)
+      .post('/v1/auth/register')
+      .send({ ...signUp(email), acceptedTermsVersion: 'v'.repeat(33) })
       .expect(400);
-    expect(response.body.code).toBe('VALIDATION_FAILED');
+    expect(long.body.code).toBe('VALIDATION_FAILED');
+    expect(await db.owner.pendingRegistration.count({ where: { email } })).toBe(0);
+    expect(mailTo(email, 'register-confirm')).toBeUndefined();
+  });
+
+  it('the sign-up ignores a password field (the password comes with the confirmation)', async () => {
+    const email = newEmail('nopassword');
+    await request(app.http)
+      .post('/v1/auth/register')
+      .send({ ...signUp(email), password: 'IgnoredPassword123!' })
+      .expect(202);
+    const token = tokenOf(mailTo(email, 'register-confirm'));
+    await request(app.http)
+      .post('/v1/auth/register/confirm')
+      .send({ token, password: CONFIRM_PASSWORD })
+      .expect(200);
+    await request(app.http)
+      .post('/v1/auth/login')
+      .send({ email, password: 'IgnoredPassword123!' })
+      .expect(401);
+  });
+
+  it('P2-S4: the preview shows the e-mail of the token, opens no session, and changes nothing', async () => {
+    const email = newEmail('preview');
+    await request(app.http).post('/v1/auth/register').send(signUp(email)).expect(202);
+    const token = tokenOf(mailTo(email, 'register-confirm'));
+    const before = await db.owner.pendingRegistration.findUniqueOrThrow({ where: { email } });
+    const preview = await request(app.http)
+      .post('/v1/auth/register/preview')
+      .send({ token })
+      .expect(200);
+    expect(preview.body).toEqual({ email });
+    expect(preview.headers['set-cookie']).toBeUndefined();
+    expect(await db.owner.pendingRegistration.findUniqueOrThrow({ where: { email } })).toEqual(
+      before,
+    );
+    expect(await db.owner.user.count({ where: { email } })).toBe(0);
+    const unknown = await request(app.http)
+      .post('/v1/auth/register/preview')
+      .send({ token: randomBytes(32).toString('base64url') })
+      .expect(404);
+    expect(unknown.body.code).toBe('REGISTRATION_TOKEN_INVALID');
+    await request(app.http)
+      .post('/v1/auth/register/confirm')
+      .send({ token, password: CONFIRM_PASSWORD })
+      .expect(200);
+    // A used token gives the same 404 as an unknown token.
+    const used = await request(app.http)
+      .post('/v1/auth/register/preview')
+      .send({ token })
+      .expect(404);
+    expect(used.body.code).toBe(unknown.body.code);
+    expect(used.body.detail).toBe(unknown.body.detail);
+  });
+
+  it('item 9: the notice of a known e-mail links to the forgot-password page and makes no token', async () => {
+    const known = await registerTrainer(app.http, 'notice');
+    await request(app.http).post('/v1/auth/register').send(signUp(known.email)).expect(202);
+    const notice = mailTo(known.email, 'register-notice');
+    expect(notice?.data).toEqual({ url: 'http://localhost:4321/reset-password' });
+    expect(await db.owner.passwordResetToken.count({ where: { userId: known.userId } })).toBe(0);
   });
 });
 

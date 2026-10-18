@@ -49,7 +49,10 @@ export class HealthController {
       checks[runner.check] = runner.state;
       if (!runner.running) {
         degraded = true;
-        this.logger.warn({ check: runner.check, state: runner.state }, 'readiness: job runner degraded');
+        this.logger.warn(
+          { check: runner.check, state: runner.state },
+          'readiness: job runner degraded',
+        );
       }
     }
     const status = !ready ? 'error' : degraded ? 'degraded' : 'ok';

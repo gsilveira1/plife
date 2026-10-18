@@ -91,11 +91,14 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       return;
     }
     this.setState('starting');
-    const retrier: StartRetrier = new StartRetrier(startRetryPolicy(this.config, { untilStopped: true }), {
-      start: (): Promise<void> => this.start(retrier),
-      onFailure: (error, failure) => this.onStartFailure(error, failure),
-      onOutcome: (outcome) => this.setState(stateOf(outcome)),
-    });
+    const retrier: StartRetrier = new StartRetrier(
+      startRetryPolicy(this.config, { untilStopped: true }),
+      {
+        start: (): Promise<void> => this.start(retrier),
+        onFailure: (error, failure) => this.onStartFailure(error, failure),
+        onOutcome: (outcome) => this.setState(stateOf(outcome)),
+      },
+    );
     this.retrier = retrier;
     // The first start runs now. A new start after a transient error runs on a timer, so the boot does not wait.
     await retrier.begin();

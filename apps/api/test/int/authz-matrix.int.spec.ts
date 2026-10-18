@@ -70,13 +70,8 @@ describe('authorization matrix (section 5.3)', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
-    app = await createTestApp(db, {
-      // Slice modules that the orchestrator did not wire into `app.module.ts` yet.
-      modules: async () => [
-        (await import('../../src/platform-plans/platform-plans.module.js')).PlatformPlansModule,
-        (await import('../../src/service-plans/service-plans.module.js')).ServicePlansModule,
-      ],
-    });
+    // Patch 2: `AppModule` wires `PlatformPlansModule` and `ServicePlansModule`, so the matrix proves the wiring.
+    app = await createTestApp(db);
     routes = listRoutes(app.app);
     const trainer = await registerTrainer(app.http, 'matrix');
     const { TokenService } = await import('../../src/auth/token.service.js');

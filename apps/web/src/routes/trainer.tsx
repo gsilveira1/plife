@@ -16,6 +16,8 @@ import { anamnesisRoutes } from '../features/anamnesis/routes.tsx';
 import { assessmentsRoutes } from '../features/assessments/routes.tsx';
 import { clientsRoutes } from '../features/clients/routes.tsx';
 import { exercisesRoutes } from '../features/exercises/routes.tsx';
+import { platformPlansRoutes } from '../features/platform-plans/routes.tsx';
+import { servicePlansRoutes } from '../features/service-plans/routes.tsx';
 import { sheetsRoutes } from '../features/sheets/routes.tsx';
 import { trainingRoutes } from '../features/training/routes.tsx';
 import { t } from '../i18n/index.ts';
@@ -43,6 +45,8 @@ export const TRAINER_FEATURES: RouteFactory[] = [
   exercisesRoutes,
   anamnesisRoutes,
   assessmentsRoutes,
+  servicePlansRoutes,
+  platformPlansRoutes,
 ];
 
 /** Navigation entries. A feature route serves each path, except the placeholder `/account`. */
@@ -58,6 +62,12 @@ export const TRAINER_SECTIONS: Section[] = [
     label: () => t('nav.clients'),
     title: () => t('trainer.clientsTitle'),
     permission: 'client:read:own',
+  },
+  {
+    path: '/service-plans',
+    label: () => t('servicePlans.nav'),
+    title: () => t('servicePlans.title'),
+    permission: 'service-plan:read',
   },
   {
     path: '/sheets',
@@ -76,6 +86,12 @@ export const TRAINER_SECTIONS: Section[] = [
     label: () => t('nav.anamnesisTemplates'),
     title: () => t('nav.anamnesisTemplates'),
     permission: 'anamnesis-template:read',
+  },
+  {
+    path: '/account/plans',
+    label: () => t('platformPlans.navLabel'),
+    title: () => t('platformPlans.title'),
+    permission: 'tenant:read',
   },
   { path: '/account', label: () => t('nav.account'), title: () => t('trainer.accountTitle') },
 ];

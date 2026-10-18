@@ -20,6 +20,8 @@ import { ExerciseMediaModule } from './exercise-media/exercise-media.module';
 import { ExercisesModule } from './exercises/exercises.module';
 import { MagicLinksModule } from './magic-links/magic-links.module';
 import { MediaWorkerModule } from './media/processing/media-worker.module';
+import { PlatformPlansModule } from './platform-plans/platform-plans.module';
+import { ServicePlansModule } from './service-plans/service-plans.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { TenantContext } from './tenancy/tenant-context';
@@ -61,6 +63,8 @@ import { WorkoutSheetsModule } from './workout-sheets/workout-sheets.module';
     ExerciseMediaModule,
     WorkoutSheetsModule,
     TrainingLogsModule,
+    PlatformPlansModule,
+    ServicePlansModule,
     ClientDataModule,
     JobsModule,
     // Patch 1: runs the media jobs only when JOBS_ROLE is `worker` or `all` (local development).

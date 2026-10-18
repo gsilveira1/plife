@@ -201,14 +201,14 @@ These decisions add to section 15 of the architecture or change a detail of it. 
 
 ### 7.4 Follow-ups after `v0.2.0`
 
-Patch 2 (section 8) includes all these items, except the last one:
+Patch 2 (section 8) closed all these items, except the last one (status 2026-10-18):
 
 - R-A12 (copied logic) and R-A13 (long functions) of `docs/reviews/2026-10-18-patch1-adversarial-review.md`.
 - R-A14: store `body_part`, do not store `goals` (HITL decision 2026-10-18).
 - Preview apps run the API with `NODE_ENV=production`, so they need the S3 media settings and the worker. Patch 2 adds `MEDIA_ENABLED=false`.
 - The search of exercise names does not ignore accents (it needs `unaccent` and a migration).
 - `SheetBuilder.test.tsx` ("builds a draft with two workouts") failed one time in a parallel run (timing of the IndexedDB draft).
-- A pending item with no upload can stay up to about 80 minutes with the hourly sweep cron.
+- A pending item with no upload can stay up to about 80 minutes with the hourly sweep cron. Patch 2: 20 to 35 minutes (sweep every 15 minutes, `MEDIA_PENDING_SWEEP_AFTER_MINUTES` = 20).
 - Contract phase of section 15.8: remove `Exercise.mediaUrl` in a later migration. Not in patch 2.
 
 ## 8. Patch 2: service plans, e-mail, and operations (architecture v1.4)
@@ -301,3 +301,6 @@ Rules for the slice agents:
 - 2026-10-18 (signup-hardening, item 16): `preview.sh` makes a new RS256 key pair with `openssl` for each run, and a master key of 32 bytes in base64. The earlier secrets (`JWT_ACCESS_SECRET`, `JWT_LINK_SECRET`, and a 36-byte master key) stopped the preview API at start.
 - 2026-10-18 (signup-hardening, P2-S5): the Mailpit image runs `infra/fly/mailpit/require-auth.sh` before Mailpit (Mailpit v1.31 has no option that requires the auth). The container stops when `MP_UI_AUTH` or `MP_SMTP_AUTH` is missing or has a password of less than 16 characters. `MAIL_SMTP_URL` with the SMTP credentials is a Fly secret of each API app. `MP_MAX_AGE=1d` (HITL decision).
 - 2026-10-18 (signup-hardening, item 13): the reset claim sets `usedAt` only while the token is open. The same transaction removes the other open tokens of the user. A new reset e-mail removes the older open tokens after a successful send. A password change removes the open tokens.
+- 2026-10-18 (exercise-search): the pt-BR labels of `BodyPart` are "Abdômen e lombar" (HITL, wave C), "Corpo inteiro", "Costas", "Peito", "Ombros", "Braços", "Antebraços", "Pernas (coxas)", and "Pernas (panturrilhas)". The search uses `public.f_unaccent(text)` (IMMUTABLE). No new index: a tenant sees about 950 rows and the search takes 2 to 10 ms. Add a `pg_trgm` GIN index on `f_unaccent(name)` and `f_unaccent(nameEn)` when one tenant has thousands of rows.
+- 2026-10-18 (media-ops): `media.sweep-pending` runs every 15 minutes with 15-minute windows (`YYYYMMDDTHHMM`). `MEDIA_PENDING_SWEEP_AFTER_MINUTES` = 20 (signed URL time plus a grace of 5 minutes, HITL decision). A PENDING item leaves PENDING 20 to 35 minutes after its creation.
+- 2026-10-18 (review): the adversarial review of patch 2 is `docs/reviews/2026-10-18-patch2-adversarial-review.md`. All HIGH and MEDIUM findings are fixed. The follow-ups after `v0.3.0` are in its section 3.

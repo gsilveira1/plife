@@ -60,6 +60,17 @@ export async function insertActiveSheet(
     await insertExercise(tenantId, `Supino BDD ${Date.now()}`),
     await insertExercise(tenantId, `Agachamento BDD ${Date.now()}`),
   ];
+  return insertSheetWith(tenantId, trainerId, clientId, exercises, activatedMinutesAgo);
+}
+
+/** An ACTIVE sheet with the workouts A and B, each with the given exercises (in this order). */
+export async function insertSheetWith(
+  tenantId: string,
+  trainerId: string,
+  clientId: string,
+  exercises: string[],
+  activatedMinutesAgo = 180,
+): Promise<SheetFixture> {
   const sheetId = randomUUID();
   await query(
     `INSERT INTO "workout_sheets" ("id", "tenantId", "clientId", "trainerId", "name", "status", "activatedAt", "version", "createdAt", "updatedAt")

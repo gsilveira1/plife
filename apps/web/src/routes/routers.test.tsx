@@ -119,6 +119,7 @@ describe('route wiring', () => {
   it('mounts every admin page and has a route for each navigation entry', () => {
     const paths = Object.keys(createAdminRouter(container).routesByPath);
     for (const section of ADMIN_SECTIONS) expect(paths).toContain(section.path);
+    expect(paths).toContain('/more');
   });
 });
 
@@ -273,6 +274,39 @@ describe('admin router', () => {
     ).toBeInTheDocument();
     expect(adminNavItems((p) => p === 'platform:audit:read').map((i) => i.label)).toEqual([
       'Auditoria',
+      'Mais',
     ]);
+  });
+
+  it('P2-W1: the "Mais" page links to the sections that are not in the phone bar', async () => {
+    window.history.replaceState(null, '', '/admin/more');
+    container.authStore.getState().setSession('tok', 900, {
+      ...trainerUser,
+      tenantId: null,
+      memberships: [
+        {
+          tenantId: null,
+          tenantName: null,
+          plan: null,
+          roleKey: 'PLATFORM_ADMIN',
+          roleScope: 'PLATFORM',
+        },
+      ],
+      permissions: ['platform:tenants:read', 'platform:audit:read', 'platform:jobs:read'],
+    });
+    const router = createAdminRouter(container, [adminStub]);
+    render(<RouterProvider router={router} />);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Mais áreas' }),
+    ).toBeInTheDocument();
+    const links = within(screen.getByRole('main')).getAllByRole('link', {
+      name: /Auditoria|Tarefas/,
+    });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/admin/audit', '/admin/jobs']);
+    const more = within(screen.getByRole('navigation', { name: 'Navegação principal' })).getByRole(
+      'link',
+      { name: 'Mais' },
+    );
+    expect(more).toHaveAttribute('aria-current', 'page');
   });
 });

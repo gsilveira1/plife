@@ -22,7 +22,9 @@ import { sheetsRoutes } from '../features/sheets/routes.tsx';
 import { trainingRoutes } from '../features/training/routes.tsx';
 import { t } from '../i18n/index.ts';
 import type { Container } from '../services/container.ts';
+import { EmptyState } from '../components/EmptyState.tsx';
 import { Placeholder } from '../features/shell/Placeholder.tsx';
+import { SectionLinksPage } from '../features/shell/SectionLinksPage.tsx';
 import { Shell } from '../features/shell/Shell.tsx';
 import { requireAuth } from './guards.ts';
 
@@ -49,7 +51,7 @@ export const TRAINER_FEATURES: RouteFactory[] = [
   platformPlansRoutes,
 ];
 
-/** Navigation entries. A feature route serves each path, except the placeholder `/account`. */
+/** Navigation entries. A feature route serves each path, except the "Conta" page (`/account`). */
 export const TRAINER_SECTIONS: Section[] = [
   {
     path: '/dashboard',
@@ -81,6 +83,15 @@ export const TRAINER_SECTIONS: Section[] = [
     title: () => t('trainer.exercisesTitle'),
     permission: 'exercise:read',
   },
+  { path: '/account', label: () => t('nav.account'), title: () => t('trainer.accountTitle') },
+];
+
+/**
+ * P2-W1 (HITL decision): the sections that the "Conta" page links to. They are not in the navigation,
+ * because a phone bar has room for six items only (the layout check at 360 px showed seven items off the
+ * screen). A feature route serves each path.
+ */
+export const ACCOUNT_LINKS: Section[] = [
   {
     path: '/anamnesis-templates',
     label: () => t('nav.anamnesisTemplates'),
@@ -89,18 +100,24 @@ export const TRAINER_SECTIONS: Section[] = [
   },
   {
     path: '/account/plans',
-    label: () => t('platformPlans.navLabel'),
+    label: () => t('platformPlans.title'),
     title: () => t('platformPlans.title'),
     permission: 'tenant:read',
   },
-  { path: '/account', label: () => t('nav.account'), title: () => t('trainer.accountTitle') },
 ];
 
+function allowedItems(sections: Section[], can: (p: Permission) => boolean): NavItem[] {
+  return sections
+    .filter((s) => !s.permission || can(s.permission))
+    .map((s) => ({ to: s.path, label: s.label() }));
+}
+
 export function trainerNavItems(can: (p: Permission) => boolean): NavItem[] {
-  return TRAINER_SECTIONS.filter((s) => !s.permission || can(s.permission)).map((s) => ({
-    to: s.path,
-    label: s.label(),
-  }));
+  return allowedItems(TRAINER_SECTIONS, can);
+}
+
+export function accountLinks(can: (p: Permission) => boolean): NavItem[] {
+  return allowedItems(ACCOUNT_LINKS, can);
 }
 
 const ACCOUNT_PATH = '/account';
@@ -150,11 +167,19 @@ export function createTrainerRouter(
     },
   });
 
-  const accountSection = TRAINER_SECTIONS.find((s) => s.path === ACCOUNT_PATH);
   const accountRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: ACCOUNT_PATH,
-    component: () => <Placeholder title={accountSection?.title() ?? ''} />,
+    component: function AccountPage() {
+      return (
+        <SectionLinksPage
+          title={t('trainer.accountTitle')}
+          links={accountLinks((p) => auth.getState().can(p))}
+        >
+          <EmptyState title={t('common.comingSoon')} body={t('common.comingSoonBody')} />
+        </SectionLinksPage>
+      );
+    },
   });
 
   const featureRoutes = features.flatMap((feature) => feature(() => rootRoute, container));

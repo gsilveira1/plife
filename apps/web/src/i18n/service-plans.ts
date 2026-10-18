@@ -4,7 +4,7 @@
  */
 export const servicePlans = {
   servicePlans: {
-    nav: 'Planos',
+    nav: 'Planos de serviço',
     title: 'Planos de serviço',
     intro: 'Os planos que você oferece aos seus clientes. Sem cobrança: só para organizar.',
     newAction: 'Novo plano',

@@ -7,7 +7,9 @@ export interface MuscleIconProps {
 }
 
 const ON = 'fill-primary';
-const OFF = 'fill-border-strong';
+// R-W12: `border` against `primary` gives 4.0:1 (light) and 3.6:1 (dark) for the three hues. The
+// `border-strong` token gave only 1.47:1 to 2.72:1.
+const OFF = 'fill-border';
 
 function fillOf(part: Exclude<BodyRegion, 'full'>, region: BodyRegion): string {
   return region === 'full' || region === part ? ON : OFF;

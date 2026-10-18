@@ -6193,7 +6193,7 @@
                 },
                 "force": {
                   "type": "string",
-                  "enum": ["PUSH", "PULL", "STATIC", null],
+                  "enum": ["PUSH", "PULL", "STATIC", "DYNAMIC", null],
                   "nullable": true
                 },
                 "mechanic": {
@@ -6279,6 +6279,32 @@
                 "mediaUrl": {
                   "type": ["string", "null"]
                 },
+                "nameEn": {
+                  "default": null,
+                  "type": ["string", "null"]
+                },
+                "tips": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "tags": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "met": {
+                  "default": null,
+                  "type": ["number", "null"]
+                },
+                "isUnilateral": {
+                  "default": false,
+                  "type": "boolean"
+                },
                 "source": {
                   "type": ["string", "null"]
                 },
@@ -6352,7 +6378,7 @@
           },
           "force": {
             "type": "string",
-            "enum": ["PUSH", "PULL", "STATIC", null],
+            "enum": ["PUSH", "PULL", "STATIC", "DYNAMIC", null],
             "nullable": true
           },
           "mechanic": {
@@ -6449,6 +6475,26 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "tips": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "tags": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+            }
+          },
+          "isUnilateral": {
+            "type": "boolean"
           }
         },
         "required": ["name"]
@@ -6491,7 +6537,7 @@
           },
           "force": {
             "type": "string",
-            "enum": ["PUSH", "PULL", "STATIC", null],
+            "enum": ["PUSH", "PULL", "STATIC", "DYNAMIC", null],
             "nullable": true
           },
           "mechanic": {
@@ -6579,6 +6625,38 @@
             "items": {
               "type": "string"
             }
+          },
+          "nameEn": {
+            "default": null,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tips": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "met": {
+            "default": null,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "isUnilateral": {
+            "default": false,
+            "type": "boolean"
           },
           "source": {
             "type": "array",
@@ -10169,6 +10247,162 @@
                 },
                 "mediaUrl": {
                   "type": ["string", "null"]
+                },
+                "media": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": ["IMAGE", "VIDEO", "YOUTUBE"]
+                      },
+                      "position": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "variants": {
+                        "type": "object",
+                        "properties": {
+                          "thumb": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "format": "uri"
+                              },
+                              "width": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384
+                              },
+                              "height": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384
+                              },
+                              "bytes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["url", "width", "height", "bytes"]
+                          },
+                          "full": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "format": "uri"
+                              },
+                              "width": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384
+                              },
+                              "height": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384
+                              },
+                              "bytes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["url", "width", "height", "bytes"]
+                          },
+                          "video": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "format": "uri"
+                              },
+                              "width": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384
+                              },
+                              "height": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384
+                              },
+                              "bytes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["url", "width", "height", "bytes"]
+                          },
+                          "poster": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string",
+                                "format": "uri"
+                              },
+                              "width": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384
+                              },
+                              "height": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384
+                              },
+                              "bytes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["url", "width", "height", "bytes"]
+                          }
+                        },
+                        "nullable": true
+                      },
+                      "durationSec": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "nullable": true
+                      },
+                      "youtubeId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{11}$",
+                        "nullable": true
+                      },
+                      "caption": {
+                        "type": ["string", "null"]
+                      },
+                      "attribution": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "position",
+                      "variants",
+                      "durationSec",
+                      "youtubeId",
+                      "caption",
+                      "attribution"
+                    ]
+                  }
                 }
               },
               "required": ["id", "name", "equipment", "primaryMuscles", "instructions", "mediaUrl"]
@@ -10502,6 +10736,162 @@
                     },
                     "mediaUrl": {
                       "type": ["string", "null"]
+                    },
+                    "media": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": ["IMAGE", "VIDEO", "YOUTUBE"]
+                          },
+                          "position": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "variants": {
+                            "type": "object",
+                            "properties": {
+                              "thumb": {
+                                "type": "object",
+                                "properties": {
+                                  "url": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "width": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 16384
+                                  },
+                                  "height": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 16384
+                                  },
+                                  "bytes": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": ["url", "width", "height", "bytes"]
+                              },
+                              "full": {
+                                "type": "object",
+                                "properties": {
+                                  "url": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "width": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 16384
+                                  },
+                                  "height": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 16384
+                                  },
+                                  "bytes": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": ["url", "width", "height", "bytes"]
+                              },
+                              "video": {
+                                "type": "object",
+                                "properties": {
+                                  "url": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "width": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 16384
+                                  },
+                                  "height": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 16384
+                                  },
+                                  "bytes": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": ["url", "width", "height", "bytes"]
+                              },
+                              "poster": {
+                                "type": "object",
+                                "properties": {
+                                  "url": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "width": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 16384
+                                  },
+                                  "height": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 16384
+                                  },
+                                  "bytes": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": ["url", "width", "height", "bytes"]
+                              }
+                            },
+                            "nullable": true
+                          },
+                          "durationSec": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "youtubeId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{11}$",
+                            "nullable": true
+                          },
+                          "caption": {
+                            "type": ["string", "null"]
+                          },
+                          "attribution": {
+                            "type": ["string", "null"]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "position",
+                          "variants",
+                          "durationSec",
+                          "youtubeId",
+                          "caption",
+                          "attribution"
+                        ]
+                      }
                     }
                   },
                   "required": [

@@ -1,7 +1,8 @@
 import { Body, Controller, Get, HttpCode, Post, Put, Req, Res } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiBearerAuth,
-  ApiCreatedResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiResponse,
@@ -12,6 +13,7 @@ import type {
   AuthUser,
   LoginResponse,
   MfaSetupResponse,
+  RegisterAccepted,
   TokenResponse,
 } from '@personallife/contracts';
 import type { Request, Response } from 'express';
@@ -23,12 +25,14 @@ import {
   LoginResponseDto,
   MfaSetupResponseDto,
   ProblemDetailsDto,
+  RegisterAcceptedDto,
   TokenResponseDto,
 } from '../common/response-dtos';
 import { AUTH_THROTTLE } from '../common/throttle';
 import { AuthService, REFRESH_COOKIE } from './auth.service';
 import {
   ChangePasswordDto,
+  ConfirmRegistrationDto,
   LoginDto,
   MfaEnableDto,
   MfaVerifyDto,
@@ -61,13 +65,34 @@ export class AuthController {
   @Public()
   @Throttle({ default: AUTH_THROTTLE })
   @Post('register')
-  @ApiOperation({ summary: 'Creates the trainer account and the tenant (RN04)' })
-  @ApiCreatedResponse({ type: TokenResponseDto })
-  register(
-    @Body() body: RegisterDto,
+  @HttpCode(202)
+  @ApiOperation({
+    summary:
+      'Always 202 after a fixed floor (S8). A new e-mail gets a confirmation link; a known e-mail gets a notice. The account exists after POST /v1/auth/register/confirm (RN04).',
+  })
+  @ApiAcceptedResponse({ type: RegisterAcceptedDto })
+  register(@Body() body: RegisterDto): Promise<RegisterAccepted> {
+    return this.auth.register(body);
+  }
+
+  @Public()
+  @Throttle({ default: AUTH_THROTTLE })
+  @Post('register/confirm')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Creates the trainer account and the tenant with the e-mailed token, and opens the session (RN04, S8)',
+  })
+  @ApiOkResponse({ type: TokenResponseDto })
+  @ApiNotFoundResponse({
+    description: 'REGISTRATION_TOKEN_INVALID: the token is used, expired, or unknown',
+    type: ProblemDetailsDto,
+  })
+  confirmRegistration(
+    @Body() body: ConfirmRegistrationDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<TokenResponse> {
-    return this.auth.register(body, response);
+    return this.auth.confirmRegistration(body.token, response);
   }
 
   @Public()

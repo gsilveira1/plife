@@ -31,6 +31,8 @@ cd "$ROOT_DIR"
 ORG="${FLY_ORG:-personal}"
 REGION="${FLY_REGION:-gru}"
 MEDIA_ENABLED="${PREVIEW_MEDIA_ENABLED:-false}"
+# Patch 2 (section 16.4): fly.api.toml sends the e-mails to the production Mailpit. A preview writes its
+# e-mails to the log only (MAIL_TRANSPORT=log), so no preview e-mail reaches the production Mailpit.
 if [[ "$MEDIA_ENABLED" != "true" && "$MEDIA_ENABLED" != "false" ]]; then
   echo "preview: PREVIEW_MEDIA_ENABLED must be true or false (got '$MEDIA_ENABLED')" >&2
   exit 2
@@ -96,7 +98,9 @@ case "$cmd" in
       --env "CORS_ALLOWED_ORIGINS=https://${WEB_APP}.fly.dev" \
       --env "OTEL_EXPORTER_OTLP_ENDPOINT=" \
       --env "OTEL_RESOURCE_ATTRIBUTES=deployment.environment=preview" \
-      --env "MEDIA_ENABLED=${MEDIA_ENABLED}"
+      --env "MEDIA_ENABLED=${MEDIA_ENABLED}" \
+      --env "MAIL_TRANSPORT=log" \
+      --env "MAIL_SMTP_URL="
 
     if [[ "$MEDIA_ENABLED" == "false" ]]; then
       # The worker has no job when the media is off: no machine for the process group "worker".

@@ -239,8 +239,10 @@ export function createApi(http: HttpClient) {
       logout: () => http.request('POST', logout.fill(), {}),
       mfaVerify: (body: In<typeof c.MfaVerifyRequest>) =>
         http.request('POST', mfaVerify.fill(), { body, schema: c.TokenResponse }),
+      // Patch 2 (S8, HITL decision 2026-10-18, not additive): 202 `RegisterAccepted`. The session comes
+      // from `registerConfirm`.
       register: (body: In<typeof c.RegisterTrainerRequest>) =>
-        http.request('POST', register.fill(), { body, schema: c.TokenResponse }),
+        http.request('POST', register.fill(), { body, schema: c.RegisterAccepted }),
       me: () => http.request('GET', me.fill(), { schema: c.AuthUser }),
       mfaSetup: () => http.request('POST', mfaSetup.fill(), { schema: c.MfaSetupResponse }),
       mfaEnable: (body: In<typeof c.MfaEnableRequest>) =>

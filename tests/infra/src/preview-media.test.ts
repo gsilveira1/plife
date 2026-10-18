@@ -40,6 +40,11 @@ describe('preview app: media off (patch 2)', () => {
     expect(apiDeploy()).toContain('--env "MEDIA_ENABLED=${MEDIA_ENABLED}"');
   });
 
+  it('the script writes the e-mails of the API to the log, not to the production Mailpit', () => {
+    expect(apiDeploy()).toContain('--env "MAIL_TRANSPORT=log"');
+    expect(apiDeploy()).toContain('--env "MAIL_SMTP_URL="');
+  });
+
   it('the script scales the worker process group to zero when the media is off', () => {
     expect(PREVIEW).toMatch(
       /if \[\[ "\$MEDIA_ENABLED" == "false" \]\]; then[\s\S]*?flyctl scale count worker=0 --app "\$API_APP" --yes/,

@@ -11,6 +11,7 @@ import {
   LoginResponse,
   MfaSetupResponse,
   ProblemDetails,
+  RegisterAccepted,
   TokenResponse,
   UnlockResponse,
   UserProfile,
@@ -20,6 +21,8 @@ import { createZodDto } from './zod-dto';
 /** Response schemas for the OpenAPI document. The contracts stay the single source; these are thin wrappers. */
 export class ProblemDetailsDto extends createZodDto(ProblemDetails) {}
 export class TokenResponseDto extends createZodDto(TokenResponse) {}
+/** Patch 2 (S8): the 202 answer of `POST /v1/auth/register`. */
+export class RegisterAcceptedDto extends createZodDto(RegisterAccepted) {}
 export class AuthUserDto extends createZodDto(AuthUser) {}
 export class MfaSetupResponseDto extends createZodDto(MfaSetupResponse) {}
 export class UserProfileDto extends createZodDto(UserProfile) {}

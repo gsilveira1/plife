@@ -1,0 +1,9 @@
+---
+import Base from '../layouts/Base.astro';
+import ConfirmRegistrationIsland from '../islands/ConfirmRegistrationIsland.tsx';
+import { ptBR } from '../i18n/pt-BR.ts';
+---
+
+<Base title={ptBR.auth.confirmTitle} noindex>
+  <ConfirmRegistrationIsland client:only="react" />
+</Base>

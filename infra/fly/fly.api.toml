@@ -50,6 +50,10 @@ kill_timeout = "30s"
   LOG_LEVEL = "info"
   # Patch 1: the API process does not run the media jobs; the process group `worker` runs them.
   JOBS_ROLE = "api"
+  # Patch 2 (section 16.4): the auth e-mails go to the private Mailpit app (fly.mailpit.toml). Staging uses
+  # personallife-mailpit-staging (deploy.yml). With a real provider, Mailpit relays them (README, section 9).
+  MAIL_TRANSPORT = "smtp"
+  MAIL_SMTP_URL = "smtp://personallife-mailpit.internal:1025"
 
 [http_service]
   internal_port = 3000

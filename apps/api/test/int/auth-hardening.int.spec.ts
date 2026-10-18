@@ -3,7 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAIL_PORT } from '../../src/auth/mail.port';
 import type { MailMessage } from '../../src/auth/mail.port';
 import { Clock } from '../../src/common/clock';
-import { OffsetClock, createTestApp, createTestDatabase, registerTrainer } from './harness';
+import {
+  OffsetClock,
+  createTestApp,
+  createTestDatabase,
+  registerTrainer,
+  withInlineAuthMail,
+} from './harness';
 import type { TestApp, TestDatabase, TrainerSession } from './harness';
 
 const STEP_MS = 30_000;
@@ -25,7 +31,7 @@ describe('auth hardening (review findings S4 and S8)', () => {
     db = await createTestDatabase();
     app = await createTestApp(db, {
       override: (builder) =>
-        builder
+        withInlineAuthMail(builder)
           .overrideProvider(Clock)
           .useValue(clock)
           .overrideProvider(MAIL_PORT)

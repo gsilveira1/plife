@@ -128,6 +128,17 @@ describe('authorization matrix (section 5.3)', () => {
     expect(route?.permission).toBe(permission);
   });
 
+  it('patch 2 (S8): the register and the confirm routes are public', async () => {
+    for (const path of ['/v1/auth/register', '/v1/auth/register/confirm']) {
+      const route = routes.find((r) => r.method === 'POST' && r.path === path);
+      expect(route, `POST ${path}`).toMatchObject({ isPublic: true, authenticated: false });
+      expect(route?.permission).toBeUndefined();
+      // No token: the route answers with a validation error, not 401 or 403.
+      const response = await request(app.http).post(path).send({});
+      expect(response.status, `POST ${path}`).toBe(400);
+    }
+  });
+
   it('a route without a decorator is denied by the global guard (default deny)', async () => {
     const { Controller, Get, Module } = await import('@nestjs/common');
     const { Test } = await import('@nestjs/testing');

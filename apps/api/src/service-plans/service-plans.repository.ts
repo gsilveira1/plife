@@ -61,6 +61,17 @@ export class ServicePlansRepository {
   }
 
   /**
+   * Reads the plan with a share lock until the end of the transaction (RN46, P2-A7). A parallel deactivation
+   * waits for the commit of the caller, or the caller waits for it and then reads the new `active` value.
+   */
+  async findForShare(tx: TenantTx, id: string): Promise<ServicePlan | null> {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "service_plans" WHERE "id" = ${id}::uuid FOR SHARE`;
+    if (locked.length === 0) return null;
+    return tx.servicePlan.findUnique({ where: { id } });
+  }
+
+  /**
    * `activeClients` of each plan in ONE grouped query (no N+1): the current periods of clients that are
    * not soft deleted. A plan without a current period is not in the map.
    */

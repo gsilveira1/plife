@@ -55,7 +55,8 @@ export class ClientServicePlansService {
   /**
    * RN45 in ONE transaction: refuse an inactive plan, refuse a start after today or before the start of the
    * current plan, end the current plan on `startsOn`, and insert the new period with copies of the price and
-   * the period.
+   * the period. The plan row has a share lock (`FOR SHARE`), so a parallel deactivation cannot commit
+   * between the `active` check and the insert (RN46, P2-A7).
    * Two parallel requests cannot both win: the loser gets 409 `CONFLICT` (a stale end, or the unique
    * violation of the partial index `client_service_plans_current_key`).
    */
@@ -87,7 +88,7 @@ export class ClientServicePlansService {
   ): Promise<ClientServicePlanHistory> {
     const client = await this.clients.findRefOrThrow(tx, clientId);
     this.policy.requireClientPlanWrite(user, client);
-    const plan = await this.repository.findById(tx, input.planId);
+    const plan = await this.repository.findForShare(tx, input.planId);
     if (!plan) throw new NotFoundError('Service plan not found');
     if (!plan.active)
       throw new ConflictError(

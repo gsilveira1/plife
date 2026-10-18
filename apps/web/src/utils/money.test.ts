@@ -102,16 +102,48 @@ describe('service plan prices: formatPrice, formatPlainPriceInput, and parsePric
     expect(parsePrice(text)).toBe(cents);
   });
 
-  it.each(['', 'abc', '300.00', '300,001', '1.23,00', '-5', '100.000,01', '12,3,4'])(
-    'refuses "%s"',
-    (text) => {
-      expect(parsePrice(text)).toBeNull();
-    },
-  );
+  it.each([
+    '',
+    'abc',
+    '300.00',
+    '300,001',
+    '1.23,00',
+    '-5',
+    '100.000,01',
+    '12,3,4',
+    '4 9',
+    '1 234,56',
+    '49, 90',
+  ])('refuses "%s"', (text) => {
+    expect(parsePrice(text)).toBeNull();
+  });
 
   it('round-trips the input value', () => {
     for (const cents of [0, 1, 99, 30_000, 123_456, 10_000_000]) {
       expect(parsePrice(formatPlainPriceInput(cents))).toBe(cents);
     }
+  });
+});
+
+describe('one price parser for the admin config and the service plans', () => {
+  it.each([
+    '49',
+    '49,9',
+    '1.234,56',
+    'R$ 49,90',
+    ' 49,90 ',
+    '4 9',
+    '4 9,00',
+    '1. 234,56',
+    '-5',
+    'abc',
+  ])('parsePrice and parsePriceInput agree on "%s"', (text) => {
+    const input = parsePriceInput(text);
+    expect(parsePrice(text)).toBe(input.ok ? input.cents : null);
+  });
+
+  it('refuses spaces inside the digits in both parsers', () => {
+    expect(parsePriceInput('4 9')).toEqual({ ok: false, reason: 'invalid' });
+    expect(parsePrice('4 9')).toBeNull();
   });
 });

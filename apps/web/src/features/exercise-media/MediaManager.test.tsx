@@ -311,6 +311,76 @@ describe('MediaManager: upload', () => {
   });
 });
 
+describe('MediaManager: failed upload and poll limit (R-A3)', () => {
+  const failingXhr = () => {
+    const xhr = fakeXhr(500);
+    return () => xhr as unknown as XMLHttpRequest;
+  };
+
+  it('deletes the PENDING item when the PUT fails and shows the error', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    http.delete.mockResolvedValue(undefined);
+    renderManager({ uploadDeps: { xhr: failingXhr(), probeDuration: async () => 20 } });
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'O armazenamento recusou o arquivo. Tente novamente.',
+    );
+    expect(http.delete).toHaveBeenCalledWith(`${BASE}/${uploadTarget.mediaId}`);
+    expect(http.post).not.toHaveBeenCalledWith(`${BASE}/${uploadTarget.mediaId}/complete`);
+  });
+
+  it('reports a failed delete to the telemetry and keeps the upload error', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    http.delete.mockRejectedValue(new Error('network down'));
+    const trackError = vi.spyOn(container.telemetry, 'trackError');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    renderManager({ uploadDeps: { xhr: failingXhr(), probeDuration: async () => 20 } });
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'O armazenamento recusou o arquivo. Tente novamente.',
+    );
+    expect(trackError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ component: 'MediaManager.discardPending' }),
+    );
+    warn.mockRestore();
+  });
+
+  it('stops the status poll after the maximum time, shows a message, and polls again on request', async () => {
+    const processing = trainerMedia(imageMedia('a'), { status: 'PROCESSING', variants: null });
+    lists = [listOf([processing])];
+    scriptGets();
+    renderManager({ pollMs: 20, pollMaxMs: 150 });
+    const reads = () =>
+      http.get.mock.calls.filter(([path]) => String(path).endsWith('/media')).length;
+    expect(
+      await screen.findByText(
+        'O processamento está demorando mais que o normal. Verifique de novo mais tarde.',
+        {},
+        { timeout: 2000 },
+      ),
+    ).toBeInTheDocument();
+    const stopped = reads();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(reads()).toBe(stopped);
+    await userEvent.click(screen.getByRole('button', { name: 'Verificar de novo' }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(stopped + 1));
+    expect(
+      screen.queryByText(
+        'O processamento está demorando mais que o normal. Verifique de novo mais tarde.',
+      ),
+    ).toBeNull();
+  });
+});
+
 describe('MediaManager: YouTube, reorder, and remove', () => {
   it('checks the YouTube link and adds it with the rights confirmation', async () => {
     http.post.mockResolvedValue(undefined);

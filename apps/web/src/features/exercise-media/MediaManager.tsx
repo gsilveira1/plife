@@ -24,6 +24,8 @@ export interface MediaManagerProps {
   headingLevel?: 2 | 3;
   /** Interval of the status poll while an item is processed. */
   pollMs?: number;
+  /** The poll stops after this time (R-A3). */
+  pollMaxMs?: number;
   /** Test seams of the upload. */
   uploadDeps?: {
     xhr?: () => XMLHttpRequest;
@@ -45,10 +47,16 @@ export function MediaManager({
   canWrite,
   headingLevel = 3,
   pollMs,
+  pollMaxMs,
   uploadDeps,
 }: MediaManagerProps) {
   const titleId = useId();
-  const query = useExerciseMediaList(api, exerciseId, pollMs);
+  const { query, pollTimedOut, retryPoll } = useExerciseMediaList(
+    api,
+    exerciseId,
+    pollMs,
+    pollMaxMs,
+  );
   const actions = useMediaActions({ api, exerciseId, xhr: uploadDeps?.xhr });
   const [wantsOwn, setWantsOwn] = useState(false);
   const listData = query.data;
@@ -132,6 +140,14 @@ export function MediaManager({
           <p className="text-xs text-text-muted">
             {t('media.count', { count: ownerList.length, max: MAX_MEDIA_PER_EXERCISE })}
           </p>
+          {pollTimedOut && (
+            <div className="flex flex-wrap items-center gap-2 rounded-card bg-warning p-2 text-sm text-warning-fg">
+              <p>{t('media.pollTimeout')}</p>
+              <Button variant="secondary" onClick={retryPoll}>
+                {t('media.pollRetry')}
+              </Button>
+            </div>
+          )}
           {ownerList.length === 0 ? (
             <p className="text-sm text-text-muted">{t('media.empty')}</p>
           ) : (

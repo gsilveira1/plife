@@ -58,6 +58,8 @@ export const exerciseMediaTrainer = {
     empty: 'Nenhuma mídia ainda.',
     loadError: 'Não foi possível carregar a mídia.',
     count: '{count} de {max} mídias',
+    pollTimeout: 'O processamento está demorando mais que o normal. Verifique de novo mais tarde.',
+    pollRetry: 'Verificar de novo',
     // Upload
     dropzone: 'Arraste uma imagem ou um vídeo para cá',
     dropzoneHint: 'Imagem até {imageMb} MB. Vídeo até {videoMb} MB e {videoSeconds} segundos.',

@@ -85,7 +85,15 @@ export function useMediaActions({ api, exerciseId, xhr }: MediaActionsOptions) {
   /** Rejects on failure: the uploader shows the error next to the drop zone. */
   const upload = async (file: File, caption: string, onProgress: (percent: number) => void) => {
     try {
-      await uploadExerciseMedia(api, exerciseId, file, { caption, onProgress, xhr });
+      await uploadExerciseMedia(api, exerciseId, file, {
+        caption,
+        onProgress,
+        xhr,
+        onDiscardError: (error) =>
+          getContainer().telemetry.trackError(error, {
+            component: 'MediaManager.discardPending',
+          }),
+      });
       notify(t('media.uploaded'), 'success');
     } finally {
       refresh();

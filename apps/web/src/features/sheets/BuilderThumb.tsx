@@ -19,7 +19,7 @@ interface ThumbProps {
 /** An exercise that the sheet does not have yet (just picked): reads its media list once (RN38). */
 function FetchedThumb({ exerciseId, exerciseName, known }: ThumbProps) {
   const api = useMemo(() => tenantMediaApi(getContainer().http), []);
-  const query = useExerciseMediaList(api, exerciseId);
+  const { query } = useExerciseMediaList(api, exerciseId);
   const media = query.data ? resolveExerciseMedia(query.data.tenant, query.data.platform) : [];
   return (
     <ExerciseMediaThumb

@@ -11,7 +11,6 @@ export const exerciseMediaClient = {
     openHowTo: 'Ver mídia de {name}',
     howTo: 'Como fazer',
     howToName: 'Como fazer: {name}',
-    noMediaIcon: 'Sem mídia',
     carousel: 'Mídia do exercício',
     carouselRole: 'carrossel',
     slideRole: 'slide',

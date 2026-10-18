@@ -1,11 +1,14 @@
 import type { Exercise } from '@personallife/contracts';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { Modal } from '../../components/Modal.tsx';
 import { t, tError } from '../../i18n/index.ts';
 import { isHttpError } from '../../services/http.ts';
-import { useUi } from '../../app/hooks.ts';
+import { getContainer } from '../../services/container.ts';
+import { useAuth, useUi } from '../../app/hooks.ts';
+import { tenantMediaApi } from '../exercise-media/api.ts';
+import { MediaManager } from '../exercise-media/MediaManager.tsx';
 import { useDeleteExercise } from './api.ts';
 import { ExerciseChips } from './ExerciseList.tsx';
 import { equipmentLabel, muscleLabel } from './labels.ts';
@@ -16,11 +19,16 @@ export interface ExerciseDetailProps {
   canWrite: boolean;
 }
 
-/** Drawer with the instructions. Tenant rows get the edit link and the deactivate action. */
+/**
+ * Drawer with the instructions and the "Mídia" section (section 15.4). Tenant rows get the edit link and
+ * the deactivate action.
+ */
 export function ExerciseDetail({ exercise, onClose, canWrite }: ExerciseDetailProps) {
   const [confirming, setConfirming] = useState(false);
   const pushToast = useUi((s) => s.pushToast);
   const remove = useDeleteExercise();
+  const canWriteMedia = useAuth((s) => s.can('exercise-media:write'));
+  const mediaApi = useMemo(() => tenantMediaApi(getContainer().http), []);
   const isTenantRow = exercise !== null && exercise.tenantId !== null;
 
   const onDelete = async () => {
@@ -107,16 +115,13 @@ export function ExerciseDetail({ exercise, onClose, canWrite }: ExerciseDetailPr
               </ol>
             )}
           </section>
-          {exercise.mediaUrl && (
-            <a
-              href={exercise.mediaUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="text-sm font-medium text-primary underline"
-            >
-              {t('sheets.exercises.detailMedia')}
-            </a>
-          )}
+          <MediaManager
+            api={mediaApi}
+            exerciseId={exercise.id}
+            exerciseName={exercise.name}
+            isPlatformExercise={exercise.tenantId === null}
+            canWrite={canWriteMedia}
+          />
         </div>
       )}
     </Modal>

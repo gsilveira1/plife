@@ -1,0 +1,69 @@
+import { Exercise as ExerciseDto, SaveExerciseRequest } from '@personallife/contracts';
+import { describe, expect, it } from 'vitest';
+import { Prisma } from '../generated/prisma/client';
+import type { Exercise } from '../generated/prisma/client';
+import { optionalExerciseFields, toExerciseDto, toSheetExerciseDto } from './exercise.mapper';
+
+const NOW = new Date('2026-10-18T10:00:00.000Z');
+
+const row: Exercise = {
+  id: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f61',
+  tenantId: null,
+  name: 'Remada unilateral com halter',
+  category: 'STRENGTH',
+  level: 'BEGINNER',
+  force: 'DYNAMIC',
+  mechanic: 'COMPOUND',
+  equipment: 'DUMBBELL',
+  primaryMuscles: ['LATS'],
+  secondaryMuscles: ['BICEPS'],
+  instructions: ['Apoie o joelho no banco.'],
+  mediaUrl: null,
+  nameEn: 'One-arm dumbbell row',
+  tips: ['Mantenha as costas retas.'],
+  tags: ['knee_safe'],
+  met: new Prisma.Decimal('3.50'),
+  isUnilateral: true,
+  source: 'repdb-free',
+  sourceId: 'one-arm-dumbbell-row',
+  active: true,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
+
+describe('exercise mapper (patch 1 fields)', () => {
+  it('maps the RepDB fields and converts the MET decimal to a number', () => {
+    const dto = toExerciseDto(row);
+    expect(dto).toMatchObject({
+      nameEn: 'One-arm dumbbell row',
+      tips: ['Mantenha as costas retas.'],
+      tags: ['knee_safe'],
+      met: 3.5,
+      isUnilateral: true,
+      force: 'DYNAMIC',
+    });
+    expect(ExerciseDto.parse(dto)).toEqual(dto);
+    expect(toExerciseDto({ ...row, met: null }).met).toBeNull();
+  });
+
+  it('gives the sheet item an empty media list (the media API slice fills it)', () => {
+    expect(toSheetExerciseDto(row)).toEqual({
+      id: row.id,
+      name: row.name,
+      equipment: 'DUMBBELL',
+      primaryMuscles: ['LATS'],
+      instructions: ['Apoie o joelho no banco.'],
+      mediaUrl: null,
+      media: [],
+    });
+  });
+
+  it('writes only the optional fields that the request sends', () => {
+    expect(optionalExerciseFields(SaveExerciseRequest.parse({ name: 'Remada' }))).toEqual({});
+    expect(
+      optionalExerciseFields(
+        SaveExerciseRequest.parse({ name: 'Remada', tips: [], tags: ['a'], isUnilateral: false }),
+      ),
+    ).toEqual({ tips: [], tags: ['a'], isUnilateral: false });
+  });
+});

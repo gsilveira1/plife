@@ -6,6 +6,7 @@ import type {
   WorkoutExercise as WorkoutExerciseDto,
 } from '@personallife/contracts';
 import type { Exercise, Workout, WorkoutExercise, WorkoutSheet } from '../generated/prisma/client';
+import { toSheetExerciseDto } from '../exercises/exercise.mapper';
 
 export type WorkoutRow = Workout & { items: WorkoutExercise[] };
 export type SheetRow = WorkoutSheet & { workouts: WorkoutRow[] };
@@ -70,14 +71,7 @@ export function toSheetSummaryDto(row: SheetSummaryRow): SheetSummary {
 export function toSheetWithExercisesDto(row: SheetRow, exercises: Exercise[]): SheetWithExercises {
   return {
     ...toSheetDto(row),
-    exercises: exercises.map((exercise) => ({
-      id: exercise.id,
-      name: exercise.name,
-      equipment: exercise.equipment,
-      primaryMuscles: exercise.primaryMuscles,
-      instructions: exercise.instructions,
-      mediaUrl: exercise.mediaUrl,
-    })),
+    exercises: exercises.map(toSheetExerciseDto),
   };
 }
 

@@ -63,4 +63,40 @@ describe('database indexes (A8)', () => {
     expect(plan).toContain('clients_tenantId_name_id_idx');
     expect(plan).not.toMatch(/\bSort\b/);
   });
+
+  it('patch 1: the media of one exercise for the tenant and the platform use the exerciseId index', async () => {
+    const plan = await planOf(
+      `SELECT "id" FROM "exercise_media"
+       WHERE "exerciseId" = $1 AND ("tenantId" = $2 OR "tenantId" IS NULL) AND "deletedAt" IS NULL
+       ORDER BY "position"`,
+      [id, tenantId],
+    );
+    expect(plan).toContain('exercise_media_exerciseId_tenantId_position_idx');
+  });
+
+  it('patch 1: the storage quota of one tenant uses exercise_media_tenantId_idx', async () => {
+    const plan = await planOf(
+      'SELECT COALESCE(SUM("bytes"), 0) FROM "exercise_media" WHERE "tenantId" = $1 AND "deletedAt" IS NULL',
+      [tenantId],
+    );
+    expect(plan).toContain('exercise_media_tenantId_idx');
+  });
+
+  it('patch 1: the worker sweeps use the partial indexes', async () => {
+    const stuck = await planOf(
+      `SELECT "id" FROM "exercise_media" WHERE "status" IN ('PENDING', 'PROCESSING') AND "createdAt" < $1`,
+      [new Date()],
+    );
+    expect(stuck).toContain('exercise_media_status_createdAt_idx');
+    const deleted = await planOf(
+      'SELECT "id" FROM "exercise_media" WHERE "deletedAt" IS NOT NULL AND "deletedAt" < $1',
+      [new Date()],
+    );
+    expect(deleted).toContain('exercise_media_deletedAt_idx');
+    const raw = await planOf(
+      'SELECT "id" FROM "exercise_media" WHERE "rawKey" IS NOT NULL AND "processedAt" < $1',
+      [new Date()],
+    );
+    expect(raw).toContain('exercise_media_processedAt_idx');
+  });
 });

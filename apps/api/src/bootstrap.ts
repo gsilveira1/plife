@@ -1,15 +1,13 @@
 import { HttpStatus } from '@nestjs/common';
-import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import type { OpenAPIObject } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
-import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
+import { buildOpenApi } from './common/openapi/openapi-document';
 import { ProblemDetailsFilter } from './common/errors/problem-details.filter';
 import { jsonOnlyMiddleware } from './common/middleware/json-only.middleware';
 import { linkHeadersMiddleware } from './common/middleware/link-headers.middleware';
@@ -86,14 +84,4 @@ export function configureApp(app: NestExpressApplication): AppConfig {
   return config;
 }
 
-export function buildOpenApi(app: INestApplication): OpenAPIObject {
-  const builder = new DocumentBuilder()
-    .setTitle('PersonalLife API')
-    .setDescription(
-      'CRM for personal trainers. Errors follow RFC 9457 Problem Details with a `code` member.',
-    )
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  return cleanupOpenApiDoc(SwaggerModule.createDocument(app, builder));
-}
+export { buildOpenApi };

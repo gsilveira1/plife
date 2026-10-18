@@ -9,7 +9,7 @@ import {
   SkinfoldInput,
   SkinfoldResult,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 
 export class SkinfoldPreviewDto extends createZodDto(SkinfoldInput) {}
 export class CreateSkinfoldAssessmentDto extends createZodDto(CreateSkinfoldAssessmentRequest) {}

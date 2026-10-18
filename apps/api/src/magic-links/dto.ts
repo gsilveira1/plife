@@ -1,5 +1,5 @@
 import { ConsentRequest, SetPinRequest, UnlockRequest } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 
 export class UnlockDto extends createZodDto(UnlockRequest) {}
 export class ConsentDto extends createZodDto(ConsentRequest) {}

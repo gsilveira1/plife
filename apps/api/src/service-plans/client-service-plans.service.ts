@@ -14,7 +14,7 @@ import { ConflictError, NotFoundError } from '../common/errors/domain-error';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
-import { endDateOf, planAssignment, todayIn } from './plan-rules';
+import { planAssignment, todayIn } from './plan-rules';
 import type { CurrentPeriod } from './plan-rules';
 import { ServicePlanPolicy } from './service-plan.policy';
 import { toClientServicePlanHistory } from './service-plans.mapper';
@@ -53,8 +53,9 @@ export class ClientServicePlansService {
   }
 
   /**
-   * RN45 in ONE transaction: refuse an inactive plan, refuse a start before the start of the current plan,
-   * end the current plan on `startsOn`, and insert the new period with copies of the price and the period.
+   * RN45 in ONE transaction: refuse an inactive plan, refuse a start after today or before the start of the
+   * current plan, end the current plan on `startsOn`, and insert the new period with copies of the price and
+   * the period.
    * Two parallel requests cannot both win: the loser gets 409 `CONFLICT` (a stale end, or the unique
    * violation of the partial index `client_service_plans_current_key`).
    */
@@ -94,8 +95,8 @@ export class ClientServicePlansService {
         'SERVICE_PLAN_INACTIVE',
       );
     const current = await this.repository.findCurrent(tx, clientId);
-    const startsOn = input.startsOn ?? todayIn(this.clock.now());
-    const decision = planAssignment(current && periodOf(current), plan, startsOn);
+    const today = todayIn(this.clock.now());
+    const decision = planAssignment(current && periodOf(current), plan, input.startsOn, today);
     if (decision.kind === 'unchanged') return this.historyOf(tx, clientId);
     if (current && decision.endCurrentOn)
       await this.endOrConflict(tx, current, decision.endCurrentOn);
@@ -123,8 +124,8 @@ export class ClientServicePlansService {
       this.policy.requireClientPlanWrite(user, client);
       const current = await this.repository.findCurrent(tx, clientId);
       if (!current) throw new NotFoundError('The client has no current service plan');
-      const endsOn = endDateOf(periodOf(current), todayIn(this.clock.now()));
-      await this.endOrConflict(tx, current, endsOn);
+      // A period never starts after today (P2-A1), so today is never before its start.
+      await this.endOrConflict(tx, current, todayIn(this.clock.now()));
       await this.recordAudit(tx, user, client, 'client.service-plan.end', {
         reason: `plan:${current.planId};period:${current.id}`,
       });

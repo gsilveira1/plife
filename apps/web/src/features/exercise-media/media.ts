@@ -2,7 +2,11 @@
  * Pure display rules of the exercise media (section 15.4). The components of the client page, of the
  * trainer area, and of the admin console share them.
  */
-import { youtubeThumbnailUrl, type ResolvedExerciseMedia } from '@personallife/contracts';
+import {
+  compareMediaOrder,
+  youtubeThumbnailUrl,
+  type ResolvedExerciseMedia,
+} from '@personallife/contracts';
 
 /** The fields that the display reads. `ExerciseMedia` (trainer DTO) and `ResolvedExerciseMedia` have them. */
 export type DisplayMedia = Pick<
@@ -14,9 +18,7 @@ export type DisplayMedia = Pick<
 export function inDisplayOrder<T extends { id: string; position: number }>(
   items: readonly T[],
 ): T[] {
-  return [...items].sort(
-    (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
+  return [...items].sort(compareMediaOrder);
 }
 
 export interface ThumbSource {

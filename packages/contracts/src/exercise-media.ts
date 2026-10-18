@@ -294,10 +294,22 @@ export interface MediaResolution<T extends ResolvableMedia> {
   items: T[];
 }
 
+/**
+ * Additive (finding R-A12): the RN38 display order of the media of one owner list. By position, then by id
+ * when two items have the same position, so the order is the same on every read. The API and the PWA sort
+ * with it.
+ */
+export function compareMediaOrder(
+  a: { id: string; position: number },
+  b: { id: string; position: number },
+): number {
+  return a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
 function readyInOrder<T extends ResolvableMedia>(items: readonly T[]): T[] {
   return items
     .filter((item) => item.status === 'READY')
-    .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort(compareMediaOrder)
     .slice(0, MAX_MEDIA_PER_EXERCISE);
 }
 

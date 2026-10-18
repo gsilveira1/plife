@@ -50,6 +50,16 @@
               }
             }
           },
+          "409": {
+            "description": "TERMS_VERSION_MISMATCH: acceptedTermsVersion is not the current terms version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error (RFC 9457 Problem Details)",
             "content": {
@@ -61,7 +71,57 @@
             }
           }
         },
-        "summary": "Always 202 after a fixed floor (S8). A new e-mail gets a confirmation link; a known e-mail gets a notice. The account exists after POST /v1/auth/register/confirm (RN04).",
+        "summary": "Always 202 after a fixed floor (S8). A new e-mail gets a confirmation link; a known e-mail gets a notice. The body has no password: the person chooses it on the confirmation page. The account exists after POST /v1/auth/register/confirm (RN04).",
+        "tags": ["auth"]
+      }
+    },
+    "/v1/auth/register/preview": {
+      "post": {
+        "operationId": "AuthController_previewRegistration",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationPreviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationPreviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "REGISTRATION_TOKEN_INVALID: the token is used, expired, or unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The e-mail of an open sign-up, for the confirmation page (P2-S4). Opens no session and changes nothing.",
         "tags": ["auth"]
       }
     },
@@ -111,7 +171,7 @@
             }
           }
         },
-        "summary": "Creates the trainer account and the tenant with the e-mailed token, and opens the session (RN04, S8)",
+        "summary": "Creates the trainer account and the tenant with the e-mailed token and the chosen password, and opens the session (RN04, S8)",
         "tags": ["auth"]
       }
     },
@@ -5961,11 +6021,6 @@
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           },
-          "password": {
-            "type": "string",
-            "minLength": 10,
-            "maxLength": 128
-          },
           "tenantName": {
             "type": "string",
             "minLength": 2,
@@ -5973,10 +6028,11 @@
           },
           "acceptedTermsVersion": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 32
           }
         },
-        "required": ["name", "email", "password", "acceptedTermsVersion"]
+        "required": ["name", "email", "acceptedTermsVersion"]
       },
       "RegisterAcceptedDto": {
         "type": "object",
@@ -5988,6 +6044,15 @@
         },
         "required": ["status"]
       },
+      "RegistrationPreviewDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": ["email"]
+      },
       "ConfirmRegistrationDto": {
         "type": "object",
         "properties": {
@@ -5995,9 +6060,14 @@
             "type": "string",
             "minLength": 16,
             "maxLength": 256
+          },
+          "password": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 128
           }
         },
-        "required": ["token"]
+        "required": ["token", "password"]
       },
       "TokenResponseDto": {
         "type": "object",
@@ -11806,6 +11876,9 @@
                   },
                   "required": ["key", "url"]
                 }
+              },
+              "photosUnavailable": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -12226,6 +12299,9 @@
                         },
                         "required": ["key", "url"]
                       }
+                    },
+                    "photosUnavailable": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -12669,6 +12745,9 @@
                         },
                         "required": ["key", "url"]
                       }
+                    },
+                    "photosUnavailable": {
+                      "type": "boolean"
                     }
                   },
                   "required": [

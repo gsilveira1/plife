@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { createRoute, redirect, RouterProvider, type AnyRoute } from '@tanstack/react-router';
 import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -110,6 +110,7 @@ describe('route wiring', () => {
       '/anamnesis-templates',
       '/assessments/$assessmentId',
       '/account',
+      '/account/plans',
     ])
       expect(paths).toContain(path);
     for (const section of TRAINER_SECTIONS) expect(paths).toContain(section.path);
@@ -121,7 +122,58 @@ describe('route wiring', () => {
   });
 });
 
+/**
+ * P2-W1: the maximum number of items in a bottom bar. The layout check (Playwright, 320 to 414 px)
+ * showed that six items with labels as wide as "Exercícios" fit 320 px. More items go off the screen.
+ */
+const MAX_BOTTOM_BAR_ITEMS = 6;
+
+const allPermissions = () => true;
+
+describe('bottom bar size (P2-W1)', () => {
+  it('the trainer bar has no more items than fit on a 320 px phone', () => {
+    expect(trainerNavItems(allPermissions).length).toBeLessThanOrEqual(MAX_BOTTOM_BAR_ITEMS);
+  });
+
+  it('the admin bar has no more items than fit on a 320 px phone', () => {
+    const inBottomBar = adminNavItems(allPermissions).filter((item) => item.only !== 'side');
+    expect(inBottomBar.length).toBeLessThanOrEqual(MAX_BOTTOM_BAR_ITEMS);
+  });
+});
+
 describe('trainer router', () => {
+  it('P2-W1/W2: the Conta page links to the platform plans, and the two plan links have different names', async () => {
+    window.history.replaceState(null, '', '/app/account');
+    container.authStore.getState().setSession('tok', 900, {
+      ...trainerUser,
+      permissions: [...trainerUser.permissions, 'service-plan:read', 'tenant:read'],
+    });
+    const router = createTrainerRouter(container, [trainerStub]);
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Conta' })).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Navegação principal' });
+    expect(within(nav).queryByRole('link', { name: 'Planos da plataforma' })).toBeNull();
+    expect(within(nav).getByRole('link', { name: 'Planos de serviço' })).toHaveAttribute(
+      'href',
+      '/app/service-plans',
+    );
+    const main = screen.getByRole('main');
+    expect(within(main).getByRole('link', { name: 'Planos da plataforma' })).toHaveAttribute(
+      'href',
+      '/app/account/plans',
+    );
+    expect(screen.queryAllByRole('link', { name: 'Planos' })).toEqual([]);
+  });
+
+  it('P2-W1: the Conta page hides a link that the user cannot open', async () => {
+    window.history.replaceState(null, '', '/app/account');
+    container.authStore.getState().setSession('tok', 900, trainerUser);
+    const router = createTrainerRouter(container, [trainerStub]);
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Conta' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Planos da plataforma' })).toBeNull();
+  });
+
   it('renders the shell with the sections the user can access', async () => {
     container.authStore.getState().setSession('tok', 900, trainerUser);
     const router = createTrainerRouter(container, [trainerStub]);

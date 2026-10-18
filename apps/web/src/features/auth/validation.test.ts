@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LoginForm, RegisterForm, validate } from './validation.ts';
+import { ConfirmPasswordForm, LoginForm, RegisterForm, validate } from './validation.ts';
 
 describe('auth validation', () => {
   it('accepts a valid login and lowercases the e-mail', () => {
@@ -18,18 +18,32 @@ describe('auth validation', () => {
     });
   });
 
-  it('applies the password policy of the contracts on registration', () => {
+  it('validates the sign-up of the contracts (wave C: no password)', () => {
     const r = validate(RegisterForm, {
       name: 'A',
       email: 'a@b.co',
-      password: 'short',
       acceptedTermsVersion: '',
     });
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.errors.password).toBe('A senha deve ter pelo menos 10 caracteres.');
+      expect(r.errors).not.toHaveProperty('password');
       expect(r.errors.name).toBe('Informe seu nome (mínimo 2 letras).');
       expect(r.errors.acceptedTermsVersion).toBe('Você precisa aceitar os termos para continuar.');
     }
+  });
+
+  it('applies the password policy of the contracts on the confirmation page', () => {
+    const token = 'a'.repeat(43);
+    const short = validate(ConfirmPasswordForm, { token, password: 'short' });
+    expect(short).toEqual({
+      ok: false,
+      errors: { password: 'A senha deve ter pelo menos 10 caracteres.' },
+    });
+    const long = validate(ConfirmPasswordForm, { token, password: 'x'.repeat(129) });
+    expect(long).toEqual({
+      ok: false,
+      errors: { password: 'A senha deve ter no máximo 128 caracteres.' },
+    });
+    expect(validate(ConfirmPasswordForm, { token, password: 'x'.repeat(10) }).ok).toBe(true);
   });
 });

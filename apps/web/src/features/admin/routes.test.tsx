@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe('adminRoutes', () => {
-  it('covers the seven sections with a platform permission each', () => {
+  it('covers the eight sections with a platform permission each', () => {
     expect(ADMIN_PAGES.map((p) => p.path)).toEqual([
       '/',
       '/tenants',
@@ -37,6 +37,7 @@ describe('adminRoutes', () => {
       '/anamnesis-template',
       '/audit',
       '/config',
+      '/jobs',
     ]);
     for (const page of ADMIN_PAGES) expect(page.permission.startsWith('platform:')).toBe(true);
   });

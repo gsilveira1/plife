@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runProcess, withMemoryLimit } from './run-process';
+import { CHILD_ENV_NAMES, childEnv, runProcess, withMemoryLimit } from './run-process';
 
 describe('withMemoryLimit', () => {
   it('sets ulimit -v in a shell and passes the binary and the arguments as positional parameters', () => {
@@ -16,6 +16,17 @@ describe('withMemoryLimit', () => {
       args: ['-version'],
     });
     expect(withMemoryLimit('ffmpeg.exe', ['-version'], 512, 'win32').file).toBe('ffmpeg.exe');
+  });
+});
+
+describe('childEnv', () => {
+  it('keeps only PATH and sets the C locale', () => {
+    const env = childEnv({ PATH: '/usr/bin:/bin', DATABASE_URL_ADMIN: 'x', HOME: '/root' });
+    expect(env).toEqual({ PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' });
+  });
+
+  it('uses a default PATH when the parent has none', () => {
+    expect(childEnv({})['PATH']).toBe('/usr/local/bin:/usr/bin:/bin');
   });
 });
 
@@ -50,6 +61,42 @@ describe.skipIf(process.platform === 'win32')('runProcess', () => {
     });
     expect(result.timedOut).toBe(false);
     expect(result.code === 0 && result.signal === null).toBe(false);
+  });
+
+  it('gives the child process no secret of the worker environment (R-S2)', async () => {
+    const secrets = {
+      DATABASE_URL: 'postgresql://app:secret@db/app',
+      DATABASE_URL_ADMIN: 'postgresql://admin:secret@db/app',
+      S3_SECRET_ACCESS_KEY: 's3-secret',
+      ENCRYPTION_MASTER_KEY: 'master-key',
+      JWT_PRIVATE_KEY: 'jwt-private',
+    };
+    const saved = Object.fromEntries(Object.keys(secrets).map((name) => [name, process.env[name]]));
+    Object.assign(process.env, secrets);
+    try {
+      // `env` prints its environment. 0 MiB: it runs directly. 512 MiB: it runs through the `ulimit` shell.
+      for (const memoryLimitMb of [0, 512]) {
+        const result = await runProcess('/usr/bin/env', [], { timeoutMs: 10_000, memoryLimitMb });
+        expect(result.code).toBe(0);
+        const env = Object.fromEntries(
+          result.stdout
+            .split('\n')
+            .filter((line) => line.includes('='))
+            .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+        );
+        for (const name of Object.keys(secrets)) expect(env).not.toHaveProperty(name);
+        expect(JSON.stringify(env)).not.toMatch(/secret|master-key|jwt-private/);
+        // Only the allowed names, plus the names that the POSIX shell adds itself.
+        const allowed = [...CHILD_ENV_NAMES, 'PWD', 'SHLVL', '_', 'OLDPWD'];
+        expect(Object.keys(env).filter((name) => !allowed.includes(name))).toEqual([]);
+        expect(env['LC_ALL']).toBe('C');
+      }
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
   });
 
   it('rejects when the binary does not exist', async () => {

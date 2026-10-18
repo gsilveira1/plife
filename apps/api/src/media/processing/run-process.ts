@@ -41,9 +41,24 @@ export function withMemoryLimit(
   return { file: '/bin/sh', args: ['-c', `ulimit -v ${kib} && exec "$0" "$@"`, binary, ...args] };
 }
 
+/** The names of the variables that a child process gets (R-S2). All the other variables stay in the worker. */
+export const CHILD_ENV_NAMES = ['PATH', 'LANG', 'LC_ALL'] as const;
+
+const DEFAULT_PATH = '/usr/local/bin:/usr/bin:/bin';
+
+/**
+ * The minimal environment of a child process (R-S2). ffmpeg decodes untrusted files, so it must not get
+ * the secrets of the worker (database URLs, storage keys, the master key, the JWT key). The child gets only
+ * `PATH` (the shell and the `PATH` source of the binary need it) and the C locale (stable messages for the
+ * parsers of the probe output).
+ */
+export function childEnv(parent: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { PATH: parent['PATH'] || DEFAULT_PATH, LANG: 'C', LC_ALL: 'C' };
+}
+
 /**
  * Runs a binary with no shell for the arguments, no stdin, and the limits. A process that runs longer than
- * the time-out gets SIGKILL. The promise rejects only when the process cannot start (for example ENOENT).
+ * the time-out gets SIGKILL. The process gets only the minimal environment of `childEnv`. The promise rejects only when the process cannot start (for example ENOENT).
  */
 export function runProcess(
   binary: string,
@@ -54,6 +69,7 @@ export function runProcess(
   return new Promise<ProcessResult>((resolve, reject) => {
     const child = spawn(command.file, command.args, {
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: childEnv(),
       windowsHide: true,
     });
     const output = { stdout: '', stderr: '' };

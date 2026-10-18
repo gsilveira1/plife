@@ -36,11 +36,13 @@ export type AdminJobAction = 'retry' | 'cancel' | 'run';
  * - retry: only `failed`. pg-boss `retry` changes only a failed job. A `cancelled` job is not retried
  *   (decision of the slice): a cancel is a deliberate decision of an operator, and "run now" or the next cron
  *   sends the work again with the idempotent jobs.
- * - cancel: `created`, `retry`, or `active` (a job that did not end).
+ * - cancel: `created` or `retry` (a job that waits). Not `active` (wave C decision): pg-boss `cancel`
+ *   changes only the row, and the handler does not stop (no handler reads a cancel signal), so an
+ *   `auth.mail` e-mail still goes out. The operator waits for the end of an active job, or for its expiry.
  */
 export const ACTION_STATES: Record<'retry' | 'cancel', readonly AdminJobState[]> = {
   retry: ['failed'],
-  cancel: ['created', 'retry', 'active'],
+  cancel: ['created', 'retry'],
 };
 
 const AUDIT_ACTION: Record<AdminJobAction, string> = {
@@ -71,6 +73,12 @@ function jobsDisabled(): DomainError {
 }
 
 function stateConflict(action: string, state: AdminJobState): ConflictError {
+  if (action === 'cancel' && state === 'active') {
+    return new ConflictError(
+      'An active job does not allow a cancel: its handler does not stop. Wait for the end of the job',
+      'JOB_STATE_CONFLICT',
+    );
+  }
   return new ConflictError(
     `A job in the state "${state}" does not allow the action "${action}"`,
     'JOB_STATE_CONFLICT',

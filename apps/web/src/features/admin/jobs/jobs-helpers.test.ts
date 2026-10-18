@@ -81,7 +81,7 @@ describe('formatPayload and the state rules', () => {
   });
 
   it('has the same action states as the API and a token class for each state', () => {
-    expect(ACTION_STATES).toEqual({ retry: ['failed'], cancel: ['created', 'retry', 'active'] });
+    expect(ACTION_STATES).toEqual({ retry: ['failed'], cancel: ['created', 'retry'] });
     for (const value of Object.values(STATE_CLASS)) expect(value).not.toMatch(/#|rgb|hsl\(/);
   });
 });

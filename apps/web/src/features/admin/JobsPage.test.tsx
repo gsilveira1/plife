@@ -206,8 +206,17 @@ describe('JobsPage', () => {
     expect(await screen.findByRole('dialog', { name: /Job da fila/ })).toBeInTheDocument();
   });
 
-  it('shows the state conflict of the API and returns to the reason step', async () => {
+  it('offers no cancel for an active job (the handler does not stop)', async () => {
     mockReads({ detail: { ...detail, state: 'active' } });
+    renderWithQuery(container, <JobsPage />);
+    await userEvent.click(await screen.findByRole('button', { name: `Detalhes do job ${JOB_ID}` }));
+    const detailDialog = await screen.findByRole('dialog');
+    await within(detailDialog).findByText(JOB_ID);
+    expect(within(detailDialog).queryByRole('button', { name: 'Cancelar job' })).toBeNull();
+  });
+
+  it('shows the state conflict of the API and returns to the reason step', async () => {
+    mockReads({ detail: { ...detail, state: 'created' } });
     container.post.mockRejectedValue(
       new HttpError({
         type: 'about:blank',

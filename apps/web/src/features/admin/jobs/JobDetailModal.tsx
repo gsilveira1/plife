@@ -11,10 +11,13 @@ import { JobStateBadge } from './JobStateBadge.tsx';
 
 export type JobAction = 'retry' | 'cancel';
 
-/** The states that allow an action. The API checks them again (409 `JOB_STATE_CONFLICT`). */
+/**
+ * The states that allow an action. The API checks them again (409 `JOB_STATE_CONFLICT`). An active job
+ * has no cancel: its handler does not stop (wave C decision).
+ */
 export const ACTION_STATES: Record<JobAction, readonly AdminJobDetail['state'][]> = {
   retry: ['failed'],
-  cancel: ['created', 'retry', 'active'],
+  cancel: ['created', 'retry'],
 };
 
 /** The payload as formatted JSON. A cut payload is a string: it shows as is. */

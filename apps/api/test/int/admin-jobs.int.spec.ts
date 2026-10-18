@@ -422,7 +422,7 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
       .send({ reason: REASON })
       .expect(409);
     expect(refused.body.code).toBe('JOB_STATE_CONFLICT');
-    expect(refused.body.message).toMatch(/active/);
+    expect(refused.body.detail).toMatch(/active/);
     const row = await probe.getJobById(QUEUE, ids.active);
     expect(row?.state).toBe('active');
     expect(

@@ -5,6 +5,7 @@ import type {
   Client as ClientDto,
   ClientExport,
   ClientPage,
+  ClientServicePlan,
   CreateClientRequest,
   ListClientsQuery,
   ModalityChange,
@@ -378,6 +379,8 @@ export class ClientsService {
       assessments: collected.sections.assessments,
       sheets: collected.sections.sheets,
       sessions: collected.sections.sessions,
+      // The contributor of the service plans module maps its rows with the `ClientServicePlan` contract.
+      servicePlans: collected.sections.servicePlans as ClientServicePlan[],
     };
   }
 

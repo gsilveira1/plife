@@ -20,7 +20,6 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import type {
   CreateExerciseMediaUploadResponse,
   ExerciseMedia,
@@ -30,7 +29,7 @@ import { Audited } from '../audit/audited.decorator';
 import { RequirePermission } from '../authz/decorators';
 import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
-import { MEDIA_UPLOAD_THROTTLE } from '../common/throttle';
+import { MediaUploadThrottle } from '../common/media-upload-throttle.guard';
 import {
   AddYoutubeMediaDto,
   CreateExerciseMediaUploadDto,
@@ -63,7 +62,7 @@ export class AdminExerciseLibraryMediaController {
   ) {}
 
   @RequirePermission('platform:exercise-library:manage')
-  @Throttle({ default: MEDIA_UPLOAD_THROTTLE })
+  @MediaUploadThrottle()
   @Post(':id/media/uploads')
   @HttpCode(201)
   @ApiOperation({
@@ -80,7 +79,7 @@ export class AdminExerciseLibraryMediaController {
   }
 
   @RequirePermission('platform:exercise-library:manage')
-  @Throttle({ default: MEDIA_UPLOAD_THROTTLE })
+  @MediaUploadThrottle()
   @Post(':id/media/youtube')
   @HttpCode(201)
   @ApiOperation({ summary: 'Adds a YouTube video to a platform exercise, READY at once.' })
@@ -94,7 +93,7 @@ export class AdminExerciseLibraryMediaController {
   }
 
   @RequirePermission('platform:exercise-library:manage')
-  @Throttle({ default: MEDIA_UPLOAD_THROTTLE })
+  @MediaUploadThrottle()
   @Post(':id/media/:mediaId/complete')
   @HttpCode(202)
   @ApiOperation({ summary: 'Confirms the upload of a platform item and sends it to processing.' })
@@ -134,7 +133,10 @@ export class AdminExerciseLibraryMediaController {
   @RequirePermission('platform:exercise-library:manage')
   @Delete(':id/media/:mediaId')
   @HttpCode(204)
-  @ApiOperation({ summary: 'Removes a platform item (soft delete).' })
+  @ApiOperation({
+    summary:
+      'Removes a platform item (soft delete). The raw original of an item that is not READY is deleted at once.',
+  })
   @ApiNoContentResponse()
   async remove(
     @Req() request: RequestWithPrincipal,

@@ -27,6 +27,21 @@ export function assertMediaSlotFree(activeCount: number): void {
   }
 }
 
+/**
+ * R-S3: throws `MEDIA_LIMIT_REACHED` (409) with `reason: IN_FLIGHT` when the tenant already has `limit`
+ * items in PENDING or PROCESSING. The web shows the same refusal as RN36; the reason tells them apart.
+ */
+export function assertInFlightFree(inFlightCount: number, limit: number): void {
+  if (inFlightCount >= limit) {
+    throw new DomainError(
+      'MEDIA_LIMIT_REACHED',
+      409,
+      `The account already has ${limit} media items in processing. Wait for the processing to end.`,
+      { reason: 'IN_FLIGHT', limit },
+    );
+  }
+}
+
 /** RN40: throws `VALIDATION_FAILED` (400) when the size is not between 1 byte and the limit of the type. */
 export function assertFileSize(contentType: ExerciseMediaContentType, sizeBytes: number): void {
   const max = maxBytesOfContentType(contentType);

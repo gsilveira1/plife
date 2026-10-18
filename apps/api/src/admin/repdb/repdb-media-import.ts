@@ -11,6 +11,7 @@ import {
 } from '@personallife/contracts';
 import type { RawRepdbExercise, RepdbImage } from '@personallife/contracts';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { lockMediaOwner } from '../../exercise-media/media-owner-lock';
 import { rawMediaKey } from '../../media/media-keys';
 import type { ObjectStoragePort } from '../../media/object-storage.port';
 import type { MediaJobSender } from './media-job-sender';
@@ -27,8 +28,9 @@ import type { RepdbSnapshot } from './repdb-snapshot';
  *
  * Idempotency: a position that already has a RepDB row (also a soft-deleted one, so that a removal by the
  * admin stays) is skipped. An exercise that has active platform media from a different source is skipped,
- * because the admin chose its media. A transaction lock for each exercise prevents duplicates when two
- * imports run at the same time.
+ * because the admin chose its media. The row write holds the advisory lock of the platform media list,
+ * the same lock as the admin media routes (R-A8), so two imports, or an import and an admin upload, do
+ * not write one list at the same time.
  */
 
 export interface ImportLogger {
@@ -83,6 +85,8 @@ export interface RepdbMediaReport {
   alreadyQueued: number;
   /** PENDING items without a new job: the worker sweep processes them. */
   leftForSweep: number;
+  /** R-A6: the read of the PENDING items failed, so no job was sent; the worker sweep processes them. */
+  enqueueFailed: boolean;
 }
 
 const WEBP_CONTENT_TYPE = 'image/webp';
@@ -109,21 +113,37 @@ interface PreparedImage {
   bytes: Buffer;
 }
 
-/** Runs `fn` for each item with a maximum of `limit` calls at the same time. */
-async function runPool<T>(
+/**
+ * Runs `fn` for each item with a maximum of `limit` calls at the same time. R-A6: an error of one item
+ * goes to `onError` and the worker continues with the next item; the pool returns only after all the
+ * workers ended (`Promise.allSettled`), so the caller never closes a connection under a running worker.
+ */
+export async function runPool<T>(
   items: T[],
   limit: number,
   fn: (item: T) => Promise<void>,
+  onError: (item: T, error: unknown) => void,
 ): Promise<void> {
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < items.length) {
       const item = items[next]!;
       next += 1;
-      await fn(item);
+      try {
+        await fn(item);
+      } catch (error) {
+        onError(item, error);
+      }
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  await Promise.allSettled(
+    Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker),
+  );
+}
+
+/** A short reason for the report: the error name only (no message, no path of the host). */
+function reasonOf(prefix: string, error: unknown): string {
+  return `${prefix}: ${error instanceof Error ? error.name : typeof error}`;
 }
 
 function summarize(
@@ -170,6 +190,7 @@ export class RepdbMediaImporter {
       enqueued: 0,
       alreadyQueued: 0,
       leftForSweep: 0,
+      enqueueFailed: false,
     };
   }
 
@@ -188,8 +209,21 @@ export class RepdbMediaImporter {
         select: PLATFORM_MEDIA_SELECT,
       }),
     );
-    await runPool(exercises, this.deps.concurrency ?? DEFAULT_CONCURRENCY, (exercise) =>
-      this.importExercise(exercise.id, exercise.sourceId ?? '', byId, existing.get(exercise.id)),
+    await runPool(
+      exercises,
+      this.deps.concurrency ?? DEFAULT_CONCURRENCY,
+      (exercise) =>
+        this.importExercise(exercise.id, exercise.sourceId ?? '', byId, existing.get(exercise.id)),
+      (exercise, error) =>
+        this.fail(
+          {
+            sourceId: exercise.sourceId ?? '',
+            path: null,
+            status: null,
+            reason: reasonOf('unexpected error', error),
+          },
+          error,
+        ),
     );
     await this.enqueuePending();
     this.deps.logger.info(
@@ -236,8 +270,18 @@ export class RepdbMediaImporter {
     if (missing.length === 0) return;
     const prepared = await this.download(sourceId, missing);
     if (!prepared) return;
-    if (!(await this.putOriginals(sourceId, prepared))) return;
-    await this.createRows(exerciseId, sourceId, prepared);
+    const written: PreparedImage[] = [];
+    try {
+      if (!(await this.putOriginals(sourceId, prepared, written))) return;
+      await this.createRows(exerciseId, prepared);
+    } catch (error) {
+      // R-A6: no raw object without a row.
+      this.fail(
+        { sourceId, path: null, status: null, reason: reasonOf('database write failed', error) },
+        error,
+      );
+      await this.deleteOriginals(written);
+    }
   }
 
   /** Downloads and checks all the missing images of one exercise. Null after a failure. */
@@ -248,8 +292,17 @@ export class RepdbMediaImporter {
       try {
         bytes = await this.deps.snapshot.read(image.path);
       } catch (error) {
-        if (!(error instanceof RepdbFetchError)) throw error;
-        this.fail({ sourceId, path: image.path, status: error.status, reason: error.message });
+        // R-A6: any read error (also one that the snapshot does not wrap) fails this exercise only.
+        const known = error instanceof RepdbFetchError;
+        this.fail(
+          {
+            sourceId,
+            path: image.path,
+            status: known ? error.status : null,
+            reason: known ? error.message : reasonOf('read failed', error),
+          },
+          error,
+        );
         return null;
       }
       if (bytes.length > MEDIA_LIMITS.image.maxBytes || !isWebp(bytes)) {
@@ -267,8 +320,12 @@ export class RepdbMediaImporter {
     return prepared;
   }
 
-  private async putOriginals(sourceId: string, prepared: PreparedImage[]): Promise<boolean> {
-    const written: PreparedImage[] = [];
+  /** Writes the originals and adds each written item to `written` (the caller deletes them on a failure). */
+  private async putOriginals(
+    sourceId: string,
+    prepared: PreparedImage[],
+    written: PreparedImage[],
+  ): Promise<boolean> {
     for (const item of prepared) {
       try {
         await this.deps.storage.putObject({
@@ -284,6 +341,7 @@ export class RepdbMediaImporter {
           error,
         );
         await this.deleteOriginals(written);
+        written.length = 0;
         return false;
       }
     }
@@ -304,50 +362,44 @@ export class RepdbMediaImporter {
     }
   }
 
-  private async createRows(
-    exerciseId: string,
-    sourceId: string,
-    prepared: PreparedImage[],
-  ): Promise<void> {
-    let created: PreparedImage[];
-    try {
-      created = await this.deps.db.$transaction(async (tx) => {
-        // Atomic claim (CLAUDE.md 1.D): a second import of this exercise waits here, then sees the rows.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`repdb-media:${exerciseId}`}, 0))`;
-        const current = summarize(
-          await tx.exerciseMedia.findMany({
-            where: { tenantId: null, exerciseId },
-            select: PLATFORM_MEDIA_SELECT,
-          }),
-        ).get(exerciseId);
-        if (current && current.otherActive > 0) return [];
-        const toCreate = prepared
-          .filter((item) => !current?.repdbPositions.has(item.image.position))
-          .slice(0, MAX_MEDIA_PER_EXERCISE);
-        await tx.exerciseMedia.createMany({
-          data: toCreate.map((item) => ({
-            id: item.mediaId,
-            tenantId: null,
-            exerciseId,
-            kind: 'IMAGE' as const,
-            status: 'PENDING' as const,
-            position: item.image.position,
-            rawKey: item.rawKey,
-            caption: item.image.caption,
-            source: REPDB_SOURCE,
-            license: REPDB_LICENSE,
-            attribution: REPDB_ATTRIBUTION,
-            sourceCommit: REPDB_COMMIT,
-            createdById: null,
-          })),
-        });
-        return toCreate;
+  /**
+   * Creates the rows of the written originals. A database error goes to the caller, which counts the
+   * exercise and deletes the originals.
+   */
+  private async createRows(exerciseId: string, prepared: PreparedImage[]): Promise<void> {
+    const created = await this.deps.db.$transaction(async (tx) => {
+      // Atomic claim (CLAUDE.md 1.D) with the lock of the platform media list (R-A8): a second import
+      // and the admin media routes wait here, then see the committed rows.
+      await lockMediaOwner(tx, null);
+      const current = summarize(
+        await tx.exerciseMedia.findMany({
+          where: { tenantId: null, exerciseId },
+          select: PLATFORM_MEDIA_SELECT,
+        }),
+      ).get(exerciseId);
+      if (current && current.otherActive > 0) return [];
+      const toCreate = prepared
+        .filter((item) => !current?.repdbPositions.has(item.image.position))
+        .slice(0, MAX_MEDIA_PER_EXERCISE);
+      await tx.exerciseMedia.createMany({
+        data: toCreate.map((item) => ({
+          id: item.mediaId,
+          tenantId: null,
+          exerciseId,
+          kind: 'IMAGE' as const,
+          status: 'PENDING' as const,
+          position: item.image.position,
+          rawKey: item.rawKey,
+          caption: item.image.caption,
+          source: REPDB_SOURCE,
+          license: REPDB_LICENSE,
+          attribution: REPDB_ATTRIBUTION,
+          sourceCommit: REPDB_COMMIT,
+          createdById: null,
+        })),
       });
-    } catch (error) {
-      this.fail({ sourceId, path: null, status: null, reason: 'database write failed' }, error);
-      await this.deleteOriginals(prepared);
-      return;
-    }
+      return toCreate;
+    });
     this.report.created += created.length;
     const unused = prepared.filter((item) => !created.includes(item));
     this.report.skipped += unused.length;
@@ -356,11 +408,22 @@ export class RepdbMediaImporter {
 
   /** Sends `media.process` for each PENDING RepDB item. The job id makes a second send a no-op. */
   private async enqueuePending(): Promise<void> {
-    const pending = await this.deps.db.exerciseMedia.findMany({
-      where: { tenantId: null, source: REPDB_SOURCE, status: 'PENDING', deletedAt: null },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-    });
+    let pending: { id: string }[];
+    try {
+      pending = await this.deps.db.exerciseMedia.findMany({
+        where: { tenantId: null, source: REPDB_SOURCE, status: 'PENDING', deletedAt: null },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+    } catch (error) {
+      // R-A6: the rows are written; the worker sweep sends them. The run still gives the report.
+      this.report.enqueueFailed = true;
+      this.deps.logger.error(
+        { err: error },
+        'repdb media: the PENDING items could not be sent, the worker sweep processes them',
+      );
+      return;
+    }
     const jobs = this.deps.jobs;
     if (!jobs || !(await jobs.queueExists())) {
       this.report.leftForSweep = pending.length;

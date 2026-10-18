@@ -7,7 +7,7 @@ import {
   ReorderExerciseMediaRequest,
   TenantStorageUsage,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 
 /** Request bodies (validated by the global `ZodValidationPipe`). */
 export class CreateExerciseMediaUploadDto extends createZodDto(CreateExerciseMediaUploadRequest) {}

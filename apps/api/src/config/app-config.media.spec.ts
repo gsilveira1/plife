@@ -28,6 +28,16 @@ describe('loadConfig: exercise media (patch 1)', () => {
     expect(config.FFMPEG_PATH).toBeUndefined();
   });
 
+  it('R-S3: limits the items in processing for each tenant to 10 by default', () => {
+    expect(loadConfig({ ...BASE }).MEDIA_MAX_IN_FLIGHT_PER_TENANT).toBe(10);
+    expect(
+      loadConfig({ ...BASE, MEDIA_MAX_IN_FLIGHT_PER_TENANT: '3' }).MEDIA_MAX_IN_FLIGHT_PER_TENANT,
+    ).toBe(3);
+    expect(() => loadConfig({ ...BASE, MEDIA_MAX_IN_FLIGHT_PER_TENANT: '0' })).toThrow(
+      /MEDIA_MAX_IN_FLIGHT_PER_TENANT/,
+    );
+  });
+
   it('reads the retention days and the ffmpeg path', () => {
     const config = loadConfig({
       ...BASE,

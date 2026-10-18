@@ -94,7 +94,10 @@ const EnvSchema = z
     /** Requests for each IP and minute on the sensitive public routes (login, refresh, unlock, forgot). */
     THROTTLE_AUTH_LIMIT: z.coerce.number().int().min(1).default(10),
     THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(1).default(300),
-    /** Patch 1 (section 15.7): requests for each IP and minute on the exercise media upload routes. */
+    /**
+     * Patch 1 (section 15.7): requests for each IP and minute on the exercise media upload routes.
+     * R-S3: the same limit also applies to each tenant (all IPs of the tenant together).
+     */
     THROTTLE_MEDIA_UPLOAD_LIMIT: z.coerce.number().int().min(1).default(30),
     MFA_ISSUER: z.string().default('PersonalLife'),
     /** Public base URL of this API. The local media storage builds its signed URLs from it. Default: `http://localhost:<PORT>`. */
@@ -137,6 +140,11 @@ const EnvSchema = z
     MEDIA_PENDING_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(10_080).default(60),
     /** Media worker: `media.process` jobs that one process runs at the same time. */
     MEDIA_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
+    /**
+     * R-S3: the items of one tenant in PENDING or PROCESSING. A new upload above the limit gets
+     * `409 MEDIA_LIMIT_REACHED` with `reason: IN_FLIGHT`, so one tenant cannot fill the shared queue.
+     */
+    MEDIA_MAX_IN_FLIGHT_PER_TENANT: z.coerce.number().int().min(1).max(1000).default(10),
     /** Admin console: local copy of the RepDB `exercises.json` for the import; without it the API downloads `EXERCISES_IMPORT_URL`. */
     SEED_EXERCISES_FILE: z.string().min(1).optional(),
     /** Patch 1 (section 8.3): the RepDB file of the pinned commit. */

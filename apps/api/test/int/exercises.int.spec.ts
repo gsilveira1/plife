@@ -165,6 +165,25 @@ describe('exercise library (section 8.3)', () => {
     expect(invalid.body.code).toBe('VALIDATION_FAILED');
   });
 
+  it('R-A2: q also matches the English name (nameEn), case-insensitive', async () => {
+    const row = await db.owner.exercise.create({
+      data: { tenantId: null, name: 'Supino reto (R-A2)', nameEn: 'Barbell Bench Press Xq' },
+    });
+    const byEnglish = await request(app.http)
+      .get('/v1/exercises?q=bench%20press%20XQ')
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(byEnglish.body.items.map((e: { id: string }) => e.id)).toEqual([row.id]);
+    // The pt-BR name still matches.
+    const byName = await request(app.http)
+      .get('/v1/exercises?q=SUPINO%20RETO%20(R-A2)')
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(byName.body.items.map((e: { id: string }) => e.id)).toEqual([row.id]);
+    // The other tests count the platform rows.
+    await db.owner.exercise.delete({ where: { id: row.id } });
+  });
+
   it('tenant CRUD: create, read, update, scope filters, and the other tenant never sees the row', async () => {
     const created = await request(app.http)
       .post('/v1/exercises')

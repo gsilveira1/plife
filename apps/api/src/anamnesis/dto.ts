@@ -4,7 +4,7 @@ import {
   SaveTemplateRequest,
   SubmitAnamnesisRequest,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 
 export class SaveTemplateDto extends createZodDto(SaveTemplateRequest) {}
 export class RequestAnamnesisDto extends createZodDto(RequestAnamnesisRequest) {}

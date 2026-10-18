@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { MediaFailReason, Plan } from '@personallife/contracts';
 import type { ExerciseMedia, Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
+import { lockMediaOwner } from './media-owner-lock';
 
 /** The owner filter of a query: the rows of one tenant, or the platform rows (`tenantId` null). */
 type OwnerId = string | null;
@@ -20,11 +21,10 @@ function visibleTo(tenantId: OwnerId): Prisma.ExerciseMediaWhereInput {
 export class ExerciseMediaRepository {
   /**
    * Serializes the writes of one owner until the end of the transaction (atomic check of RN36 and of the
-   * quota). A transaction-level advisory lock works through PgBouncer in transaction mode.
+   * quota). The RepDB image import takes the same lock (R-A8, `lockMediaOwner`).
    */
-  async lockOwner(db: TenantTx, tenantId: OwnerId): Promise<void> {
-    const key = `exercise-media:${tenantId ?? 'platform'}`;
-    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+  lockOwner(db: TenantTx, tenantId: OwnerId): Promise<void> {
+    return lockMediaOwner(db, tenantId);
   }
 
   /** The exercise if the owner can see it: own or platform for a tenant, platform only for the platform. */
@@ -43,6 +43,16 @@ export class ExerciseMediaRepository {
   /** RN36: the items of the owner for the exercise that are not deleted (all states). */
   countActive(db: TenantTx, exerciseId: string, tenantId: OwnerId): Promise<number> {
     return db.exerciseMedia.count({ where: { exerciseId, tenantId, deletedAt: null } });
+  }
+
+  /**
+   * R-S3: the items of the tenant that wait for the worker or that the worker processes now. A deleted
+   * item does not count: the worker skips it (the claim needs `deletedAt IS NULL`).
+   */
+  countInFlight(db: TenantTx, tenantId: string): Promise<number> {
+    return db.exerciseMedia.count({
+      where: { tenantId, deletedAt: null, status: { in: ['PENDING', 'PROCESSING'] } },
+    });
   }
 
   async maxPosition(db: TenantTx, exerciseId: string, tenantId: OwnerId): Promise<number | null> {
@@ -125,6 +135,14 @@ export class ExerciseMediaRepository {
   /** RN41 and section 15.3: soft delete. The worker deletes the objects after the retention. */
   softDelete(db: TenantTx, mediaId: string, now: Date): Promise<ExerciseMedia> {
     return db.exerciseMedia.update({ where: { id: mediaId }, data: { deletedAt: now } });
+  }
+
+  /**
+   * R-S1: after the API deleted the raw object of a deleted item, the row forgets the key. The condition on
+   * the key makes the write a no-op when a different writer changed the row in the meantime.
+   */
+  async clearRawKey(db: TenantTx, mediaId: string, rawKey: string): Promise<void> {
+    await db.exerciseMedia.updateMany({ where: { id: mediaId, rawKey }, data: { rawKey: null } });
   }
 
   /**

@@ -426,6 +426,20 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
     expect(audits.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('R-A2: the search of the platform library also matches the English name', async () => {
+    const row = await db.owner.exercise.create({
+      data: { tenantId: null, name: 'Remada baixa (R-A2)', nameEn: 'Seated Cable Row Zq' },
+    });
+    const list = await request(app.http)
+      .get('/v1/admin/exercise-library')
+      .query({ q: 'CABLE ROW zq' })
+      .set(asAdmin())
+      .expect(200);
+    expect(list.body.items.map((e: { id: string }) => e.id)).toEqual([row.id]);
+    // The other tests count the platform rows.
+    await db.owner.exercise.delete({ where: { id: row.id } });
+  });
+
   it('edits the platform library and imports the RepDB sample file', async () => {
     const list = await request(app.http)
       .get('/v1/admin/exercise-library')

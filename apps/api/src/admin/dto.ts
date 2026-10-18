@@ -21,7 +21,7 @@ import {
   TenantPage,
   UpdateTenantPlanRequest,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 
 // Requests
 export class ListTenantsQueryDto extends createZodDto(ListTenantsQuery) {}

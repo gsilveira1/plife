@@ -11,7 +11,7 @@ import {
   TrainerDashboard,
   TrainingSession,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 
 // Request bodies and queries (validated by the global `ZodValidationPipe`).
 export class StartSessionDto extends createZodDto(StartSessionRequest) {}

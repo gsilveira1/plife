@@ -1,11 +1,16 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { REPDB_BASE_URL } from '@personallife/contracts';
+import { RepdbCache, RepdbCacheError } from './repdb-cache';
+import type { RepdbCacheLogger } from './repdb-cache';
+
+export { RepdbCacheError } from './repdb-cache';
 
 /**
  * Read access to the files of the pinned RepDB commit (section 15.2.1): `exercises.json`,
  * `LICENSE-DATA.md`, and the flat images. The order is: the source directory (tests and offline runs),
- * else the cache directory, else the download (which then fills the cache).
+ * else the cache directory (only a file that matches the SHA-256 manifest, R-S7), else the download
+ * (which then fills the cache and the manifest).
  */
 
 /** The only relative paths that the snapshot reads. A path builds a URL and a local file name. */
@@ -33,10 +38,11 @@ export class RepdbFetchError extends Error {
 export interface RepdbSnapshotOptions {
   /** A local directory with the layout of the commit. When it is set, the snapshot never downloads. */
   sourceDir?: string | undefined;
-  /** The download cache. */
+  /** The download cache (R-S7: a private directory with a SHA-256 manifest, see `RepdbCache`). */
   cacheDir: string;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
+  logger?: RepdbCacheLogger;
 }
 
 function isMissingFile(error: unknown): boolean {
@@ -46,27 +52,43 @@ function isMissingFile(error: unknown): boolean {
 export class RepdbSnapshot {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly cache: RepdbCache;
 
   constructor(private readonly options: RepdbSnapshotOptions) {
     this.baseUrl = (options.baseUrl ?? REPDB_BASE_URL).replace(/\/$/, '');
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.cache = new RepdbCache(options.cacheDir, options.logger);
   }
 
-  /** The bytes of one file. Throws `RepdbFetchError` when the file is not available. */
+  /**
+   * The bytes of one file. Throws `RepdbFetchError` when the file is not available, and
+   * `RepdbCacheError` when the cache directory is not safe (before any download).
+   */
   async read(filePath: string): Promise<Buffer> {
     if (!REPDB_SNAPSHOT_PATH.test(filePath)) {
       throw new RepdbFetchError(filePath, null, `Refused RepDB path: ${filePath}`);
     }
     if (this.options.sourceDir) return this.readLocal(this.options.sourceDir, filePath);
-    const cached = path.join(this.options.cacheDir, filePath);
+    let cached: Buffer | null;
     try {
-      return await readFile(cached);
+      cached = await this.cache.get(filePath);
     } catch (error) {
-      if (!isMissingFile(error)) throw error;
+      if (error instanceof RepdbCacheError) throw error;
+      throw new RepdbFetchError(filePath, null, `Cache read failed: ${filePath}`, {
+        cause: error,
+      });
     }
+    if (cached) return cached;
     const body = await this.download(filePath);
-    await mkdir(path.dirname(cached), { recursive: true });
-    await writeFile(cached, body);
+    try {
+      await this.cache.put(filePath, body);
+    } catch (error) {
+      if (error instanceof RepdbCacheError) throw error;
+      // R-A6: a cache that is not writable fails this file only (the caller counts the exercise).
+      throw new RepdbFetchError(filePath, null, `Cache write failed: ${filePath}`, {
+        cause: error,
+      });
+    }
     return body;
   }
 
@@ -96,7 +118,15 @@ export class RepdbSnapshot {
         `Download failed: HTTP ${response.status} ${url}`,
       );
     }
-    const body = Buffer.from(await response.arrayBuffer());
+    let body: Buffer;
+    try {
+      // R-A6: the time-out signal also stops a slow body, so the body read is inside the wrap.
+      body = Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      throw new RepdbFetchError(filePath, response.status, `Body read failed: ${url}`, {
+        cause: error,
+      });
+    }
     if (body.length > MAX_SNAPSHOT_FILE_BYTES) {
       throw new RepdbFetchError(filePath, response.status, `Download refused: too large: ${url}`);
     }

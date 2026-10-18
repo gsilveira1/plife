@@ -7,7 +7,7 @@ import {
   SheetWithExercises,
   UpdateSheetRequest,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 import { z } from 'zod';
 
 export class CreateSheetDto extends createZodDto(CreateSheetRequest) {}

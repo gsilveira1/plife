@@ -20,7 +20,6 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import type {
   CreateExerciseMediaUploadResponse,
   ExerciseMedia,
@@ -30,7 +29,7 @@ import type {
 import { RequirePermission } from '../authz/decorators';
 import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
-import { MEDIA_UPLOAD_THROTTLE } from '../common/throttle';
+import { MediaUploadThrottle } from '../common/media-upload-throttle.guard';
 import {
   AddYoutubeMediaDto,
   CreateExerciseMediaUploadDto,
@@ -52,6 +51,8 @@ function userOf(request: RequestWithPrincipal): UserPrincipal {
 /** Documented error answers of the media routes (RFC 9457 Problem Details). */
 const ERRORS = {
   limit: '409 MEDIA_LIMIT_REACHED: the exercise already has 6 items of this owner (RN36).',
+  inFlight:
+    '409 MEDIA_LIMIT_REACHED with reason IN_FLIGHT: the tenant has the maximum of items in PENDING or PROCESSING (MEDIA_MAX_IN_FLIGHT_PER_TENANT).',
   quota: '409 STORAGE_QUOTA_EXCEEDED: the file does not fit in the free storage of the plan.',
 };
 
@@ -71,11 +72,11 @@ export class ExerciseMediaController {
   ) {}
 
   @RequirePermission('exercise-media:write')
-  @Throttle({ default: MEDIA_UPLOAD_THROTTLE })
+  @MediaUploadThrottle()
   @Post(':id/media/uploads')
   @HttpCode(201)
   @ApiOperation({
-    summary: `Creates a PENDING item and a pre-signed PUT into the raw bucket (RN36, RN40, RN42). ${ERRORS.limit} ${ERRORS.quota}`,
+    summary: `Creates a PENDING item and a pre-signed PUT into the raw bucket (RN36, RN40, RN42). ${ERRORS.limit} ${ERRORS.inFlight} ${ERRORS.quota}`,
   })
   @ApiCreatedResponse({ type: CreateExerciseMediaUploadResponseDto })
   createUpload(
@@ -87,7 +88,7 @@ export class ExerciseMediaController {
   }
 
   @RequirePermission('exercise-media:write')
-  @Throttle({ default: MEDIA_UPLOAD_THROTTLE })
+  @MediaUploadThrottle()
   @Post(':id/media/youtube')
   @HttpCode(201)
   @ApiOperation({ summary: `Adds a YouTube video, READY at once (RN36, RN42). ${ERRORS.limit}` })
@@ -101,7 +102,7 @@ export class ExerciseMediaController {
   }
 
   @RequirePermission('exercise-media:write')
-  @Throttle({ default: MEDIA_UPLOAD_THROTTLE })
+  @MediaUploadThrottle()
   @Post(':id/media/:mediaId/complete')
   @HttpCode(202)
   @ApiOperation({
@@ -146,7 +147,10 @@ export class ExerciseMediaController {
   @RequirePermission('exercise-media:write')
   @Delete(':id/media/:mediaId')
   @HttpCode(204)
-  @ApiOperation({ summary: 'Removes an item of the tenant (soft delete, RN41).' })
+  @ApiOperation({
+    summary:
+      'Removes an item of the tenant (soft delete, RN41). The raw original of an item that is not READY is deleted at once.',
+  })
   @ApiNoContentResponse()
   async remove(
     @Req() request: RequestWithPrincipal,

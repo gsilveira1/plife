@@ -88,6 +88,8 @@ export const adminConsole = {
     exerciseForce: 'Força',
     exerciseMechanic: 'Mecânica',
     exerciseEquipment: 'Equipamento',
+    exerciseBodyPart: 'Parte do corpo',
+    filterBodyPartAny: 'Todas',
     exercisePrimary: 'Músculos principais',
     exerciseSecondary: 'Músculos secundários',
     exerciseInstructions: 'Instruções (uma por linha)',

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CursorQuery, isoDateTime, page, uuid } from './common.js';
-import { AuditActorType, DEFAULT_PLAN_PRICES, Plan } from './enums.js';
+import { AuditActorType, BodyPart, DEFAULT_PLAN_PRICES, Plan } from './enums.js';
 import { Email, Password } from './auth.js';
 import { TemplateSchema } from './anamnesis.js';
 
@@ -196,6 +196,8 @@ export type AdminUserPage = z.infer<typeof AdminUserPage>;
 export const ListExerciseLibraryQuery = CursorQuery.extend({
   q: z.string().trim().max(120).optional(),
   includeInactive: z.stringbool().default(false),
+  /** Additive (patch 2, section 8.3): filter by the body part. */
+  bodyPart: BodyPart.optional(),
 });
 export type ListExerciseLibraryQuery = z.infer<typeof ListExerciseLibraryQuery>;
 

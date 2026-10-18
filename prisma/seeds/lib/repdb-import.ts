@@ -135,6 +135,22 @@ export function planRepdbImport(
   return { report, exercises };
 }
 
+/** The key of `countBodyParts` for a row without a body part. */
+export const NO_BODY_PART = 'NONE';
+
+/**
+ * Counts the mapped rows for each body part (patch 2, section 8.3). The mapping check prints it, so a change
+ * of the pinned commit that removes `body_part` from many rows is visible before the import.
+ */
+export function countBodyParts(exercises: readonly MappedRepdbExercise[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const exercise of exercises) {
+    const key = exercise.bodyPart ?? NO_BODY_PART;
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
 /**
  * Upserts the platform rows by `(source, sourceId)`, so that a new commit can be imported again
  * without duplicates. A failed upsert is counted and logged; the import continues with the next row.

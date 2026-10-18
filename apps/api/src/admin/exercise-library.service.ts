@@ -38,11 +38,14 @@ export class ExerciseLibraryService {
 
   async list(query: ListExerciseLibraryQuery): Promise<ExercisePage> {
     const cursorId = decodeCursor(query.cursor);
-    const rows = await this.platform.db.exercise.findMany({
+    const db = this.platform.db;
+    const search = query.q ? await exerciseSearchWhere(db, query.q, { tenantId: null }) : {};
+    const rows = await db.exercise.findMany({
       where: {
         tenantId: null,
         ...(query.includeInactive ? {} : { active: true }),
-        ...(query.q ? exerciseSearchWhere(query.q) : {}),
+        ...(query.bodyPart ? { bodyPart: query.bodyPart } : {}),
+        ...search,
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       take: query.limit + 1,

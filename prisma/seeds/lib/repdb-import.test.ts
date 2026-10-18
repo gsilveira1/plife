@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '../../generated/client/client';
 import type { SeedLogger } from './db';
 import {
+  NO_BODY_PART,
   PTBR_FILE,
+  countBodyParts,
   importRepdbExercises,
   loadRepdbRows,
   loadRepdbTranslations,
@@ -131,6 +133,7 @@ describe('planRepdbImport', () => {
       equipment: 'OTHER',
       tags: ['core_focus'],
       met: 6,
+      bodyPart: 'CORE',
     });
     expect(byId.get('crunches')).toMatchObject({ equipment: 'BODY_ONLY', level: 'BEGINNER' });
     expect(byId.get('butterfly-stretch')).toMatchObject({
@@ -146,6 +149,7 @@ describe('planRepdbImport', () => {
       secondaryMuscles: ['HAMSTRINGS'],
     });
     expect(byId.get('clean')).toMatchObject({
+      bodyPart: 'FULL_BODY',
       category: 'OLYMPIC_WEIGHTLIFTING',
       force: 'DYNAMIC',
       equipment: 'BARBELL',
@@ -189,6 +193,24 @@ describe('planRepdbImport', () => {
   });
 });
 
+describe('countBodyParts', () => {
+  it('counts the rows of the sample for each body part, and a row without one as NONE', async () => {
+    const rows = await loadRepdbRows(recorder(), { SEED_EXERCISES_FILE: SAMPLE_FILE });
+    const { exercises } = planRepdbImport(
+      [...rows, { id: 'no-body-part', name_en: 'No body part' }],
+      loadRepdbTranslations(recorder(), {}),
+      recorder(),
+    );
+    expect(countBodyParts(exercises)).toEqual({
+      CORE: 2,
+      UPPER_LEGS: 2,
+      FULL_BODY: 1,
+      SHOULDERS: 1,
+      [NO_BODY_PART]: 1,
+    });
+  });
+});
+
 describe('importRepdbExercises', () => {
   const translations: Record<string, RepdbTranslation> = {
     a: { name: 'Exercício A', instructions: [], tips: [] },
@@ -199,7 +221,7 @@ describe('importRepdbExercises', () => {
     const prisma = { exercise: { upsert } } as unknown as Pick<PrismaClient, 'exercise'>;
     const report = await importRepdbExercises(
       prisma,
-      [{ id: 'a', name_en: 'A', met: 4 }],
+      [{ id: 'a', name_en: 'A', met: 4, body_part: 'lower_legs' }],
       translations,
       recorder(),
     );
@@ -217,7 +239,9 @@ describe('importRepdbExercises', () => {
       name: 'Exercício A',
       nameEn: 'A',
       met: 4,
+      bodyPart: 'LOWER_LEGS',
     });
+    expect(args.update).toMatchObject({ bodyPart: 'LOWER_LEGS' });
     expect(args.update).not.toHaveProperty('active');
     expect(args.update).not.toHaveProperty('tenantId');
     expect(args.update).not.toHaveProperty('source');

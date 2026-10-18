@@ -442,6 +442,63 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
     await db.owner.exercise.delete({ where: { id: row.id } });
   });
 
+  it('patch 2: the library search ignores accents, filters by bodyPart, and the save keeps or clears it', async () => {
+    const row = await db.owner.exercise.create({
+      data: { tenantId: null, name: 'Rosca martelo (P2)', nameEn: 'Hammer Curl Çq' },
+    });
+    // A tenant row with the same name never appears in the platform library.
+    const tenantRow = await db.owner.exercise.create({
+      data: { tenantId, name: 'Rosca martelo (P2) do tenant', bodyPart: 'UPPER_ARMS' },
+    });
+    const ids = async (query: Record<string, string>) => {
+      const response = await request(app.http)
+        .get('/v1/admin/exercise-library')
+        .query(query)
+        .set(asAdmin())
+        .expect(200);
+      return response.body.items.map((e: { id: string }) => e.id) as string[];
+    };
+    expect(await ids({ q: 'hammer curl cq' })).toEqual([row.id]);
+    expect(await ids({ q: 'RÔSCA MARTELO' })).toEqual([row.id]);
+    expect(await ids({ bodyPart: 'CORE' })).toHaveLength(2);
+
+    const saved = await request(app.http)
+      .put(`/v1/admin/exercise-library/${row.id}`)
+      .set(asAdmin())
+      .send({ name: 'Rosca martelo (P2)', bodyPart: 'UPPER_ARMS' })
+      .expect(200);
+    expect(saved.body.bodyPart).toBe('UPPER_ARMS');
+    expect(await ids({ bodyPart: 'UPPER_ARMS' })).toEqual([row.id]);
+    expect(await ids({ bodyPart: 'UPPER_ARMS', q: 'abdominal' })).toEqual([]);
+    const kept = await request(app.http)
+      .put(`/v1/admin/exercise-library/${row.id}`)
+      .set(asAdmin())
+      .send({ name: 'Rosca martelo (P2)' })
+      .expect(200);
+    expect(kept.body.bodyPart).toBe('UPPER_ARMS');
+    const cleared = await request(app.http)
+      .put(`/v1/admin/exercise-library/${row.id}`)
+      .set(asAdmin())
+      .send({ name: 'Rosca martelo (P2)', bodyPart: null })
+      .expect(200);
+    expect(cleared.body.bodyPart).toBeNull();
+    const created = await request(app.http)
+      .post('/v1/admin/exercise-library')
+      .set(asAdmin())
+      .send({ name: 'Panturrilha em pé (P2)', bodyPart: 'LOWER_LEGS' })
+      .expect(201);
+    expect(created.body.bodyPart).toBe('LOWER_LEGS');
+    await request(app.http)
+      .get('/v1/admin/exercise-library')
+      .query({ bodyPart: 'NECK' })
+      .set(asAdmin())
+      .expect(400);
+    // The other tests count the platform rows.
+    await db.owner.exercise.deleteMany({
+      where: { id: { in: [row.id, tenantRow.id, created.body.id] } },
+    });
+  });
+
   it('edits the platform library and imports the RepDB sample file', async () => {
     const list = await request(app.http)
       .get('/v1/admin/exercise-library')

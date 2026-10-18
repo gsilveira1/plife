@@ -16,11 +16,11 @@ import type { Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { decodeCursor, toPage } from './cursor';
-import { importExerciseRows, loadExerciseRows } from './exercise-import';
+import { importExerciseRows, loadExerciseRows, loadExerciseTranslations } from './exercise-import';
 import { toExercise } from './mappers';
 import { PlatformPrisma } from './platform-prisma';
 
-/** The full base is about 1 000 upserts in one transaction. */
+/** The full RepDB file is 643 upserts in one transaction. */
 const IMPORT_TX_TIMEOUT_MS = 120_000;
 const IMPORT_TX_MAX_WAIT_MS = 10_000;
 
@@ -107,18 +107,20 @@ export class ExerciseLibraryService {
   }
 
   /**
-   * Runs the same import as the seed (`SEED_EXERCISES_FILE` or the download) and returns the counts.
-   * All the upserts and the audit row are in one transaction: a database error or a failed audit row
-   * rolls back the full import. A row that the mapping refuses is only counted, as in the seed.
+   * Runs the same RepDB import as the seed (`SEED_EXERCISES_FILE` or the download of the pinned commit,
+   * plus the pt-BR overlay) and returns the counts. The images are not part of it (section 15.2.1:
+   * `media:import-repdb`). All the upserts and the audit row are in one transaction: a database error or a
+   * failed audit row rolls back the full import. A row that the mapping refuses is only counted.
    */
   async import(admin: UserPrincipal): Promise<ExerciseImportResult> {
     const rows = await loadExerciseRows({
       file: this.config.SEED_EXERCISES_FILE,
       url: this.config.EXERCISES_IMPORT_URL,
     });
+    const translations = await loadExerciseTranslations(this.config.EXERCISES_PTBR_FILE);
     const report = await this.platform.db.$transaction(
       async (tx) => {
-        const result = await importExerciseRows(tx, rows, this.logger, {
+        const result = await importExerciseRows(tx, rows, translations, this.logger, {
           stopOnDatabaseError: true,
         });
         await this.recordAudit(

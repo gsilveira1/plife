@@ -1,13 +1,18 @@
 import type { Client, ClientServicePlan, ServicePlan } from '@personallife/contracts';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../../../components/Button.tsx';
 import { Modal } from '../../../components/Modal.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
-import { useFocusFirstInvalid } from '../../../components/focus.ts';
+import { focusProgrammatically, useFocusFirstInvalid } from '../../../components/focus.ts';
 import { t, tError } from '../../../i18n/index.ts';
 import type { Container } from '../../../services/container.ts';
 import { isHttpError } from '../../../services/http.ts';
-import { formatPlanDate, priceLabel, todayInPlanZone } from '../../service-plans/format.ts';
+import {
+  REQUIRED_LABEL,
+  formatPlanDate,
+  priceLabel,
+  todayInPlanZone,
+} from '../../service-plans/format.ts';
 import {
   useActiveServicePlans,
   useAssignClientServicePlan,
@@ -86,12 +91,15 @@ export function ServicePlanTab({ container, client, newPlanHref }: ServicePlanTa
 function useEndPlan(container: Container, clientId: string) {
   const end = useEndClientServicePlan(container, clientId);
   const [open, setOpen] = useState(false);
+  /** True after a successful end, until the focus moves to the "Plano atual" heading (P2-W8). */
+  const [ended, setEnded] = useState(false);
   const toast = container.uiStore.getState().pushToast;
 
   async function handleEnd() {
     try {
       await end.mutateAsync();
       setOpen(false);
+      setEnded(true);
       toast(t('servicePlans.client.ended'), 'success');
     } catch (error) {
       setOpen(false);
@@ -100,7 +108,7 @@ function useEndPlan(container: Container, clientId: string) {
         container.telemetry.trackError(error, { component: 'ServicePlanTab.end' });
     }
   }
-  return { open, setOpen, pending: end.isPending, handleEnd };
+  return { open, setOpen, ended, setEnded, pending: end.isPending, handleEnd };
 }
 
 /** The confirmation of the end of the plan. */
@@ -146,36 +154,50 @@ function CurrentPlan({
   canWrite: boolean;
 }) {
   const endPlan = useEndPlan(container, clientId);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { ended, open, setEnded } = endPlan;
 
-  if (!current) {
-    return (
-      <section className="rounded-card border border-border bg-surface-raised p-4">
-        <h3 className="text-sm font-medium text-text-muted">{t('servicePlans.client.current')}</h3>
-        <p className="mt-1 text-base text-text">{t('servicePlans.client.none')}</p>
-      </section>
-    );
-  }
+  // P2-W8: the end removes the dialog and the "Encerrar plano" button. Without a focus move, the focus
+  // goes to BODY. The effect runs after the effect of the Modal closes the dialog, so the heading is not
+  // inert. The heading stays mounted with and without a current plan.
+  useEffect(() => {
+    if (!ended || open) return;
+    focusProgrammatically(headingRef.current);
+    setEnded(false);
+  }, [ended, open, setEnded]);
+
   return (
     <section
       aria-labelledby="client-plan-current-title"
       className="flex flex-col gap-2 rounded-card border border-border bg-surface-raised p-4"
     >
-      <h3 id="client-plan-current-title" className="text-sm font-medium text-text-muted">
+      <h3
+        ref={headingRef}
+        id="client-plan-current-title"
+        tabIndex={-1}
+        className="text-sm font-medium text-text-muted"
+      >
         {t('servicePlans.client.current')}
       </h3>
-      <p className="text-lg font-semibold text-text">{current.planName}</p>
-      <p className="text-base text-text">{priceLabel(current.priceCents, current.period)}</p>
-      <p className="text-sm text-text-muted">
-        {t('servicePlans.client.since', { date: formatPlanDate(current.startsOn) })}
-      </p>
-      {canWrite && (
-        <div>
-          <Button variant="secondary" onClick={() => endPlan.setOpen(true)}>
-            {t('servicePlans.client.endAction')}
-          </Button>
-        </div>
+      {current ? (
+        <>
+          <p className="text-lg font-semibold text-text">{current.planName}</p>
+          <p className="text-base text-text">{priceLabel(current.priceCents, current.period)}</p>
+          <p className="text-sm text-text-muted">
+            {t('servicePlans.client.since', { date: formatPlanDate(current.startsOn) })}
+          </p>
+          {canWrite && (
+            <div>
+              <Button variant="secondary" onClick={() => endPlan.setOpen(true)}>
+                {t('servicePlans.client.endAction')}
+              </Button>
+            </div>
+          )}
+          <EndPlanDialog planName={current.planName} endPlan={endPlan} />
+        </>
+      ) : (
+        <p className="text-base text-text">{t('servicePlans.client.none')}</p>
       )}
-      <EndPlanDialog planName={current.planName} endPlan={endPlan} />
     </section>
   );
 }
@@ -216,11 +238,15 @@ function PlanSelect({ assign, options }: { assign: AssignPlan; options: ServiceP
   const error = submit.fieldErrors.planId;
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor="client-plan-select" className="text-sm font-medium text-text">
+      <label
+        htmlFor="client-plan-select"
+        className={`text-sm font-medium text-text ${REQUIRED_LABEL}`}
+      >
         {t('servicePlans.client.planLabel')}
       </label>
       <select
         id="client-plan-select"
+        required
         value={planId}
         onChange={(e) => setPlanId(e.target.value)}
         aria-invalid={error ? true : undefined}
@@ -249,7 +275,10 @@ function StartField({ assign, hasCurrent }: { assign: AssignPlan; hasCurrent: bo
   const error = submit.fieldErrors.startsOn;
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor="client-plan-start" className="text-sm font-medium text-text">
+      <label
+        htmlFor="client-plan-start"
+        className={`text-sm font-medium text-text ${REQUIRED_LABEL}`}
+      >
         {t('servicePlans.client.startLabel')}
       </label>
       <input
@@ -377,10 +406,14 @@ function History({ periods }: { periods: ClientServicePlan[] }) {
                 {priceLabel(period.priceCents, period.period)}
               </span>
               <span className="text-xs text-text-muted">
-                {t('servicePlans.client.historyPeriod', {
-                  start: formatPlanDate(period.startsOn),
-                  end: period.endsOn ? formatPlanDate(period.endsOn) : '',
-                })}
+                {period.endsOn
+                  ? t('servicePlans.client.historyPeriod', {
+                      start: formatPlanDate(period.startsOn),
+                      end: formatPlanDate(period.endsOn),
+                    })
+                  : t('servicePlans.client.historyPeriodOpen', {
+                      start: formatPlanDate(period.startsOn),
+                    })}
               </span>
             </li>
           ))}

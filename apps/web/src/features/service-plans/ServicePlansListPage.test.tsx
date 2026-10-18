@@ -52,8 +52,10 @@ describe('ServicePlansListPage', () => {
     const link = screen.getByRole('link', { name: /Consultoria mensal/ });
     expect(link).not.toHaveAttribute('aria-label');
     expect(link).toHaveAccessibleName(/^Editar/);
-    for (const part of ['R$ 300,00 · Mensal', '2 clientes neste plano', 'Ativo'])
-      expect(link).toHaveAccessibleName(expect.stringContaining(part));
+    // The parts have spaces between them, so a screen reader does not join two words.
+    expect(link).toHaveAccessibleName(
+      /^Editar Consultoria mensal R\$\s300,00 · Mensal 2 clientes neste plano Ativo$/,
+    );
     await userEvent.click(link);
     expect(nav.toEdit).toHaveBeenCalledWith(samplePlan().id);
     await expectNoA11yViolations(container);
@@ -86,13 +88,14 @@ describe('ServicePlansListPage', () => {
       setup.container,
       <ServicePlansListPage container={setup.container} nav={fakePlansNav()} />,
     );
-    const status = screen.getByRole('status');
+    // The Skeleton is also a status region; the result count is the polite paragraph.
+    const status = document.querySelector('p[role="status"]');
     expect(status).toHaveAttribute('aria-live', 'polite');
     expect(await screen.findByText('2 planos encontrados.')).toBe(status);
     await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar por nome' }), 'Cons');
     expect(await screen.findByText('1 plano encontrado.')).toBe(status);
     // The same element stays mounted, so the screen reader reads the change.
-    expect(screen.getByRole('status')).toBe(status);
+    expect(document.querySelector('p[role="status"]')).toBe(status);
   });
 
   it('asks for the inactive plans when the filter is on', async () => {

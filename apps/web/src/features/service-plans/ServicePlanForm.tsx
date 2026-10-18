@@ -3,7 +3,7 @@ import type {
   ServicePlan,
   UpdateServicePlanRequest,
 } from '@personallife/contracts';
-import type { FormEvent } from 'react';
+import { useMemo, type FormEvent } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
 import { useFocusFirstInvalid } from '../../components/focus.ts';
@@ -13,7 +13,7 @@ import { useFormSubmit } from '../clients/useFormSubmit.ts';
 import { useHydrated } from '../clients/useHydrated.ts';
 import { formatPlainPriceInput } from '../../utils/money.ts';
 import type { FieldErrors } from '../clients/validation.ts';
-import { PERIODS, periodLabel } from './format.ts';
+import { PERIODS, REQUIRED_LABEL, periodLabel } from './format.ts';
 import { readPlanForm, validateCreate, validateUpdate, type PlanFormValues } from './validation.ts';
 
 export type ServicePlanFormProps =
@@ -89,7 +89,10 @@ function DescriptionField({ defaultValue, error }: { defaultValue: string; error
 function PeriodField({ defaultValue, error }: { defaultValue: string; error?: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor="service-plan-period" className="text-sm font-medium text-text">
+      <label
+        htmlFor="service-plan-period"
+        className={`text-sm font-medium text-text ${REQUIRED_LABEL}`}
+      >
         {t('servicePlans.form.period')}
       </label>
       <select
@@ -101,7 +104,7 @@ function PeriodField({ defaultValue, error }: { defaultValue: string; error?: st
         aria-describedby={error ? 'service-plan-period-error' : undefined}
         className={`${FIELD_CLASS} ${error ? 'border-danger' : 'border-border-strong'}`}
       >
-        <option value="">{t('servicePlans.form.periodRequired')}</option>
+        <option value="">{t('servicePlans.form.periodPlaceholder')}</option>
         {PERIODS.map((period) => (
           <option key={period} value={period}>
             {periodLabel(period)}
@@ -153,6 +156,26 @@ function PlanFormFooter({ mode, hydrated, busy, formError, onCancel }: PlanFormF
   );
 }
 
+type FormSubmit = ReturnType<typeof useFormSubmit>;
+
+/**
+ * P2-W20: the 409 `CONFLICT` of a create or a rename is a taken name (unique in the tenant, RN44). Show it
+ * on the name field, not as a general form error.
+ */
+function usePlanErrors(submit: FormSubmit): { fieldErrors: FieldErrors; formError: string | null } {
+  const { fieldErrors, formError, problem } = submit;
+  return useMemo(
+    () =>
+      problem?.code === 'CONFLICT'
+        ? {
+            fieldErrors: { ...fieldErrors, name: t('servicePlans.form.nameTaken') },
+            formError: null,
+          }
+        : { fieldErrors, formError },
+    [fieldErrors, formError, problem],
+  );
+}
+
 /**
  * Create and edit form of a service plan (RN44). Uncontrolled inputs, validation with the contracts schemas
  * on submit, and the price in the pt-BR format ("300,00").
@@ -160,9 +183,9 @@ function PlanFormFooter({ mode, hydrated, busy, formError, onCancel }: PlanFormF
 export function ServicePlanForm(props: ServicePlanFormProps) {
   const hydrated = useHydrated();
   const submit = useFormSubmit(props.telemetry, `ServicePlanForm:${props.mode}`);
-  const formRef = useFocusFirstInvalid(submit.fieldErrors);
+  const { fieldErrors: errors, formError } = usePlanErrors(submit);
+  const formRef = useFocusFirstInvalid(errors);
   const plan = props.mode === 'edit' ? props.plan : null;
-  const errors = submit.fieldErrors;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -201,7 +224,7 @@ export function ServicePlanForm(props: ServicePlanFormProps) {
         mode={props.mode}
         hydrated={hydrated}
         busy={submit.busy}
-        formError={submit.formError}
+        formError={formError}
         onCancel={props.onCancel}
       />
     </form>

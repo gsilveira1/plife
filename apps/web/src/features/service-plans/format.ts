@@ -20,6 +20,24 @@ export function priceLabel(cents: number, period: ServicePlanPeriod): string {
   });
 }
 
+/** "Nenhum cliente neste plano", "1 cliente neste plano", "2 clientes neste plano" (P2-W18). */
+export function clientsCountLabel(count: number): string {
+  if (count === 0) return t('servicePlans.clientsCountNone');
+  if (count === 1) return t('servicePlans.clientsCountOne');
+  return t('servicePlans.clientsCountMany', { count });
+}
+
+/** The text of the status region of the plan list: the number of plans that the list shows (P2-W13). */
+export function resultsLabel(count: number, hasMore: boolean): string {
+  if (hasMore) return t('servicePlans.resultsMore', { count });
+  if (count === 0) return t('servicePlans.resultsNone');
+  if (count === 1) return t('servicePlans.resultsOne');
+  return t('servicePlans.resultsMany', { count });
+}
+
+/** The label class of a required field: the red "*" after the text, as `Input` does. */
+export const REQUIRED_LABEL = "after:ml-0.5 after:text-danger after:content-['*']";
+
 const DAY = new Intl.DateTimeFormat('en-CA', {
   timeZone: CLIENT_SERVICE_PLAN_TIME_ZONE,
   year: 'numeric',

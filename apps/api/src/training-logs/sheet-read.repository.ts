@@ -7,6 +7,7 @@ import type {
   WorkoutExercise,
   WorkoutSheet,
 } from '../generated/prisma/client';
+import { ExerciseMediaReader } from '../exercise-media/exercise-media.reader';
 import { toSheetExerciseDto } from '../exercises/exercise.mapper';
 import type { TenantTx } from '../tenancy/prisma.service';
 
@@ -60,6 +61,8 @@ export function toSheetDto(row: SheetRow): Sheet {
  */
 @Injectable()
 export class SheetReadRepository {
+  constructor(private readonly media: ExerciseMediaReader) {}
+
   /**
    * The ACTIVE sheet of the client (RN08) with the exercises it references, or null (RN18).
    * The caller gives its transaction, so the reads of one use case share one connection (A4).
@@ -78,13 +81,18 @@ export class SheetReadRepository {
     return db.workoutSheet.findUnique({ where: { id: sheetId }, include: SHEET_INCLUDE });
   }
 
+  /**
+   * The exercises of the sheet with their RN38 media (patch 1, section 15.5): one query for the exercises
+   * and one query for the media of all of them, in the tenant transaction of the link session.
+   */
   private async withExercises(db: TenantTx, row: SheetRow): Promise<SheetWithExercises> {
     const ids = [...new Set(row.workouts.flatMap((w) => w.items.map((i) => i.exerciseId)))];
     const exercises: Exercise[] =
       ids.length === 0 ? [] : await db.exercise.findMany({ where: { id: { in: ids } } });
+    const media = await this.media.resolvedByExercise(db, ids);
     return {
       ...toSheetDto(row),
-      exercises: exercises.map(toSheetExerciseDto),
+      exercises: exercises.map((exercise) => toSheetExerciseDto(exercise, media.get(exercise.id))),
     };
   }
 }

@@ -36,10 +36,13 @@ export function toExerciseDto(row: Exercise): ExerciseDto {
 }
 
 /**
- * The exercise item of `SheetWithExercises`. `media` is empty here: the exercise-media API slice gives
- * the RN38 list (`resolveExerciseMedia` of `@personallife/contracts`).
+ * The exercise item of `SheetWithExercises`. `media` is the RN38 list of the exercise, already resolved
+ * by `ExerciseMediaReader.resolvedByExercise` (empty when the exercise has no visible READY media).
  */
-export function toSheetExerciseDto(row: Exercise): SheetExerciseDto {
+export function toSheetExerciseDto(
+  row: Exercise,
+  media: SheetExerciseDto['media'] = [],
+): SheetExerciseDto {
   return {
     id: row.id,
     name: row.name,
@@ -47,7 +50,7 @@ export function toSheetExerciseDto(row: Exercise): SheetExerciseDto {
     primaryMuscles: row.primaryMuscles,
     instructions: row.instructions,
     mediaUrl: row.mediaUrl,
-    media: [],
+    media,
   };
 }
 

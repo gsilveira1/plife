@@ -4,6 +4,9 @@ import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { Clock } from '../common/clock';
 import { ForbiddenError } from '../common/errors/domain-error';
 import type { PlatformConfigService } from '../common/platform-config.service';
+import type { AppConfig } from '../config/app-config';
+import { ExerciseMediaReader } from '../exercise-media/exercise-media.reader';
+import { ExerciseMediaRepository } from '../exercise-media/exercise-media.repository';
 import type { PrismaService, TenantPrisma } from '../tenancy/prisma.service';
 import { strictTenantDb } from '../__tests__/strict-tenant-db';
 import { SheetReadRepository } from './sheet-read.repository';
@@ -33,7 +36,11 @@ function service(db: TenantPrisma) {
   vi.spyOn(clock, 'now').mockReturnValue(NOW);
   return new TrainingLogsService(
     prisma,
-    new SheetReadRepository(),
+    new SheetReadRepository(
+      new ExerciseMediaReader(new ExerciseMediaRepository(), {
+        mediaPublicBaseUrl: 'https://cdn.test/media',
+      } as AppConfig),
+    ),
     new PolicyService(),
     clock,
     {} as PlatformConfigService,

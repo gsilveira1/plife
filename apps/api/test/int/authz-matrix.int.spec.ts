@@ -70,7 +70,12 @@ describe('authorization matrix (section 5.3)', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
-    app = await createTestApp(db);
+    app = await createTestApp(db, {
+      // Slice modules that the orchestrator did not wire into `app.module.ts` yet.
+      modules: async () => [
+        (await import('../../src/service-plans/service-plans.module.js')).ServicePlansModule,
+      ],
+    });
     routes = listRoutes(app.app);
     const trainer = await registerTrainer(app.http, 'matrix');
     const { TokenService } = await import('../../src/auth/token.service.js');
@@ -107,6 +112,24 @@ describe('authorization matrix (section 5.3)', () => {
         `${route.method} ${route.path} (${route.handlerName}) must have exactly one of @Public, @Authenticated, @RequirePermission, @RequireLinkScope`,
       ).toBe(1);
     }
+  });
+
+  /** Expected access decorator of each route of the patch 2 slices (one row for each route). */
+  const EXPECTED_PERMISSIONS: [method: string, path: string, permission: string][] = [
+    ['GET', '/v1/service-plans', 'service-plan:read'],
+    ['POST', '/v1/service-plans', 'service-plan:write'],
+    ['GET', '/v1/service-plans/:id', 'service-plan:read'],
+    ['PATCH', '/v1/service-plans/:id', 'service-plan:write'],
+    ['DELETE', '/v1/service-plans/:id', 'service-plan:write'],
+    ['GET', '/v1/clients/:id/service-plan', 'service-plan:read'],
+    ['PUT', '/v1/clients/:id/service-plan', 'service-plan:write'],
+    ['DELETE', '/v1/clients/:id/service-plan', 'service-plan:write'],
+  ];
+
+  it.each(EXPECTED_PERMISSIONS)('%s %s needs %s', (method, path, permission) => {
+    const route = routes.find((r) => r.method === method && r.path === path);
+    expect(route, `${method} ${path} is not registered`).toBeDefined();
+    expect(route?.permission).toBe(permission);
   });
 
   it('a route without a decorator is denied by the global guard (default deny)', async () => {

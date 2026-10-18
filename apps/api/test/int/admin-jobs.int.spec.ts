@@ -285,6 +285,49 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
     expect(await jobCount()).toBe(before);
   });
 
+  it('finding P2-A4: without dates, the list shows the jobs of the last 7 days only', async () => {
+    const oldId = randomUUID();
+    const queue = 'media.purge-deleted.tenant';
+    await insertJobs([
+      {
+        id: oldId,
+        name: queue,
+        state: 'completed',
+        data: { tenantId: randomUUID(), window: 'old' },
+        createdOn: new Date(Date.now() - 8 * 86_400_000),
+        completedOn: new Date(Date.now() - 8 * 86_400_000),
+      },
+    ]);
+    const ids = async (query: Record<string, string>) =>
+      (
+        await request(app.http).get('/v1/admin/jobs').query(query).set(asAdmin()).expect(200)
+      ).body.items.map((job: { id: string }) => job.id) as string[];
+    expect(await ids({ queue })).not.toContain(oldId);
+    // An explicit range shows the old job. A `to` date alone gives the 7 days before it.
+    const from = new Date(Date.now() - 9 * 86_400_000).toISOString();
+    expect(await ids({ queue, from })).toContain(oldId);
+    const to = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    expect(await ids({ queue, to })).toEqual([oldId]);
+  });
+
+  it('finding P2-A4: the list reads the time index of the job table in order, with no sort', async () => {
+    const session = await db.ownerPool.connect();
+    try {
+      await session.query('SET enable_seqscan = off');
+      const plan = await session.query<{ 'QUERY PLAN': string }>(
+        `EXPLAIN SELECT id FROM pgboss.job
+         WHERE name IN ('auth.mail', 'media.process') AND created_on >= $1::timestamptz
+         ORDER BY created_on DESC, id DESC LIMIT 21`,
+        [new Date(Date.now() - 7 * 86_400_000)],
+      );
+      const text = plan.rows.map((row) => row['QUERY PLAN']).join('\n');
+      expect(text).toMatch(/Index Scan using job_common_created_on_id_idx/);
+      expect(text).not.toMatch(/Sort/);
+    } finally {
+      session.release();
+    }
+  });
+
   it('gives the detail with the redaction at all depths and the size limit', async () => {
     const failed = await request(app.http)
       .get(`/v1/admin/jobs/${QUEUE}/${ids.failed}`)

@@ -8,6 +8,38 @@ const BASE_ENV = {
   PUBLIC_WEB_URL: 'http://localhost:4321',
   ENCRYPTION_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
 };
+const PRODUCTION = { ...BASE_ENV, NODE_ENV: 'production', MEDIA_ENABLED: 'false' };
+
+describe('loadConfig: MAIL_LOG_LINKS (P2-A2)', () => {
+  it('is off by default, and the links go to the log outside production', () => {
+    expect(loadConfig({ ...BASE_ENV }).mailLogLinks).toBe(true);
+    expect(loadConfig({ ...PRODUCTION }).mailLogLinks).toBe(false);
+  });
+
+  it('a preview in production mode can write the links to the log', () => {
+    const config = loadConfig({
+      ...PRODUCTION,
+      MAIL_LOG_LINKS: 'true',
+      OTEL_RESOURCE_ATTRIBUTES: 'service.version=1,deployment.environment=preview',
+    });
+    expect(config.deploymentEnvironment).toBe('preview');
+    expect(config.mailLogLinks).toBe(true);
+  });
+
+  it.each([
+    ['production', 'deployment.environment=production'],
+    ['staging', 'deployment.environment=staging'],
+    ['an unknown environment', 'service.version=1'],
+  ])('refuses MAIL_LOG_LINKS=true in %s', (_name, attributes) => {
+    expect(() =>
+      loadConfig({ ...PRODUCTION, MAIL_LOG_LINKS: 'true', OTEL_RESOURCE_ATTRIBUTES: attributes }),
+    ).toThrow(/MAIL_LOG_LINKS/);
+  });
+
+  it('refuses MAIL_LOG_LINKS=true in production without OTEL_RESOURCE_ATTRIBUTES', () => {
+    expect(() => loadConfig({ ...PRODUCTION, MAIL_LOG_LINKS: 'true' })).toThrow(/MAIL_LOG_LINKS/);
+  });
+});
 
 describe('loadConfig: the limits of the auth e-mails (P2-S3)', () => {
   it('has safe defaults outside the tests', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { focusProgrammatically } from '../../components/focus.ts';
 import { t } from '../../i18n/index.ts';
 
@@ -17,7 +17,8 @@ export interface AuthCardProps {
 /** Centered card of the public auth pages. */
 export function AuthCard({ title, subtitle, children, footer, focusTitle = false }: AuthCardProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
+  // A layout effect: the focus moves at the commit of the new view, before the browser paints it.
+  useLayoutEffect(() => {
     if (focusTitle) focusProgrammatically(titleRef.current);
   }, [focusTitle]);
   return (

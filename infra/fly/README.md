@@ -63,14 +63,28 @@ The entrypoint refuses to start the production database without the WAL-G secret
 | `GRAFANA_OTLP_ENDPOINT` | OTLP gateway of the Grafana Cloud stack. |
 | `GRAFANA_OTLP_AUTH`     | Base64 of `<instance id>:<API token>`.   |
 
+### `personallife-web` (no secrets, `[env]` of `fly.web.toml`)
+
+The web container builds its Content-Security-Policy from these variables. `infra/docker/nginx-require-env.sh` checks them at start. The container does not start when a value is not a list of origins (`https://<host>[:<port>]`, lower case, no path).
+
+| Variable                    | Value                                                                                                                                   |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `CSP_MEDIA_SRC`             | The origin of `MEDIA_PUBLIC_BASE_URL` of the API (the CDN of `media-public`). Goes into `img-src`, `media-src`, and `connect-src`.      |
+| `CSP_UPLOAD_SRC`            | The origin of the signed upload URLs (`S3_ENDPOINT` of the API, for example `https://fly.storage.tigris.dev`). Goes into `connect-src`. |
+| `CSP_REQUIRE_MEDIA_ORIGINS` | `true` in production: an empty `CSP_MEDIA_SRC` or `CSP_UPLOAD_SRC` stops the container.                                                 |
+| `CSP_CONNECT_SRC`           | Optional. Other origins for `connect-src` (for example an OTLP endpoint).                                                               |
+
+The committed values use the example domain `personallife.com.br`. Change them when the domain is decided (architecture section 14). `tests/infra` renders the header and checks the directives.
+
 ### GitHub Actions
 
-| Secret or variable                               | Use                                                                                                        |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `FLY_API_TOKEN` (secret)                         | Deploy token of the Fly organization. When it is absent, the preview and deploy jobs skip with a log line. |
-| `FLY_ORG` (variable)                             | Name of the Fly organization. Default `personal`.                                                          |
-| `STAGING_API_URL`, `STAGING_WEB_URL` (variables) | URLs of the staging apps for the nightly tests.                                                            |
-| `K6_LOGIN_EMAIL`, `K6_LOGIN_PASSWORD` (secrets)  | A trainer account on staging for the load tests.                                                           |
+| Secret or variable                                            | Use                                                                                                           |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `FLY_API_TOKEN` (secret)                                      | Deploy token of the Fly organization. When it is absent, the preview and deploy jobs skip with a log line.    |
+| `FLY_ORG` (variable)                                          | Name of the Fly organization. Default `personal`.                                                             |
+| `STAGING_API_URL`, `STAGING_WEB_URL` (variables)              | URLs of the staging apps for the nightly tests.                                                               |
+| `STAGING_CSP_MEDIA_SRC`, `STAGING_CSP_UPLOAD_SRC` (variables) | Optional. The CSP media origins of staging. When they are not set, staging uses the values of `fly.web.toml`. |
+| `K6_LOGIN_EMAIL`, `K6_LOGIN_PASSWORD` (secrets)               | A trainer account on staging for the load tests.                                                              |
 
 ## 3. First deploy
 

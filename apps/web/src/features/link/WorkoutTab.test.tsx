@@ -77,6 +77,7 @@ const sheet: LinkSheetResponse['sheet'] = {
       primaryMuscles: ['CHEST'],
       instructions: ['Deite no banco.'],
       mediaUrl: null,
+      media: [],
     },
     {
       id: EX2,
@@ -85,6 +86,7 @@ const sheet: LinkSheetResponse['sheet'] = {
       primaryMuscles: ['QUADRICEPS'],
       instructions: [],
       mediaUrl: null,
+      media: [],
     },
   ],
 };

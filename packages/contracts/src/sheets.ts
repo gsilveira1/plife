@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CursorQuery, isoDate, isoDateTime, page, uuid, Versioned } from './common.js';
 import { SheetStatus } from './enums.js';
+import { ResolvedExerciseMedia } from './exercise-media.js';
 import { Exercise } from './exercises.js';
 
 export const WorkoutExerciseInput = z.object({
@@ -92,6 +93,12 @@ export const SheetWithExercises = Sheet.extend({
       primaryMuscles: true,
       instructions: true,
       mediaUrl: true,
+    }).extend({
+      /**
+       * Additive (patch 1, RN38, section 15.5): the READY media that the client sees, already resolved.
+       * An old PWA ignores the field. A cached sheet without the field parses to an empty list.
+       */
+      media: z.array(ResolvedExerciseMedia).default([]),
     }),
   ),
 });

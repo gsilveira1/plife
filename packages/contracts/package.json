@@ -78,6 +78,11 @@
       "import": "./dist/exercise-mapping.js",
       "default": "./dist/exercise-mapping.js"
     },
+    "./exercise-media": {
+      "types": "./dist/exercise-media.d.ts",
+      "import": "./dist/exercise-media.js",
+      "default": "./dist/exercise-media.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

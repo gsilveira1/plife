@@ -6,6 +6,7 @@ export * from './clients.js';
 export * from './anamnesis.js';
 export * from './assessments.js';
 export * from './exercises.js';
+export * from './exercise-media.js';
 export * from './sheets.js';
 export * from './links.js';
 export * from './training-logs.js';

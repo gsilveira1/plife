@@ -9,6 +9,7 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
 import { NotFoundError } from '../common/errors/domain-error';
+import { optionalExerciseFields } from '../exercises/exercise.mapper';
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import type { Prisma } from '../generated/prisma/client';
@@ -62,6 +63,7 @@ export class ExerciseLibraryService {
       secondaryMuscles: input.secondaryMuscles,
       instructions: input.instructions,
       mediaUrl: input.mediaUrl ?? null,
+      ...optionalExerciseFields(input),
       ...(input.active === undefined ? {} : { active: input.active }),
     };
   }

@@ -7,6 +7,7 @@ import type {
   WorkoutExercise,
   WorkoutSheet,
 } from '../generated/prisma/client';
+import { toSheetExerciseDto } from '../exercises/exercise.mapper';
 import type { TenantTx } from '../tenancy/prisma.service';
 
 /** Sheet row with its workouts and items, as the session rules need it. */
@@ -83,14 +84,7 @@ export class SheetReadRepository {
       ids.length === 0 ? [] : await db.exercise.findMany({ where: { id: { in: ids } } });
     return {
       ...toSheetDto(row),
-      exercises: exercises.map((e) => ({
-        id: e.id,
-        name: e.name,
-        equipment: e.equipment,
-        primaryMuscles: e.primaryMuscles,
-        instructions: e.instructions,
-        mediaUrl: e.mediaUrl,
-      })),
+      exercises: exercises.map(toSheetExerciseDto),
     };
   }
 }

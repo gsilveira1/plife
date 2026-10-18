@@ -1,5 +1,12 @@
-import type { Exercise as ExerciseDto } from '@personallife/contracts';
+import type {
+  Exercise as ExerciseDto,
+  SaveExerciseRequest,
+  SheetWithExercises,
+} from '@personallife/contracts';
 import type { Exercise } from '../generated/prisma/client';
+
+/** One exercise of a sheet, as the trainer area and the client page get it. */
+export type SheetExerciseDto = SheetWithExercises['exercises'][number];
 
 export function toExerciseDto(row: Exercise): ExerciseDto {
   return {
@@ -15,9 +22,44 @@ export function toExerciseDto(row: Exercise): ExerciseDto {
     secondaryMuscles: row.secondaryMuscles,
     instructions: row.instructions,
     mediaUrl: row.mediaUrl,
+    nameEn: row.nameEn,
+    tips: row.tips,
+    tags: row.tags,
+    met: row.met === null ? null : row.met.toNumber(),
+    isUnilateral: row.isUnilateral,
     source: row.source,
     sourceId: row.sourceId,
     active: row.active,
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/**
+ * The exercise item of `SheetWithExercises`. `media` is empty here: the exercise-media API slice gives
+ * the RN38 list (`resolveExerciseMedia` of `@personallife/contracts`).
+ */
+export function toSheetExerciseDto(row: Exercise): SheetExerciseDto {
+  return {
+    id: row.id,
+    name: row.name,
+    equipment: row.equipment,
+    primaryMuscles: row.primaryMuscles,
+    instructions: row.instructions,
+    mediaUrl: row.mediaUrl,
+    media: [],
+  };
+}
+
+/**
+ * The patch 1 fields of a save request (tips, tags, isUnilateral). A field that the request does not
+ * send is not in the result, so an update keeps the stored value.
+ */
+export function optionalExerciseFields(
+  input: SaveExerciseRequest,
+): Partial<Pick<Exercise, 'tips' | 'tags' | 'isUnilateral'>> {
+  return {
+    ...(input.tips === undefined ? {} : { tips: input.tips }),
+    ...(input.tags === undefined ? {} : { tags: input.tags }),
+    ...(input.isUnilateral === undefined ? {} : { isUnilateral: input.isUnilateral }),
   };
 }

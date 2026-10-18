@@ -28,6 +28,16 @@ describe('authz catalogue', () => {
     expect(trainer.has('tenant:manage')).toBe(false);
   });
 
+  it('RN39: gives exercise-media:write to TENANT_OWNER and TRAINER, and not to the platform roles', () => {
+    expect(isPermission('exercise-media:write')).toBe(true);
+    expect(SYSTEM_ROLES.TENANT_OWNER.permissions).toContain('exercise-media:write');
+    expect(SYSTEM_ROLES.TRAINER.permissions).toContain('exercise-media:write');
+    expect(SYSTEM_ROLES.PLATFORM_ADMIN.permissions).not.toContain('exercise-media:write');
+    expect(SYSTEM_ROLES.PLATFORM_SUPPORT.permissions).not.toContain('exercise-media:write');
+    // The platform library uses its own permission (RN39).
+    expect(SYSTEM_ROLES.PLATFORM_ADMIN.permissions).toContain('platform:exercise-library:manage');
+  });
+
   it('treats tenant scope as a superset of own scope', () => {
     expect(hasPermission(['client:read:tenant'], 'client:read:own')).toBe(true);
     expect(hasPermission(['client:read:own'], 'client:read:tenant')).toBe(false);

@@ -23,6 +23,8 @@ export const PERMISSIONS = [
   // exercises (tenant library)
   'exercise:read',
   'exercise:write',
+  // exercise media (patch 1, RN39): upload, reorder, and remove the tenant media of an exercise
+  'exercise-media:write',
   // workout sheets
   'sheet:read',
   'sheet:write',

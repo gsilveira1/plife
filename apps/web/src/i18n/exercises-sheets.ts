@@ -229,6 +229,7 @@ export const exercisesSheets = {
         PUSH: 'Empurrar',
         PULL: 'Puxar',
         STATIC: 'Estático',
+        DYNAMIC: 'Dinâmico',
       },
       mechanic: {
         COMPOUND: 'Composto',

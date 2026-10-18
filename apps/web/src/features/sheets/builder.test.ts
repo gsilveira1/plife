@@ -186,6 +186,7 @@ describe('builder reducer', () => {
           primaryMuscles: [],
           instructions: [],
           mediaUrl: null,
+          media: [],
         },
       ],
     };

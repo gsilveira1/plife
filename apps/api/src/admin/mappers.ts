@@ -13,6 +13,7 @@ import type {
   Role,
   User,
 } from '../generated/prisma/client';
+import { toExerciseDto } from '../exercises/exercise.mapper';
 
 type MembershipWithRole = Membership & { role: Pick<Role, 'key' | 'scope'> };
 
@@ -50,25 +51,9 @@ export function toTenantMember(
   };
 }
 
+/** The admin console uses the same exercise DTO as the tenant library. */
 export function toExercise(row: ExerciseRow): Exercise {
-  return {
-    id: row.id,
-    tenantId: row.tenantId,
-    name: row.name,
-    category: row.category,
-    level: row.level,
-    force: row.force,
-    mechanic: row.mechanic,
-    equipment: row.equipment,
-    primaryMuscles: row.primaryMuscles,
-    secondaryMuscles: row.secondaryMuscles,
-    instructions: row.instructions,
-    mediaUrl: row.mediaUrl,
-    source: row.source,
-    sourceId: row.sourceId,
-    active: row.active,
-    updatedAt: row.updatedAt.toISOString(),
-  };
+  return toExerciseDto(row);
 }
 
 export function toAuditEntry(row: AuditLog): AuditEntry {

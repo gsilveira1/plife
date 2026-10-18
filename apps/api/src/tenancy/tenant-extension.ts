@@ -30,6 +30,7 @@ export const PLATFORM_OR_TENANT_MODELS: ReadonlySet<string> = new Set([
   'Role',
   'Membership',
   'Exercise',
+  'ExerciseMedia',
   'AnamnesisTemplate',
   'AuditLog',
   'IdempotencyKey',

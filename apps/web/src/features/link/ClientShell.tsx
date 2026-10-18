@@ -8,9 +8,12 @@ import { discard, flush } from '../../offline/outbox.ts';
 import type { Container } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
 import { useLinkSession, useSync } from '../../app/hooks.ts';
+import { OfflineMediaNotice } from '../exercise-media/offline/OfflineMediaNotice.tsx';
+import { useMediaPredownload } from '../exercise-media/offline/useMediaPredownload.ts';
 import { clearLinkCaches } from './cache.ts';
 import { HistoryTab } from './HistoryTab.tsx';
 import { InstallHint } from './InstallHint.tsx';
+import { usePersistAfterInstall } from './usePersistAfterInstall.ts';
 import { linkSheetQueryKey, useLinkSheet } from './useLinkSheet.ts';
 import { WorkoutTab } from './WorkoutTab.tsx';
 
@@ -53,6 +56,14 @@ export function ClientShell({ container, token }: ClientShellProps) {
   const [pathname, setPathname] = useState<ClientTab>('/');
   const lastSyncAt = useSync((s) => s.lastSyncAt);
   const lastSent = useSync((s) => s.lastResult?.sent ?? 0);
+  // Section 15.5: the media of the active sheet goes to the offline cache in the background.
+  const media = useMediaPredownload({
+    sheet: sheet.data?.sheet ?? null,
+    workoutOfDayId: sheet.data?.nextWorkoutId ?? null,
+    online: sync.online,
+    telemetry: container.telemetry,
+  });
+  usePersistAfterInstall(container.telemetry);
 
   // Stale sheet after a sync (section 6.3): a flush that sent writes refreshes the sheet and the history.
   useEffect(() => {
@@ -145,9 +156,18 @@ export function ClientShell({ container, token }: ClientShellProps) {
             body={t('link.noActiveSheetBody')}
           />
         )}
+        {sheet.data && sheet.data.sheet !== null && visibleTab === '/' && (
+          <OfflineMediaNotice state={media.state} onDownloadAll={media.downloadAll} />
+        )}
         {sheet.data && sheet.data.sheet !== null && (
           <TabContent tab={visibleTab} container={container} token={token} />
         )}
+        <footer className="mt-auto pt-4 text-center text-xs text-text-muted">
+          {/* A new tab: the running workout of this page stays open (section 8.3 credit). */}
+          <a href="/sobre" target="_blank" rel="noopener" className="underline">
+            {t('media.about')}
+          </a>
+        </footer>
       </main>
       <NavBar
         items={items}

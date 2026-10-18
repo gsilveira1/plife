@@ -4,6 +4,11 @@ import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import pwa from '@vite-pwa/astro';
 import { spaFallbackPath } from './src/utils/spaFallback.ts';
+import {
+  MEDIA_CACHE_MAX_ENTRIES,
+  MEDIA_CACHE_NAME,
+  MEDIA_URL_PATTERN,
+} from './src/features/exercise-media/offline/config.ts';
 
 // Astro does not copy `.env` into `process.env` for this file; variables already in the environment win.
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -79,12 +84,29 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\/v1\/exercises(\/|\?|$)/,
+            // The media routes of an exercise are not cached: the status poll must see the server.
+            urlPattern: /\/v1\/exercises(?:\?|$|\/(?![^/?]+\/media(?:[/?]|$)))/,
             handler: 'StaleWhileRevalidate',
             method: 'GET',
             options: {
               cacheName: 'exercises',
               expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
+          {
+            // Exercise media of the public bucket (section 15.5). It comes before the generic media route.
+            // The page pre-downloads into the same cache (`features/exercise-media/offline`).
+            // Only full 200 responses are stored; `rangeRequests` slices them into 206 responses, so
+            // Safari plays a video from the cache. The 300 MB limit is kept by the page planner, because
+            // the ExpirationPlugin has only an entry limit.
+            urlPattern: MEDIA_URL_PATTERN,
+            handler: 'CacheFirst',
+            method: 'GET',
+            options: {
+              cacheName: MEDIA_CACHE_NAME,
+              expiration: { maxEntries: MEDIA_CACHE_MAX_ENTRIES, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+              rangeRequests: true,
             },
           },
           {

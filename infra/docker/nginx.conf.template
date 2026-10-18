@@ -81,6 +81,17 @@ server {
     try_files $uri /l/index.html;
   }
 
+  # P2-S2 (patch 2, wave C): the pages of the e-mail links. The token is in the fragment of the link
+  # (#token=), which the browser never sends. For an old link with ?token= (supported for one release),
+  # nginx writes no access log line, and the page sends no Referer and is never stored.
+  location ~ ^/(confirm-registration|reset-password)(/|/index\.html)?$ {
+    access_log off;
+    include /etc/nginx/conf.d/snippets/security-headers.conf;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Cache-Control "no-store" always;
+    try_files $uri $uri/ =404;
+  }
+
   location = /app { return 301 /app/; }
   location = /admin { return 301 /admin/; }
 

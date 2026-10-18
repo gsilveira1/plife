@@ -1,5 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
 import { formatDuration, t, tError } from './index.ts';
+import { ptBR } from './pt-BR.ts';
+
+function leaves(value: unknown, path = ''): [string, string][] {
+  if (typeof value === 'string') return [[path, value]];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, child]) =>
+    leaves(child, path ? `${path}.${key}` : key),
+  );
+}
+
+describe('pt-BR terms (HITL decision, patch 2 wave C)', () => {
+  it('names the jobs panel "Tarefas" and the CORE body part "Abdômen e lombar"', () => {
+    expect(t('adminConsole.jobsNav')).toBe('Tarefas');
+    expect(t('adminConsole.jobsTitle')).toBe('Tarefas agendadas');
+    expect(t('sheets.enums.bodyPart.CORE')).toBe('Abdômen e lombar');
+  });
+
+  it('shows no "pg-boss" and no "Core" in a visible text', () => {
+    const found = leaves(ptBR).filter(([, text]) => /pg-boss|\bCore\b/.test(text));
+    expect(found).toEqual([]);
+  });
+});
 
 describe('t()', () => {
   it('returns the pt-BR text of a key', () => {

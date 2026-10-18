@@ -9,6 +9,13 @@
 #   DATABASE_URL_ADMIN     same role as DATABASE_URL_MIGRATE
 #   JWT_PRIVATE_KEY, JWT_PUBLIC_KEY (RS256 PEM, one line with \n), JWT_ISSUER, ENCRYPTION_MASTER_KEY
 #   SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD (only for the first seed)
+#   Exercise media (patch 1): S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (Tigris). The bucket names and the CDN URL
+#   go in [env] or in secrets: S3_BUCKET, MEDIA_RAW_BUCKET, MEDIA_PUBLIC_BUCKET, MEDIA_PUBLIC_BASE_URL.
+#
+# Process groups (section 15.3): one image, two commands.
+#   app     the API. It runs the scheduled tenant jobs (JOBS_ROLE=api) and serves HTTP.
+#   worker  the media worker (`media.process` and the media sweeps, sharp + ffmpeg). It always uses the role
+#           `worker`, so the shared JOBS_ROLE=api does not apply to it. No HTTP service, no public port.
 
 app = "personallife-api"
 primary_region = "gru"
@@ -18,6 +25,10 @@ kill_timeout = "30s"
 
 [build]
   dockerfile = "infra/docker/api.Dockerfile"
+
+[processes]
+  app = "node dist/main.js"
+  worker = "node dist/worker.js"
 
 [deploy]
   # Runs in a temporary machine with the secrets of the app before the new version is released.
@@ -37,6 +48,8 @@ kill_timeout = "30s"
   OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
   OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=production"
   LOG_LEVEL = "info"
+  # Patch 1: the API process does not run the media jobs; the process group `worker` runs them.
+  JOBS_ROLE = "api"
 
 [http_service]
   internal_port = 3000
@@ -69,3 +82,11 @@ kill_timeout = "30s"
 [[vm]]
   size = "shared-cpu-1x"
   memory = "512mb"
+  processes = ["app"]
+
+# The worker converts video with ffmpeg (MEDIA_FFMPEG_MEMORY_MB = 1024 of virtual memory for each process).
+# One worker machine is enough at the start; scale with `flyctl scale count worker=2`.
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "1gb"
+  processes = ["worker"]

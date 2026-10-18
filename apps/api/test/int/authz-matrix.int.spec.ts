@@ -171,6 +171,29 @@ describe('authorization matrix (section 5.3)', () => {
     expect(results.length).toBe(permissionRoutes.length * 4);
   });
 
+  it('patch 2 (section 16.3): the jobs panel routes carry the jobs permissions of PLATFORM_ADMIN only', () => {
+    const expected: Record<string, string> = {
+      'GET /v1/admin/jobs/overview': 'platform:jobs:read',
+      'GET /v1/admin/jobs': 'platform:jobs:read',
+      'GET /v1/admin/jobs/:queue/:id': 'platform:jobs:read',
+      'POST /v1/admin/jobs/run': 'platform:jobs:manage',
+      'POST /v1/admin/jobs/:queue/:id/retry': 'platform:jobs:manage',
+      'POST /v1/admin/jobs/:queue/:id/cancel': 'platform:jobs:manage',
+    };
+    const actual = Object.fromEntries(
+      routes
+        .filter((route) => route.path.startsWith('/v1/admin/jobs'))
+        .map((route) => [`${route.method} ${route.path}`, route.permission]),
+    );
+    expect(actual).toEqual(expected);
+    for (const permission of ['platform:jobs:read', 'platform:jobs:manage'] as const) {
+      const holders = (Object.keys(SYSTEM_ROLES) as SystemRoleKey[]).filter((key) =>
+        hasPermission(SYSTEM_ROLES[key].permissions, permission),
+      );
+      expect(holders, permission).toEqual(['PLATFORM_ADMIN']);
+    }
+  });
+
   it('link scope routes reject a user token and public routes need nothing', async () => {
     for (const route of routes.filter((r) => r.linkScope !== undefined)) {
       const response = await request(app.http)

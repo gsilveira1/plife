@@ -47,6 +47,16 @@ describe('ServicePlanPolicy (section 16.1, client rule of section 5.3)', () => {
     expect(ServicePlanPolicy.canWriteClientPlan(plansOnly, { trainerId: 'u1' })).toBe(false);
   });
 
+  it('needs `client:write` to write the plan of a client (P2-S7)', () => {
+    const noClientWrite = user(['client:read:tenant', 'service-plan:read', 'service-plan:write']);
+    expect(ServicePlanPolicy.canReadClientPlan(noClientWrite, { trainerId: 'other' })).toBe(true);
+    expect(ServicePlanPolicy.canWriteClientPlan(noClientWrite, { trainerId: 'other' })).toBe(false);
+    expect(ServicePlanPolicy.canWriteClientPlan(noClientWrite, { trainerId: 'u1' })).toBe(false);
+    expect(() =>
+      new ServicePlanPolicy().requireClientPlanWrite(noClientWrite, { trainerId: 'u1' }),
+    ).toThrow(ForbiddenError);
+  });
+
   it('throws 403 FORBIDDEN through the require methods', () => {
     const policy = new ServicePlanPolicy();
     const trainer = user(TRAINER);

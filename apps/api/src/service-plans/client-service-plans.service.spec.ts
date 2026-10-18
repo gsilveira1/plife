@@ -40,7 +40,7 @@ class FixedClock extends Clock {
 function setup(options: { owner?: string; now?: Date } = {}) {
   const { prisma, tx } = fakePrisma();
   const repository = {
-    findById: vi.fn(async (): Promise<ServicePlan | null> =>
+    findForShare: vi.fn(async (): Promise<ServicePlan | null> =>
       planRow({ id: OTHER_PLAN, priceCents: 50_000, period: 'QUARTERLY' }),
     ),
     findCurrent: vi.fn(async (): Promise<ClientPlanRow | null> => periodRow()),
@@ -67,11 +67,11 @@ describe('ClientServicePlansService', () => {
   describe('assign (RN45, RN46)', () => {
     it('ends the current plan on the start and copies the price and the period of the plan', async () => {
       const { service, repository, audit, tx } = setup();
-      await service.assign(trainer, CLIENT, { planId: OTHER_PLAN, startsOn: '2026-10-20' });
+      await service.assign(trainer, CLIENT, { planId: OTHER_PLAN, startsOn: '2026-10-15' });
       expect(repository.endPeriod).toHaveBeenCalledWith(
         tx,
         periodRow().id,
-        new Date('2026-10-20T00:00:00.000Z'),
+        new Date('2026-10-15T00:00:00.000Z'),
       );
       expect(repository.insertPeriod).toHaveBeenCalledWith(tx, {
         tenantId: trainer.tenantId,
@@ -79,7 +79,7 @@ describe('ClientServicePlansService', () => {
         planId: OTHER_PLAN,
         priceCents: 50_000,
         period: 'QUARTERLY',
-        startsOn: new Date('2026-10-20T00:00:00.000Z'),
+        startsOn: new Date('2026-10-15T00:00:00.000Z'),
         assignedById: TRAINER,
       });
       expect(audit.record).toHaveBeenCalledWith(
@@ -100,9 +100,36 @@ describe('ClientServicePlansService', () => {
       );
     });
 
+    it('refuses a start after today in America/Sao_Paulo (P2-A1) and changes nothing', async () => {
+      // 01:00 UTC on 2026-10-19 is still 2026-10-18 in Sao Paulo, so 2026-10-19 is in the future.
+      const { service, repository, audit } = setup({ now: new Date('2026-10-19T01:00:00.000Z') });
+      await expect(
+        service.assign(trainer, CLIENT, { planId: OTHER_PLAN, startsOn: '2026-10-19' }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+      expect(repository.endPeriod).not.toHaveBeenCalled();
+      expect(repository.insertPeriod).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it('refuses a new date for the same plan with the same copies (P2-A6)', async () => {
+      const { service, repository } = setup();
+      repository.findForShare.mockResolvedValueOnce(planRow());
+      await expect(
+        service.assign(trainer, CLIENT, { planId: PLAN, startsOn: '2026-10-01' }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(repository.endPeriod).not.toHaveBeenCalled();
+      expect(repository.insertPeriod).not.toHaveBeenCalled();
+    });
+
+    it('reads the plan with a share lock in the transaction (P2-A7, RN46)', async () => {
+      const { service, repository, tx } = setup();
+      await service.assign(trainer, CLIENT, { planId: OTHER_PLAN });
+      expect(repository.findForShare).toHaveBeenCalledWith(tx, OTHER_PLAN);
+    });
+
     it('refuses an inactive plan with 409 SERVICE_PLAN_INACTIVE and changes nothing', async () => {
       const { service, repository } = setup();
-      repository.findById.mockResolvedValueOnce(planRow({ id: OTHER_PLAN, active: false }));
+      repository.findForShare.mockResolvedValueOnce(planRow({ id: OTHER_PLAN, active: false }));
       await expect(service.assign(trainer, CLIENT, { planId: OTHER_PLAN })).rejects.toMatchObject({
         code: 'SERVICE_PLAN_INACTIVE',
         status: 409,
@@ -113,7 +140,7 @@ describe('ClientServicePlansService', () => {
 
     it('answers 404 for a plan that the tenant does not have', async () => {
       const { service, repository } = setup();
-      repository.findById.mockResolvedValueOnce(null);
+      repository.findForShare.mockResolvedValueOnce(null);
       await expect(service.assign(trainer, CLIENT, { planId: OTHER_PLAN })).rejects.toBeInstanceOf(
         NotFoundError,
       );
@@ -129,7 +156,7 @@ describe('ClientServicePlansService', () => {
 
     it('changes nothing for the same plan with the same copies', async () => {
       const { service, repository, audit } = setup();
-      repository.findById.mockResolvedValueOnce(planRow());
+      repository.findForShare.mockResolvedValueOnce(planRow());
       const history = await service.assign(trainer, CLIENT, { planId: PLAN });
       expect(history.current?.planId).toBe(PLAN);
       expect(repository.insertPeriod).not.toHaveBeenCalled();
@@ -141,7 +168,7 @@ describe('ClientServicePlansService', () => {
       await expect(service.assign(trainer, CLIENT, { planId: OTHER_PLAN })).rejects.toBeInstanceOf(
         ForbiddenError,
       );
-      expect(repository.findById).not.toHaveBeenCalled();
+      expect(repository.findForShare).not.toHaveBeenCalled();
     });
 
     it('maps the unique violation of the current plan index to 409 CONFLICT', async () => {

@@ -3,8 +3,12 @@ import { metrics } from '@opentelemetry/api';
 import type { TenantPrisma } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 
-/** Sections of `ClientExport` that other modules fill (anamnesis, assessments, sheets, training logs). */
-export type ClientExportSection = 'anamneses' | 'assessments' | 'sheets' | 'sessions';
+/**
+ * Sections of `ClientExport` that other modules fill (anamnesis, assessments, sheets, training logs, and
+ * the service plans of patch 2).
+ */
+export type ClientExportSection =
+  'anamneses' | 'assessments' | 'sheets' | 'sessions' | 'servicePlans';
 
 /** Every section must have a contributor. A section without one is reported as failed, not as empty. */
 export const CLIENT_EXPORT_SECTIONS: readonly ClientExportSection[] = [
@@ -12,6 +16,7 @@ export const CLIENT_EXPORT_SECTIONS: readonly ClientExportSection[] = [
   'assessments',
   'sheets',
   'sessions',
+  'servicePlans',
 ];
 
 const failedSectionCounter = metrics
@@ -79,6 +84,7 @@ export class ClientExportRegistry {
       assessments: [],
       sheets: [],
       sessions: [],
+      servicePlans: [],
     };
     const failedSections: ClientExportSection[] = [];
     for (const contributor of this.contributors) {

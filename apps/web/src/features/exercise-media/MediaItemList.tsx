@@ -1,5 +1,5 @@
 import type { ExerciseMedia } from '@personallife/contracts';
-import { useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { t } from '../../i18n/index.ts';
 import { cn } from '../../utils/cn.ts';
@@ -52,6 +52,30 @@ export function MediaItemList({
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const editable = onMove !== undefined && onRemove !== undefined;
+  const listRef = useRef<HTMLOListElement>(null);
+  /** R-W4: the item and the direction of the last keyboard move. Its row gets the focus back. */
+  const moved = useRef<{ id: string; direction: 'up' | 'down' } | null>(null);
+
+  // React moves the row in the DOM, and the pressed button can become disabled (first or last
+  // position): both lose the focus. Focus the same button of the moved row, else the other one.
+  useEffect(() => {
+    const target = moved.current;
+    if (!target) return;
+    moved.current = null;
+    const row = listRef.current?.querySelector(`[data-media-id="${target.id}"]`);
+    const other = target.direction === 'up' ? 'down' : 'up';
+    const same = row?.querySelector<HTMLButtonElement>(`[data-move="${target.direction}"]`);
+    const next =
+      same && !same.disabled
+        ? same
+        : row?.querySelector<HTMLButtonElement>(`[data-move="${other}"]`);
+    next?.focus();
+  }, [items]);
+
+  const moveByKey = (id: string, from: number, direction: 'up' | 'down') => {
+    moved.current = { id, direction };
+    onMove?.(from, direction === 'up' ? from - 1 : from + 1);
+  };
 
   const drop = (event: DragEvent<HTMLLIElement>, to: number) => {
     event.preventDefault();
@@ -60,7 +84,7 @@ export function MediaItemList({
   };
 
   return (
-    <ol className="flex flex-col gap-2">
+    <ol ref={listRef} className="flex flex-col gap-2">
       {items.map((item, index) => {
         const position = index + 1;
         const label = t('media.itemLabel', { position, kind: kindLabel(item.kind) });
@@ -92,16 +116,18 @@ export function MediaItemList({
                   <Button
                     variant="ghost"
                     aria-label={t('media.moveUp', { position })}
+                    data-move="up"
                     disabled={index === 0}
-                    onClick={() => onMove(index, index - 1)}
+                    onClick={() => moveByKey(item.id, index, 'up')}
                   >
                     ↑
                   </Button>
                   <Button
                     variant="ghost"
                     aria-label={t('media.moveDown', { position })}
+                    data-move="down"
                     disabled={index === items.length - 1}
-                    onClick={() => onMove(index, index + 1)}
+                    onClick={() => moveByKey(item.id, index, 'down')}
                   >
                     ↓
                   </Button>

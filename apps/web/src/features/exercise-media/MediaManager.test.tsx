@@ -328,6 +328,34 @@ describe('MediaManager: YouTube, reorder, and remove', () => {
     expect(await screen.findByText('Mídia movida para a posição 2.')).toBeInTheDocument();
   });
 
+  it('keeps the focus on the moved item after a keyboard move (R-W4)', async () => {
+    const a = trainerMedia(imageMedia('a', { position: 0 }));
+    const b = trainerMedia(imageMedia('b', { position: 1 }));
+    const c = trainerMedia(imageMedia('c', { position: 2 }));
+    lists = [listOf([a, b, c])];
+    scriptGets();
+    // The server keeps the order of the request.
+    http.put.mockImplementation(async (_path: string, body: { ids: string[] }) => {
+      const byId = new Map([a, b, c].map((item) => [item.id, item]));
+      lists = [listOf(body.ids.map((id, position) => ({ ...byId.get(id)!, position })))];
+    });
+    renderManager();
+    await screen.findByRole('list');
+    const row = (id: string) => document.querySelector(`[data-media-id="${id}"]`)!;
+    // Down from position 1: the item is at position 2, and its down button stays enabled.
+    await userEvent.click(screen.getByRole('button', { name: 'Mover mídia 1 para baixo' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Mover mídia 2 para baixo' })).toHaveFocus(),
+    );
+    expect(row(a.id)).toContainElement(document.activeElement as HTMLElement);
+    // Down again: the item is last, its down button is disabled, so the focus goes to its up button.
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Mover mídia 3 para cima' })).toHaveFocus(),
+    );
+    expect(row(a.id)).toContainElement(document.activeElement as HTMLElement);
+  });
+
   it('reorders with drag and drop', async () => {
     const a = trainerMedia(imageMedia('a', { position: 0 }));
     const b = trainerMedia(imageMedia('b', { position: 1 }));

@@ -387,8 +387,8 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
     expect(short.body.code).toBe('VALIDATION_FAILED');
   });
 
-  it('cancels only a created, retry, or active job', async () => {
-    for (const id of [ids.created, ids.active, ids.failed]) {
+  it('cancels only a created or retry job', async () => {
+    for (const id of [ids.created, ids.failed]) {
       const response = await request(app.http)
         .post(`/v1/admin/jobs/${QUEUE}/${id}/cancel`)
         .set(asAdmin())
@@ -398,9 +398,7 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
       expect(response.body.auditId).toEqual(expect.any(String));
     }
     const rows = await auditRows('admin.jobs.cancel');
-    expect(rows.map((row) => row.targetId).sort()).toEqual(
-      [ids.created, ids.active, ids.failed].sort(),
-    );
+    expect(rows.map((row) => row.targetId).sort()).toEqual([ids.created, ids.failed].sort());
     // `failed` was in `retry` after the retry test.
     expect(rows.find((row) => row.targetId === ids.failed)?.reason).toBe(
       `${QUEUE} (retry): ${REASON}`,
@@ -414,7 +412,56 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
         .expect(409);
       expect(refused.body.code).toBe('JOB_STATE_CONFLICT');
     }
-    expect(await auditRows('admin.jobs.cancel')).toHaveLength(3);
+    expect(await auditRows('admin.jobs.cancel')).toHaveLength(2);
+  });
+
+  it('refuses to cancel an active job, because its handler does not stop (an e-mail still goes out)', async () => {
+    const refused = await request(app.http)
+      .post(`/v1/admin/jobs/${QUEUE}/${ids.active}/cancel`)
+      .set(asAdmin())
+      .send({ reason: REASON })
+      .expect(409);
+    expect(refused.body.code).toBe('JOB_STATE_CONFLICT');
+    expect(refused.body.message).toMatch(/active/);
+    const row = await probe.getJobById(QUEUE, ids.active);
+    expect(row?.state).toBe('active');
+    expect(
+      (await auditRows('admin.jobs.cancel')).some((audit) => audit.targetId === ids.active),
+    ).toBe(false);
+  });
+
+  it('answers 409 when a retry meets a live job with the same singleton key (policy exclusive)', async () => {
+    // A failed `media.process` job of one item, and the job that the pending sweep sent for the same item.
+    const key = `media.process:${randomUUID()}`;
+    const failedId = randomUUID();
+    const liveId = randomUUID();
+    for (const [id, state] of [
+      [failedId, 'failed'],
+      [liveId, 'created'],
+    ] as const) {
+      await db.ownerPool.query(
+        `INSERT INTO pgboss.job (id, name, data, state, policy, singleton_key, retry_limit, start_after,
+           completed_on)
+         VALUES ($1, 'media.process', $2, $3::pgboss.job_state, 'exclusive', $4, 2, $5, $6)`,
+        [
+          id,
+          JSON.stringify({ mediaId: key.slice('media.process:'.length) }),
+          state,
+          key,
+          new Date(Date.now() + 86_400_000),
+          state === 'failed' ? new Date() : null,
+        ],
+      );
+    }
+    const before = (await auditRows('admin.jobs.retry')).length;
+    const refused = await request(app.http)
+      .post(`/v1/admin/jobs/media.process/${failedId}/retry`)
+      .set(asAdmin())
+      .send({ reason: REASON })
+      .expect(409);
+    expect(refused.body.code).toBe('JOB_STATE_CONFLICT');
+    expect((await probe.getJobById('media.process', failedId))?.state).toBe('failed');
+    expect(await auditRows('admin.jobs.retry')).toHaveLength(before);
   });
 
   it('runs a primary job now, with the optional window, and audits each run', async () => {

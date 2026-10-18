@@ -6,7 +6,7 @@ import { ConflictError, DomainError, NotFoundError } from '../common/errors/doma
 import { loadConfig } from '../config/app-config';
 import type { JobsService } from '../jobs/jobs.service';
 import type { AdminJobCommands, AdminJobsBoss } from './admin-jobs-boss';
-import { affectedOf } from './admin-jobs-boss';
+import { affectedOf, commandConflict } from './admin-jobs-boss';
 import type { AdminJobsStore, JobDetailRow } from './admin-jobs-store';
 import { ACTION_STATES, AdminJobsService, failureOutcome } from './admin-jobs.service';
 import type { PlatformPrisma } from './platform-prisma';
@@ -115,7 +115,7 @@ describe('AdminJobsService actions', () => {
     },
   );
 
-  it.each([['completed'], ['cancelled'], ['failed']] as const)(
+  it.each([['completed'], ['cancelled'], ['failed'], ['active']] as const)(
     'refuses to cancel a %s job with 409',
     async (state) => {
       const { service, commands } = setup({ states: [state] });
@@ -126,7 +126,7 @@ describe('AdminJobsService actions', () => {
     },
   );
 
-  it.each([['created'], ['retry'], ['active']] as const)('cancels a %s job', async (state) => {
+  it.each([['created'], ['retry']] as const)('cancels a %s job', async (state) => {
     const { service, commands, audit } = setup({ states: [state, 'cancelled'] });
     const result = await service.cancel(ADMIN, QUEUE, JOB_ID, REASON);
     expect(commands.cancel).toHaveBeenCalledWith(QUEUE, JOB_ID);
@@ -256,8 +256,14 @@ describe('helpers', () => {
     expect(() => affectedOf(null)).toThrow(/affected/);
   });
 
-  it('allows a retry only for failed jobs and a cancel only for jobs that did not end', () => {
+  it('allows a retry only for failed jobs and a cancel only for jobs that do not run', () => {
     expect(ACTION_STATES.retry).toEqual(['failed']);
-    expect(ACTION_STATES.cancel).toEqual(['created', 'retry', 'active']);
+    expect(ACTION_STATES.cancel).toEqual(['created', 'retry']);
+  });
+
+  it('maps a unique violation of a pg-boss command to 409 JOB_STATE_CONFLICT', () => {
+    const unique = Object.assign(new Error('duplicate key value'), { code: '23505' });
+    expect(commandConflict(unique)).toMatchObject({ code: 'JOB_STATE_CONFLICT', status: 409 });
+    expect(commandConflict(new Error('boom'))).toBeNull();
   });
 });

@@ -41,6 +41,7 @@ export const exerciseMediaClient = {
     offlineDownloadAll: 'Baixar tudo agora',
     // Footer of the client page
     about: 'Sobre',
+    opensNewWindow: '(abre em nova janela)',
   },
 } as const;
 

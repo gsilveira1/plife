@@ -39,7 +39,8 @@ function Credit({ text }: { text: string }) {
       rel="noopener noreferrer"
       className="font-medium text-text-muted underline"
     >
-      {text}
+      {/* R-W16: the link opens a new window. The credit text itself stays in English (license term 2). */}
+      {text} <span className="sr-only">{t('media.opensNewWindow')}</span>
     </a>
   );
 }

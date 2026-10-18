@@ -99,6 +99,11 @@ describe('ClientFlow', () => {
     expect(screen.getByText('Olá, Bia!')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Treino' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Avaliações' })).not.toBeInTheDocument();
+    // R-W16: the "Sobre" link opens a new window, and its name says so.
+    expect(screen.getByRole('link', { name: 'Sobre (abre em nova janela)' })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
   });
 
   it('shows the Avaliações tab only when an entitlement is on', async () => {

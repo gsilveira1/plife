@@ -166,7 +166,8 @@ export function ClientShell({ container, token }: ClientShellProps) {
         <footer className="mt-auto pt-4 text-center text-xs text-text-muted">
           {/* A new tab: the running workout of this page stays open (section 8.3 credit). */}
           <a href="/sobre" target="_blank" rel="noopener" className="underline">
-            {t('media.about')}
+            {/* R-W16: the link opens a new window. */}
+            {t('media.about')} <span className="sr-only">{t('media.opensNewWindow')}</span>
           </a>
         </footer>
       </main>

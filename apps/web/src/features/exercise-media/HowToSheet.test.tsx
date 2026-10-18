@@ -74,7 +74,10 @@ describe('HowToSheet', () => {
     ).toEqual(['Afaste os pés.', 'Desça até 90 graus.']);
     const note = within(sheet).getByRole('region', { name: 'Observação do seu personal' });
     expect(note).toHaveTextContent('Mantenha a coluna neutra.');
-    const credit = within(sheet).getByRole('link', { name: 'Exercise data by RepDB (repdb.co)' });
+    // R-W16: the credit link opens a new window, and its name says so.
+    const credit = within(sheet).getByRole('link', {
+      name: 'Exercise data by RepDB (repdb.co) (abre em nova janela)',
+    });
     expect(credit).toHaveAttribute('href', 'https://repdb.co');
     await expectNoA11yViolations(container);
   });

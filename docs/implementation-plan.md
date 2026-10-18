@@ -127,3 +127,54 @@ E2E and load tests run in CI against the preview or staging environment.
   - Only transient errors are retried (`apps/api/src/jobs/job-errors.ts`: lost connections, pool and transaction timeouts, serialization failures, deadlocks), with `JOBS_RETRY_LIMIT` and an exponential backoff. All other errors, and the last failed attempt, go to `<type>.dlq` at once. Each outcome writes the metric `personallife.jobs.runs` (`job.type`, `job.kind`, `job.outcome`). Logs and job outputs keep only the error name and codes, never the message (RC05).
   - `JOBS_ENABLED` defaults to `true`, but to `false` when `NODE_ENV=test`. The integration test of a module that needs jobs sets it to `true`.
   - `apps/api/src/scripts/anonymize-deleted-clients.ts` now only sends the primary job `clients.anonymize`.
+
+## 7. Patch 1: exercise media (architecture v1.3)
+
+Source: section 15 of `docs/arquitetura-crm-personal.md` (RN36 to RN42), and sections 8.3 and 15.2.1 (RepDB). The branch `feature/exercise-media-foundation` froze the shared contracts. The four slices below build on them in parallel.
+
+### 7.1 Frozen contracts
+
+Change these items only with additive edits and a note in the pull request.
+
+| Area       | Item                                                                                                                                                                                                           | Location                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Enums      | `MediaKind`, `MediaStatus`; `ExerciseForce` gets `DYNAMIC`                                                                                                                                                     | `packages/contracts/src/enums.ts`           |
+| Limits     | `MAX_MEDIA_PER_EXERCISE` (6), `MEDIA_LIMITS`, `STORAGE_QUOTA_BYTES_BY_PLAN` (binary units), `MEDIA_CAPTION_MAX_LENGTH`                                                                                         | `packages/contracts/src/exercise-media.ts`  |
+| RepDB      | `REPDB_SOURCE`, `REPDB_LICENSE`, `REPDB_ATTRIBUTION`                                                                                                                                                           | same file                                   |
+| DTOs       | `ExerciseMedia`, `ResolvedExerciseMedia`, `ExerciseMediaListResponse`, `ExerciseMediaVariants`, `StoredMediaVariants`, `MediaFailReason`, `MediaOwner`                                                         | same file                                   |
+| Requests   | `CreateExerciseMediaUploadRequest` (with `rightsConfirmed: true`, RN42), `CreateExerciseMediaUploadResponse`, `AddYoutubeMediaRequest`, `ReorderExerciseMediaRequest`, `TenantStorageUsage`                    | same file                                   |
+| Rules      | `resolveExerciseMedia`, `resolveExerciseMediaWithOwner` (RN38), `parseYoutubeId`, `toPublicVariants`, `variantsBytes`                                                                                          | same file                                   |
+| Exercise   | `Exercise` gets `nameEn`, `tips`, `tags`, `met`, `isUnilateral` (with defaults). `SaveExerciseRequest` gets optional `tips`, `tags`, `isUnilateral`. `mediaUrl` stays until the contract phase (section 15.8). | `packages/contracts/src/exercises.ts`       |
+| Sheet      | Each exercise of `SheetWithExercises` gets `media: ResolvedExerciseMedia[]` (default `[]`)                                                                                                                     | `packages/contracts/src/sheets.ts`          |
+| Errors     | `MEDIA_LIMIT_REACHED`, `STORAGE_QUOTA_EXCEEDED`                                                                                                                                                                | `packages/contracts/src/common.ts`          |
+| Permission | `exercise-media:write` for `TENANT_OWNER` and `TRAINER` (RN39)                                                                                                                                                 | `packages/authz`                            |
+| Database   | Table `exercise_media` (model `ExerciseMedia`), new `exercises` columns, migration `20261018000000_exercise-media-foundation_exercise_media`                                                                   | `prisma/`                                   |
+| Storage    | `ObjectStoragePort` with the buckets `private`, `raw`, and `public`                                                                                                                                            | `apps/api/src/media/object-storage.port.ts` |
+| Keys       | `rawMediaKey`, `publicMediaKey`, `publicMediaUrl`, `bucketOfKey`, `assertKeyOfBucket`                                                                                                                          | `apps/api/src/media/media-keys.ts`          |
+| Job        | `MEDIA_PROCESS_JOB` (`media.process`), `MEDIA_PROCESS_QUEUES`, `MediaProcessJobData` (`{ mediaId, tenantId }`), `mediaProcessJobKeys`, `parseMediaProcessData`                                                 | `apps/api/src/jobs/job-definitions.ts`      |
+| Config     | `MEDIA_RAW_BUCKET`, `MEDIA_PUBLIC_BUCKET`, `MEDIA_PUBLIC_BASE_URL`, `FFMPEG_PATH`, `MEDIA_RAW_RETENTION_DAYS`, `MEDIA_DELETED_RETENTION_DAYS`, and the computed `mediaPublicBaseUrl`                           | `apps/api/src/config/app-config.ts`         |
+
+Data rules that all slices obey:
+
+- `ExerciseMedia.variants` holds `StoredMediaVariants`: keys in the public bucket, not URLs. The API converts them with `toPublicVariants(stored, (key) => publicMediaUrl(config.mediaPublicBaseUrl, key))`.
+- `ExerciseMedia.bytes` is the sum of the variant bytes. The worker writes it. The quota is `SUM(bytes)` of the items of the tenant that are not deleted.
+- `ExerciseMedia.failReason` holds only `MediaFailReason` codes. The PWA shows the pt-BR text.
+- `processedAt` is the time of READY or FAILED. The raw original is deleted `MEDIA_RAW_RETENTION_DAYS` later, and `rawKey` becomes null.
+- `deletedAt` is the soft delete. The public objects are deleted `MEDIA_DELETED_RETENTION_DAYS` later, only when no other item has the same `sha256`.
+- RLS of `exercise_media` is the rule of `exercises`. A tenant reads platform rows and its own rows, and writes only its own rows. Platform rows are written through the admin connection (`PlatformPrisma`).
+
+### 7.2 Slices
+
+| Branch                       | Scope                                                                                                                                                                                                                                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `feature/repdb-library`      | `prisma/seeds/exercises-repdb.ts`: pinned commit, license copy in `prisma/seeds/licenses/repdb-free-v1.0.md`, field mapping to `Exercise` (upsert by `(source, sourceId)`), platform `ExerciseMedia` rows with `REPDB_*` values and `sourceCommit`, the originals in the raw bucket, then `media.process`. |
+| `feature/media-worker`       | The handler of `media.process` (sharp, ffmpeg, content check, EXIF removal, no upscale for RepDB), the `worker` process group (`dist/worker.js`), the queue creation, and a scheduled sweep (stuck items, raw retention, purge of deleted items).                                                          |
+| `feature/exercise-media-api` | The routes of section 15.6 in the `exercises` module (tenant) and the `admin` module (platform), RN36 to RN42, the quota, and the `media` list of `GET /v1/link/sheet` and of the sheet routes (`toSheetExerciseDto` in `apps/api/src/exercises/exercise.mapper.ts`).                                      |
+| `feature/exercise-media-web` | The "Mídia" section of the exercise screen, the "Como fazer" bottom sheet of the client page, the thumbnails in the sheet builder, the offline cache `exercise-media` (section 15.5), the RepDB credit, and the CSP for `youtube-nocookie.com`.                                                            |
+
+Rules for the slice agents:
+
+- Do not edit `apps/api/src/app.module.ts` or the web route index files.
+- Use `resolveExerciseMedia` for RN38 in the API and in the PWA. Do not write a second copy.
+- Send `media.process` with `mediaProcessJobKeys(mediaId)` as the job id and the singleton key.
+- Write a public object only through `ObjectStoragePort.putObject({ bucket: 'public', ... })`. The port refuses a key that is not `ex/{sha256}/{variant}.{ext}`.

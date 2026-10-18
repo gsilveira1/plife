@@ -106,7 +106,7 @@ describe('RepDB image import (section 15.2.1)', () => {
     // The admin role (BYPASSRLS), as in production.
     admin = new PrismaClient({ adapter: new PrismaPg({ connectionString: db.adminUrl }) });
     // The API role, which has the grants of the schema `pgboss`.
-    jobs = await createPgBossMediaJobSender(db.appUrl);
+    jobs = await createPgBossMediaJobSender(db.appUrl, logger);
   });
 
   afterAll(async () => {

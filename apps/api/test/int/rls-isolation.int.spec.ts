@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TENANT_MODELS } from '../../src/tenancy/tenant-extension';
-import { createTestDatabase } from './harness';
+import { createTestDatabase, createTestPool, endPool } from './harness';
 import type { TestDatabase } from './harness';
 
 const SCHEMA = path.resolve(__dirname, '..', '..', '..', '..', 'prisma', 'schema.prisma');
@@ -255,12 +255,12 @@ describe('row level security on every tenant table (RC04)', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
-    appPool = new Pool({ connectionString: db.appUrl, max: 2 });
+    appPool = createTestPool(db.appUrl, 2);
     covered = await createFixture(db);
   });
 
   afterAll(async () => {
-    await appPool.end();
+    await endPool(appPool);
     await db.drop();
   });
 

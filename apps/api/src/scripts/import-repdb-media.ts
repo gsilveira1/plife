@@ -35,7 +35,7 @@ async function main(): Promise<number> {
     adapter: new PrismaPg({ connectionString: config.DATABASE_URL_ADMIN, max: 2 }),
   });
   const jobs = options.REPDB_MEDIA_ENQUEUE
-    ? await createPgBossMediaJobSender(config.DATABASE_URL)
+    ? await createPgBossMediaJobSender(config.DATABASE_URL, logger)
     : null;
   return runRepdbMediaCli({
     run: () =>

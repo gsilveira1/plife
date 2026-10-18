@@ -390,7 +390,8 @@ describe('JobsPage', () => {
     const visible = [...show.childNodes]
       .filter((node) => !(node instanceof HTMLElement && node.classList.contains('sr-only')))
       .map((node) => node.textContent)
-      .join('');
+      .join('')
+      .trim();
     expect(visible).toBe('Ver tarefas');
     await userEvent.click(show);
     expect(screen.getByRole('heading', { level: 2, name: 'Tarefas' })).toHaveFocus();

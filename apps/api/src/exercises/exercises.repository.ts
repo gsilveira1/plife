@@ -62,12 +62,22 @@ export class ExercisesRepository {
     return db.exercise.findMany({ where: { id: { in: ids } } });
   }
 
+  /** A new row is active unless the request sends `active: false`. */
   create(db: TenantTx, input: SaveExerciseRequest): Promise<Exercise> {
-    return db.exercise.create({ data: toData(input) });
+    return db.exercise.create({
+      data: { ...savedExerciseFields(input), active: input.active ?? true },
+    });
   }
 
+  /** An absent `active` keeps the stored value, so a save does not activate an inactive row again. */
   update(db: TenantTx, id: string, input: SaveExerciseRequest): Promise<Exercise> {
-    return db.exercise.update({ where: { id }, data: toData(input) });
+    return db.exercise.update({
+      where: { id },
+      data: {
+        ...savedExerciseFields(input),
+        ...(input.active === undefined ? {} : { active: input.active }),
+      },
+    });
   }
 
   deactivate(db: TenantTx, id: string): Promise<Exercise> {
@@ -78,8 +88,4 @@ export class ExercisesRepository {
   countReferences(db: TenantTx, exerciseId: string): Promise<number> {
     return db.workoutExercise.count({ where: { exerciseId } });
   }
-}
-
-function toData(input: SaveExerciseRequest): Prisma.ExerciseUncheckedCreateInput {
-  return { ...savedExerciseFields(input), active: input.active ?? true };
 }

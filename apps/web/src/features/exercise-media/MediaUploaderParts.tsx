@@ -176,7 +176,7 @@ export function UploadDropzone({ locked, progress, onFile }: UploadDropzoneProps
 export function UploaderFeedback({ mediaOff, error }: { mediaOff: boolean; error: string | null }) {
   return (
     <>
-      {mediaOff && <MediaDisabledNotice />}
+      <MediaDisabledNotice active={mediaOff} />
       {error && (
         <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
           {error}

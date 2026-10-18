@@ -34,7 +34,8 @@
       "@swc/core",
       "argon2",
       "protobufjs",
-      "sharp"
+      "sharp",
+      "ffmpeg-static"
     ]
   }
 }

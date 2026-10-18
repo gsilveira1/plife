@@ -6,6 +6,8 @@ import {
   invalidPlatformConfigCounter,
   PLATFORM_CONFIG_TTL_MS,
   PlatformConfigService,
+  effectiveDefaults,
+  parsePlatformConfig,
 } from './platform-config.service';
 
 const VALID = {
@@ -99,5 +101,29 @@ describe('PlatformConfigService (RN37, review finding A5)', () => {
     await expect(service.get()).rejects.toThrow('connection refused');
     await expect(service.get()).resolves.toEqual(VALID_READ);
     expect(findUnique).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('parsePlatformConfig (finding P2-A9: one parser)', () => {
+  const logger = () => ({ error: vi.fn(), warn: vi.fn() });
+
+  it('gives the defaults of the caller for a missing row and for an invalid row, with one error log', () => {
+    const admin = () => ({ ...effectiveDefaults(), termsVersion: '2026-10' });
+    const log = logger();
+    expect(parsePlatformConfig(null, effectiveDefaults, log as never).termsVersion).toBeNull();
+    expect(parsePlatformConfig(undefined, admin, log as never).termsVersion).toBe('2026-10');
+    expect(log.error).not.toHaveBeenCalled();
+    for (const defaults of [effectiveDefaults, admin]) {
+      const invalid = logger();
+      expect(parsePlatformConfig({ planLimits: 'x' }, defaults, invalid as never)).toEqual(
+        defaults(),
+      );
+      expect(invalid.error).toHaveBeenCalledTimes(1);
+      expect(invalid.warn).not.toHaveBeenCalled();
+    }
+  });
+
+  it('gives the stored value of a valid row', () => {
+    expect(parsePlatformConfig(VALID, effectiveDefaults, logger() as never)).toEqual(VALID_READ);
   });
 });

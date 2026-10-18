@@ -62,11 +62,22 @@ export class RepdbSnapshot {
     try {
       return await readFile(cached);
     } catch (error) {
-      if (!isMissingFile(error)) throw error;
+      if (!isMissingFile(error)) {
+        throw new RepdbFetchError(filePath, null, `Cache read failed: ${filePath}`, {
+          cause: error,
+        });
+      }
     }
     const body = await this.download(filePath);
-    await mkdir(path.dirname(cached), { recursive: true });
-    await writeFile(cached, body);
+    try {
+      await mkdir(path.dirname(cached), { recursive: true });
+      await writeFile(cached, body);
+    } catch (error) {
+      // R-A6: a cache that is not writable fails this file only (the caller counts the exercise).
+      throw new RepdbFetchError(filePath, null, `Cache write failed: ${filePath}`, {
+        cause: error,
+      });
+    }
     return body;
   }
 
@@ -96,7 +107,15 @@ export class RepdbSnapshot {
         `Download failed: HTTP ${response.status} ${url}`,
       );
     }
-    const body = Buffer.from(await response.arrayBuffer());
+    let body: Buffer;
+    try {
+      // R-A6: the time-out signal also stops a slow body, so the body read is inside the wrap.
+      body = Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      throw new RepdbFetchError(filePath, response.status, `Body read failed: ${url}`, {
+        cause: error,
+      });
+    }
     if (body.length > MAX_SNAPSHOT_FILE_BYTES) {
       throw new RepdbFetchError(filePath, response.status, `Download refused: too large: ${url}`);
     }

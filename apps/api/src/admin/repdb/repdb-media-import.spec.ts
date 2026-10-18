@@ -354,6 +354,72 @@ describe('importRepdbMedia (section 15.2.1)', () => {
     );
   });
 
+  it('R-A6: an unexpected error of one exercise fails only that exercise, and the run waits for all the workers', async () => {
+    const { asDb, media } = fakeDb(EXERCISES);
+    let releaseSlow: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => {
+      releaseSlow = resolve;
+    });
+    const files = snapshotOf(FILES);
+    const snapshot = {
+      read: vi.fn(async (filePath: string) => {
+        if (filePath === 'images/flat/crunches-peak.webp') {
+          // Not a RepdbFetchError: for example a time-out that a dependency does not wrap.
+          setTimeout(releaseSlow, 20);
+          throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        }
+        if (filePath === 'images/flat/butterfly-stretch-main.webp') await slow;
+        return files.read(filePath);
+      }),
+    };
+    const report = await importRepdbMedia(deps(asDb, { snapshot, concurrency: 3 }));
+    expect(report).toMatchObject({ created: 1, failedExercises: 1 });
+    expect(report.failures).toEqual([
+      {
+        sourceId: 'crunches',
+        path: 'images/flat/crunches-peak.webp',
+        status: null,
+        reason: 'read failed: TimeoutError',
+      },
+    ]);
+    // The slow worker ended before the run returned.
+    expect(media.map((m) => m.exerciseId)).toEqual([ID(2)]);
+    // No orphan: the start image of the failed exercise was written and then deleted.
+    const written = storage.putObject.mock.calls.map(([input]) => input.key);
+    const deleted = storage.deleteObject.mock.calls.map(([key]) => key);
+    const rowKeys = media.map((m) => m.rawKey);
+    expect(written.filter((key) => !rowKeys.includes(key))).toEqual(deleted);
+  });
+
+  it('R-A6: an unexpected error after the raw write deletes the originals of the exercise', async () => {
+    const { asDb, media, tx } = fakeDb([EXERCISES[0]!]);
+    tx.$executeRaw.mockImplementationOnce(() => {
+      throw new TypeError('unexpected');
+    });
+    const report = await importRepdbMedia(deps(asDb));
+    expect(report).toMatchObject({ created: 0, failedExercises: 1 });
+    expect(report.failures[0]!.reason).toBe('database write failed: TypeError');
+    expect(media).toHaveLength(0);
+    expect(storage.deleteObject.mock.calls.map(([key]) => key).sort()).toEqual(
+      storage.putObject.mock.calls.map(([input]) => input.key).sort(),
+    );
+  });
+
+  it('R-A6: a failed read of the PENDING items still gives the report', async () => {
+    const { db, asDb } = fakeDb(EXERCISES);
+    const findMany = db.exerciseMedia.findMany.getMockImplementation()!;
+    db.exerciseMedia.findMany.mockImplementation(async (args: { where: Where }) => {
+      if (args.where['status'] === 'PENDING') throw new Error('connection lost');
+      return findMany(args);
+    });
+    const report = await importRepdbMedia(deps(asDb));
+    expect(report).toMatchObject({ created: 3, enqueued: 0, enqueueFailed: true });
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ err: expect.any(Error) }),
+      'repdb media: the PENDING items could not be sent, the worker sweep processes them',
+    );
+  });
+
   it('counts an exercise that the RepDB file does not have', async () => {
     const { asDb } = fakeDb([...EXERCISES, { id: ID(4), sourceId: 'removed-upstream' }]);
     const report = await importRepdbMedia(deps(asDb));

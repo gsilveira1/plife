@@ -22,7 +22,18 @@ export const Exercise = z.object({
   primaryMuscles: z.array(MuscleGroup),
   secondaryMuscles: z.array(MuscleGroup),
   instructions: z.array(z.string()),
+  /** Expand phase of patch 1: section 15.8 step 1 removes this field later. Use `ExerciseMedia`. */
   mediaUrl: z.string().nullable(),
+  /** Additive (patch 1, section 8.3): the original English name. The search reads it too. */
+  nameEn: z.string().nullable().default(null),
+  /** Additive (patch 1): execution tips. */
+  tips: z.array(z.string()).default([]),
+  /** Additive (patch 1): RepDB tags, for example `knee_safe` or `no_axial_load`. */
+  tags: z.array(z.string()).default([]),
+  /** Additive (patch 1): metabolic equivalent of the task. */
+  met: z.number().nullable().default(null),
+  /** Additive (patch 1): true when the exercise works one side at a time. */
+  isUnilateral: z.boolean().default(false),
   source: z.string().nullable(),
   sourceId: z.string().nullable(),
   /** The admin can disable a platform exercise; it stays in old sheets. */
@@ -30,6 +41,12 @@ export const Exercise = z.object({
   updatedAt: isoDateTime,
 });
 export type Exercise = z.infer<typeof Exercise>;
+
+/** A tag of an exercise: lowercase letters, digits, `_`, and `-` (the RepDB format, for example `knee_safe`). */
+export const ExerciseTag = z
+  .string()
+  .trim()
+  .regex(/^[a-z0-9][a-z0-9_-]{0,39}$/);
 
 export const SaveExerciseRequest = z.object({
   name: z.string().trim().min(2).max(160),
@@ -47,6 +64,13 @@ export const SaveExerciseRequest = z.object({
     .nullable()
     .optional(),
   active: z.boolean().optional(),
+  /**
+   * Additive (patch 1). These fields have no default: when a request does not send a field, the API keeps
+   * the stored value. Thus, an old PWA does not erase the tips and tags of the RepDB import.
+   */
+  tips: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
+  tags: z.array(ExerciseTag).max(20).optional(),
+  isUnilateral: z.boolean().optional(),
 });
 export type SaveExerciseRequest = z.infer<typeof SaveExerciseRequest>;
 

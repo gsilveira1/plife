@@ -173,11 +173,20 @@ export type ExerciseCategory = z.infer<typeof ExerciseCategory>;
 export const ExerciseLevel = z.enum(['BEGINNER', 'INTERMEDIATE', 'EXPERT']);
 export type ExerciseLevel = z.infer<typeof ExerciseLevel>;
 
-export const ExerciseForce = z.enum(['PUSH', 'PULL', 'STATIC']);
+/** Additive (patch 1, architecture v1.3): `DYNAMIC` is the RepDB value `dynamic` (section 8.3). */
+export const ExerciseForce = z.enum(['PUSH', 'PULL', 'STATIC', 'DYNAMIC']);
 export type ExerciseForce = z.infer<typeof ExerciseForce>;
 
 export const ExerciseMechanic = z.enum(['COMPOUND', 'ISOLATION']);
 export type ExerciseMechanic = z.infer<typeof ExerciseMechanic>;
+
+/** Patch 1 (section 15.1, RN36): the kind of one media item of an exercise. */
+export const MediaKind = z.enum(['IMAGE', 'VIDEO', 'YOUTUBE']);
+export type MediaKind = z.infer<typeof MediaKind>;
+
+/** Patch 1 (section 15.3): PENDING -> PROCESSING -> READY or FAILED. The client page gets only READY items. */
+export const MediaStatus = z.enum(['PENDING', 'PROCESSING', 'READY', 'FAILED']);
+export type MediaStatus = z.infer<typeof MediaStatus>;
 
 export const AuditActorType = z.enum(['USER', 'MAGIC_LINK', 'SYSTEM']);
 export type AuditActorType = z.infer<typeof AuditActorType>;

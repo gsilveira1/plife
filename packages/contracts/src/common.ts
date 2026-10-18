@@ -61,6 +61,10 @@ export const ErrorCode = z.enum([
   'ANAMNESIS_EXPIRED',
   'ENTITLEMENT_DISABLED',
   'PLAN_LIMIT_REACHED',
+  /** Additive (patch 1, RN36): the exercise already has 6 media items of this owner (409). */
+  'MEDIA_LIMIT_REACHED',
+  /** Additive (patch 1, section 15.3): the upload is larger than the free storage of the plan (409). */
+  'STORAGE_QUOTA_EXCEEDED',
   'SHEET_NOT_ACTIVE',
   'SHEET_READ_ONLY',
   'NO_ACTIVE_SHEET',

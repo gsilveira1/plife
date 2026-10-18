@@ -1279,7 +1279,8 @@ Modelo: `ServicePlan` e `ClientServicePlan` (tabelas de tenant com RLS estrita).
 
 - Visão das filas: para cada fila (primária, de tenant, dead-letter e de evento), o número de jobs em cada estado, o cron e a última execução.
 - Lista de jobs com filtros (fila, estado, tenant, datas) e detalhe de um job (payload, saída e erro).
-- Ações: tentar de novo um job com falha, cancelar um job criado ou ativo, e rodar agora um job primário (com uma janela opcional). Cada ação pede um motivo e grava uma linha de auditoria.
+- Ações: tentar de novo uma tarefa com falha, cancelar uma tarefa criada ou em nova tentativa, e rodar agora uma tarefa primária (com uma janela opcional). Uma tarefa ativa não pode ser cancelada: o pg-boss muda só a linha, e a tarefa continua (por exemplo, o e-mail sai). Uma tarefa cancelada não volta a rodar pelo painel; use "rodar agora" ou espere o próximo cron. Cada ação pede um motivo e grava uma linha de auditoria.
+- Na interface, o painel se chama "Tarefas agendadas" (decisão de 18/10/2026).
 - RN48. Só `PLATFORM_ADMIN` usa o painel (`platform:jobs:read`, `platform:jobs:manage`); a guarda da plataforma já exige MFA. Os payloads de job levam só ids. Mesmo assim, a API troca por `[REDACTED]` os valores de chaves com cara de segredo ou dado pessoal e corta payloads acima de 8 KB.
 
 ### 16.4 Cadastro com confirmação e envio de e-mails

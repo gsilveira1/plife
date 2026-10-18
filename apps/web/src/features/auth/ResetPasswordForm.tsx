@@ -3,6 +3,7 @@ import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
 import { t } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
+import { isHttpError } from '../../services/http.ts';
 import { AuthCard } from './AuthCard.tsx';
 import { useFocusFirstInvalid } from '../../components/focus.ts';
 import { useSubmit } from './useSubmit.ts';
@@ -15,7 +16,7 @@ export interface ResetPasswordFormProps {
    * form asks for the e-mail.
    */
   token: string | null;
-  /** Called after the new password is saved: the island removes the token from the tab. */
+  /** Called after the new password is saved or after a used token: the island removes the token from the tab. */
   onTokenSpent?: () => void;
 }
 
@@ -53,9 +54,17 @@ export function ResetPasswordForm({ container, token, onTokenSpent }: ResetPassw
       await submit.run(async () => undefined, errors);
       return;
     }
-    const ok = await submit.run(() =>
-      container.http.post('/v1/auth/password-reset/confirm', parsed.data, { anonymous: true }),
-    );
+    const ok = await submit.run(async () => {
+      try {
+        await container.http.post('/v1/auth/password-reset/confirm', parsed.data, {
+          anonymous: true,
+        });
+      } catch (error) {
+        // A used or expired token: forget it, so that the next visit asks for a new link.
+        if (isHttpError(error) && error.status === 404) onTokenSpent?.();
+        throw error;
+      }
+    });
     if (ok) {
       onTokenSpent?.();
       setDone(true);

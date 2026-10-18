@@ -21,8 +21,7 @@ kill_timeout = "10s"
   CSP_CONNECT_SRC = ""
   # Exercise media (section 15.5, review finding R-A1). The values are origins only (no path), separated
   # by spaces. infra/docker/nginx-require-env.sh refuses an invalid value and logs it.
-  # EXAMPLE VALUE: the domain of the product is not decided yet (architecture section 14). The project
-  # uses personallife.com.br as the example domain. Change this origin when the domain is decided.
+  # The domain of the product is personallife.com.br (architecture section 14, item 30).
   # It must be the origin of MEDIA_PUBLIC_BASE_URL of the API (the CDN of the bucket media-public).
   CSP_MEDIA_SRC = "https://media.personallife.com.br"
   # Origin of the signed upload URLs of the raw bucket media-raw: the S3_ENDPOINT of the API with

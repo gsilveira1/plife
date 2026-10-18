@@ -74,6 +74,8 @@ const EnvSchema = z
     /** Requests for each IP and minute on the sensitive public routes (login, refresh, unlock, forgot). */
     THROTTLE_AUTH_LIMIT: z.coerce.number().int().min(1).default(10),
     THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(1).default(300),
+    /** Patch 1 (section 15.7): requests for each IP and minute on the exercise media upload routes. */
+    THROTTLE_MEDIA_UPLOAD_LIMIT: z.coerce.number().int().min(1).default(30),
     MFA_ISSUER: z.string().default('PersonalLife'),
     /** Public base URL of this API. The local media storage builds its signed URLs from it. Default: `http://localhost:<PORT>`. */
     PUBLIC_API_URL: z.url().optional(),

@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAIL_PORT } from '../../src/auth/mail.port';
 import type { MailMessage } from '../../src/auth/mail.port';
 import { REGISTER_FLOOR_MS } from '../../src/auth/auth.service';
+import { TenantKeyService } from '../../src/crypto/tenant-key.service';
 import {
   cookieFrom,
   createTestApp,
@@ -208,6 +209,83 @@ describe('registration with e-mail confirmation (S8)', () => {
     const row = await db.owner.pendingRegistration.findUniqueOrThrow({ where: { email } });
     expect(row.tokenHash).not.toBe(sha256(oldToken));
     await request(app.http).post('/v1/auth/register/confirm').send({ token: oldToken }).expect(404);
+  });
+
+  it('P2-S1: a second sign-up of an open row keeps the data of the first sign-up', async () => {
+    const email = newEmail('victim');
+    await request(app.http)
+      .post('/v1/auth/register')
+      .send({ ...signUp(email, 'Vitima Real'), tenantName: 'Studio da Vitima' })
+      .expect(202);
+    const before = await db.owner.pendingRegistration.findUniqueOrThrow({ where: { email } });
+    const victimToken = tokenOf(mailTo(email, 'register-confirm'));
+    const mailsBefore = sent.filter((message) => message.to === email).length;
+    // The attacker registers the same e-mail before the victim opens the link.
+    await request(app.http)
+      .post('/v1/auth/register')
+      .send({ ...signUp(email, 'Atacante'), tenantName: 'Studio do Atacante' })
+      .expect(202, { status: 'CONFIRMATION_SENT' });
+    const after = await db.owner.pendingRegistration.findUniqueOrThrow({ where: { email } });
+    expect(after.id).toBe(before.id);
+    expect(after.name).toBe('Vitima Real');
+    expect(after.tenantName).toBe('Studio da Vitima');
+    expect(after.acceptedTermsVersion).toBe(before.acceptedTermsVersion);
+    // LGPD: the second sign-up does not extend the time that the personal data stays.
+    expect(after.expiresAt.getTime()).toBe(before.expiresAt.getTime());
+    // The only effect: the e-mail goes again to the address.
+    expect(sent.filter((message) => message.to === email).length).toBe(mailsBefore + 1);
+
+    const confirmed = await request(app.http)
+      .post('/v1/auth/register/confirm')
+      .send({ token: victimToken, password: 'VictimPassword123!' })
+      .expect(200);
+    expect(confirmed.body.user.name).toBe('Vitima Real');
+    expect(confirmed.body.user.memberships[0].tenantName).toBe('Studio da Vitima');
+  });
+
+  it('P2-A5: a second e-mail of the job keeps the first link valid', async () => {
+    const email = newEmail('resend');
+    await request(app.http).post('/v1/auth/register').send(signUp(email)).expect(202);
+    const first = tokenOf(mailTo(email, 'register-confirm'));
+    // The job sends the confirmation e-mail again (a second sign-up in a new window).
+    await request(app.http).post('/v1/auth/register').send(signUp(email)).expect(202);
+    const second = tokenOf(mailTo(email, 'register-confirm'));
+    expect(second).not.toBe(first);
+    await request(app.http)
+      .post('/v1/auth/register/confirm')
+      .send({ token: first, password: 'FirstLinkPassword1!' })
+      .expect(200);
+    // The claim deletes the row: the second link does not work after the confirmation.
+    await request(app.http)
+      .post('/v1/auth/register/confirm')
+      .send({ token: second, password: 'FirstLinkPassword1!' })
+      .expect(404);
+  });
+
+  it('creates the user and the tenant in one transaction: a failure leaves no user', async () => {
+    const email = newEmail('atomic');
+    await request(app.http).post('/v1/auth/register').send(signUp(email)).expect(202);
+    const token = await plantRegistrationToken(db, email);
+    const keys = app.app.get(TenantKeyService);
+    const spy = vi
+      .spyOn(keys, 'createForTenant')
+      .mockRejectedValueOnce(new Error('tenant key failure (test)'));
+    try {
+      await request(app.http)
+        .post('/v1/auth/register/confirm')
+        .send({ token, password: 'AtomicPassword123!' })
+        .expect(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await db.owner.user.count({ where: { email } })).toBe(0);
+    // The claim is in the same transaction: the link still works after the failure.
+    expect(await db.owner.pendingRegistration.count({ where: { email } })).toBe(1);
+    const confirmed = await request(app.http)
+      .post('/v1/auth/register/confirm')
+      .send({ token, password: 'AtomicPassword123!' })
+      .expect(200);
+    expect(confirmed.body.user.tenantId).toBeTypeOf('string');
   });
 
   it('validates the body of the confirmation', async () => {

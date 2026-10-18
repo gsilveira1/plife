@@ -88,7 +88,11 @@ function YoutubeSlide({ youtubeId, alt }: { youtubeId: string; alt: string }) {
         src={youtubeEmbedUrl(youtubeId)}
         title={alt}
         loading="lazy"
-        allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+        // R-S4: the youtube-nocookie player needs scripts, its own origin (storage and postMessage), and
+        // the presentation API (cast). No popups, no top navigation, no downloads, no forms.
+        sandbox="allow-scripts allow-same-origin allow-presentation"
+        // Only the features that the player uses. No sensors: an exercise video is not a 360 video.
+        allow="encrypted-media; fullscreen; picture-in-picture"
         allowFullScreen
         // The client page sends no referrer; the YouTube player needs the origin of the page.
         referrerPolicy="strict-origin-when-cross-origin"

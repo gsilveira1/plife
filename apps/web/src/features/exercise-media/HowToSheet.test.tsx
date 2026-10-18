@@ -184,6 +184,22 @@ describe('HowToSheet', () => {
     );
   });
 
+  it('sandboxes the YouTube player and limits its permissions (R-S4)', () => {
+    const { container } = render(
+      <HowToSheet
+        exercise={exercise({ media: [youtubeMedia('dQw4w9WgXcQ')] })}
+        onClose={() => undefined}
+      />,
+    );
+    const frame = container.querySelector('iframe')!;
+    expect(frame.getAttribute('sandbox')?.split(' ').sort()).toEqual(
+      ['allow-presentation', 'allow-same-origin', 'allow-scripts'].sort(),
+    );
+    expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    const allow = (frame.getAttribute('allow') ?? '').split(';').map((part) => part.trim());
+    expect(allow.sort()).toEqual(['encrypted-media', 'fullscreen', 'picture-in-picture']);
+  });
+
   it('moves the focus into the sheet, keeps Tab inside, closes on Escape, and gives the focus back', async () => {
     function Harness() {
       const [open, setOpen] = useState(false);

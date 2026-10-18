@@ -1,6 +1,6 @@
 # PersonalLife: Implementation Plan
 
-Source of truth for the product: `docs/arquitetura-crm-personal.md` (architecture v1.0, approved 2026-10-17, written in pt-BR).
+Source of truth for the product: `docs/arquitetura-crm-personal.md` (architecture v1.3, approved 2026-10-18, written in pt-BR; v1.0 was approved 2026-10-17).
 This file records how the swarm builds that architecture. Write all code, comments, commits, and documents in STE English. Product text that the end user sees (UI, e-mails) is in pt-BR.
 
 ## 1. Stack and versions (frozen)
@@ -178,3 +178,33 @@ Rules for the slice agents:
 - Use `resolveExerciseMedia` for RN38 in the API and in the PWA. Do not write a second copy.
 - Send `media.process` with `mediaProcessJobKeys(mediaId)` as the job id and the singleton key.
 - Write a public object only through `ObjectStoragePort.putObject({ bucket: 'public', ... })`. The port refuses a key that is not `ex/{sha256}/{variant}.{ext}`.
+
+### 7.3 Decisions made during patch 1
+
+These decisions add to section 15 of the architecture or change a detail of it. The HITL approved the scope on 2026-10-18.
+
+| Topic                | Decision                                                                                                                                                                                                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| pt-BR translation    | Agents translated the 643 RepDB exercises (name, description, instructions, tips) from English. The overlay is `prisma/seeds/data/repdb-ptbr.json`, keyed by RepDB id. The repository is private. Do not publish the file as a dataset (RepDB term 3). A professional reviews the text in the admin console. |
+| Exercise description | `exercises.description` (migration `20261018010000_repdb-library_exercise_description`) stores the pt-BR description. `body_part`, `goals`, and `variation_group` of RepDB are not stored (follow-up R-A14).                                                                                                 |
+| Two import steps     | `pnpm db:seed` imports the text (`prisma/seeds/exercises-repdb.ts`). The image import is the API script `pnpm --filter @personallife/api media:import-repdb`, because the `prisma` package cannot use the storage port. Section 15.2.1 of the architecture names one script; the result is the same.         |
+| Old library          | The seed of `gugeldev/exercicios-bd-ptbr` is removed. Development databases that have its rows keep them.                                                                                                                                                                                                    |
+| ffmpeg               | The production image installs `ffmpeg` with `apk` (the image is Alpine). Local runs and tests use the `ffmpeg-static` dev dependency through `FFMPEG_PATH`.                                                                                                                                                  |
+| Job roles            | `JOBS_ROLE`: `api` runs the scheduled tenant jobs, `worker` runs `media.process` and the media sweeps, `all` runs both (local development). `dist/worker.js` always uses `worker`. `fly.api.toml` sets `api` for the `app` process group.                                                                    |
+| Job payload          | `media.process` carries `{ mediaId, tenantId }`, because RLS shows a tenant row only inside its tenant context.                                                                                                                                                                                              |
+| Quota                | The quota counts the `bytes` of the items of the tenant that are not deleted and not FAILED. A PENDING or PROCESSING item counts its declared size. A tenant has at most `MEDIA_MAX_IN_FLIGHT_PER_TENANT` (default 10) items in PENDING or PROCESSING (`409 MEDIA_LIMIT_REACHED`, `reason: IN_FLIGHT`).      |
+| Error status         | `MEDIA_LIMIT_REACHED` and `STORAGE_QUOTA_EXCEEDED` use HTTP 409, like `PLAN_LIMIT_REACHED`.                                                                                                                                                                                                                  |
+| Raw objects          | The worker deletes the raw object of a FAILED item at once. The API deletes the raw object of a deleted item that is not READY at once. The sweeps delete late uploads after the signed URL time plus 60 minutes. A PENDING item with no upload becomes FAILED (`UPLOAD_MISSING`).                           |
+| Public bucket        | Anonymous `GetObject` only, no `ListBucket` (RepDB term 3), CORS for the web origin. Runbook: `infra/fly/README.md` section 8. Local compose uses MinIO community images (`pgsty/minio`).                                                                                                                    |
+| CSP                  | `CSP_MEDIA_SRC` (origin of `MEDIA_PUBLIC_BASE_URL`) and `CSP_UPLOAD_SRC` (origin of the S3 endpoint). With `CSP_REQUIRE_MEDIA_ORIGINS=true`, the web container does not start without them. The deploy value uses the example domain until the product domain is decided.                                    |
+| OpenAPI              | `common/zod-dto.ts` changes nullable scalars to the OpenAPI 3.0 form. Use it in place of `createZodDto` from `nestjs-zod` (an ESLint rule enforces this).                                                                                                                                                    |
+
+### 7.4 Follow-ups after `v0.2.0`
+
+- R-A12 (copied logic) and R-A13 (long functions) of `docs/reviews/2026-10-18-patch1-adversarial-review.md`.
+- R-A14: decide if `body_part` and `goals` of RepDB must be stored.
+- Preview apps run the API with `NODE_ENV=production`, so they need the S3 media settings and the worker.
+- The search of exercise names does not ignore accents (it needs `unaccent` and a migration).
+- `SheetBuilder.test.tsx` ("builds a draft with two workouts") failed one time in a parallel run (timing of the IndexedDB draft).
+- A pending item with no upload can stay up to about 80 minutes with the hourly sweep cron.
+- Contract phase of section 15.8: remove `Exercise.mediaUrl` in a later migration.

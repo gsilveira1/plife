@@ -4,7 +4,7 @@
 - Scope: `git diff v0.1.0..feature/patch1-integration` (the foundation, the four wave B slices, and the module connection).
 - Reviewers: architecture, security (OWASP and zero trust), accessibility (WCAG 2.2 AA) and offline UX. All three reviews were read-only.
 - Gate before the review: lint, typecheck, unit tests, build, 192 integration tests, and 50 BDD scenarios passed.
-- Verdict: **CHANGES_REQUESTED**. Rule of the HITL (CLAUDE.md 4.2): fix all HIGH and MEDIUM findings before the tag `v0.2.0`. Copied logic (R-A12) and long functions (R-A13) are follow-ups, as for `v0.1.0`.
+- Verdict: **CHANGES_REQUESTED**, then **APPROVED** for `v0.2.0` after the fixes of section 2. Rule of the HITL (CLAUDE.md 4.2): fix all HIGH and MEDIUM findings before the tag `v0.2.0`. Copied logic (R-A12) and long functions (R-A13) are follow-ups, as for `v0.1.0`.
 - No cross-tenant IDOR, no route without an access decorator, and no RLS gap on `exercise_media` were found.
 
 ## 1. Findings
@@ -15,27 +15,27 @@ IDs: `R-A` = architecture, `R-S` = security, `R-W` = accessibility and offline U
 
 | ID          | Finding                                                                                                                                   | Status |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| R-A1 / R-S5 | `fly.web.toml` sets `CSP_MEDIA_SRC = ""` and no raw bucket origin in `connect-src`: the CSP blocks CDN videos, pre-download, and uploads. | open   |
-| R-W1        | The video plays by itself in a loop with no pause control (WCAG 2.2.2), and no control starts it when the browser blocks autoplay.        | open   |
+| R-A1 / R-S5 | `fly.web.toml` sets `CSP_MEDIA_SRC = ""` and no raw bucket origin in `connect-src`: the CSP blocks CDN videos, pre-download, and uploads. | fixed  |
+| R-W1        | The video plays by itself in a loop with no pause control (WCAG 2.2.2), and no control starts it when the browser blocks autoplay.        | fixed  |
 
 ### 1.2 MEDIUM
 
 | ID   | Finding                                                                                                                                    | Status |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| R-S1 | Quota bypass: deleted and FAILED items stop counting at once, but their raw objects stay for 30 days; a signed PUT works after the delete. | open   |
-| R-S2 | ffmpeg child processes get all the worker secrets through the inherited environment.                                                       | open   |
-| R-S3 | One tenant can fill the shared `media.process` queue; there is no limit of items in processing for each tenant.                            | open   |
-| R-A2 | The exercise search does not read `nameEn` (section 8.3).                                                                                  | open   |
-| R-A3 | A failed PUT leaves a PENDING row that holds quota and a slot for about 2 hours, and the screen polls with no stop condition.              | open   |
-| R-A4 | At shutdown, the claim of the active job is not released; the item stays PROCESSING for up to about 75 minutes.                            | open   |
-| R-A5 | The OpenAPI document writes nullable scalars (`nameEn`, `description`, `met`, `mediaUrl`, `caption`, ...) as string arrays.                | open   |
-| R-A6 | The RepDB image import rejects the whole run on one body-read time-out or cache-write error, with no report and orphan raw objects.        | open   |
-| R-W2 | The "Como fazer" sheet traps the Tab key, so a keyboard user cannot mark a set with the sheet open (section 15.4).                         | open   |
-| R-W3 | The sheet has no fallback when the media does not load offline (section 15.5).                                                             | open   |
-| R-W4 | The focus goes to `body` after a keyboard reorder.                                                                                         | open   |
-| R-W5 | No live region announces the change to "Pronta" or "Falhou" (WCAG 4.1.3).                                                                  | open   |
-| R-W6 | "Baixar tudo agora" works only one time, and the partial message gives the wrong cause.                                                    | open   |
-| R-W7 | The offline status region can miss its first message and then announces each file during the workout.                                      | open   |
+| R-S1 | Quota bypass: deleted and FAILED items stop counting at once, but their raw objects stay for 30 days; a signed PUT works after the delete. | fixed  |
+| R-S2 | ffmpeg child processes get all the worker secrets through the inherited environment.                                                       | fixed  |
+| R-S3 | One tenant can fill the shared `media.process` queue; there is no limit of items in processing for each tenant.                            | fixed  |
+| R-A2 | The exercise search does not read `nameEn` (section 8.3).                                                                                  | fixed  |
+| R-A3 | A failed PUT leaves a PENDING row that holds quota and a slot for about 2 hours, and the screen polls with no stop condition.              | fixed  |
+| R-A4 | At shutdown, the claim of the active job is not released; the item stays PROCESSING for up to about 75 minutes.                            | fixed  |
+| R-A5 | The OpenAPI document writes nullable scalars (`nameEn`, `description`, `met`, `mediaUrl`, `caption`, ...) as string arrays.                | fixed  |
+| R-A6 | The RepDB image import rejects the whole run on one body-read time-out or cache-write error, with no report and orphan raw objects.        | fixed  |
+| R-W2 | The "Como fazer" sheet traps the Tab key, so a keyboard user cannot mark a set with the sheet open (section 15.4).                         | fixed  |
+| R-W3 | The sheet has no fallback when the media does not load offline (section 15.5).                                                             | fixed  |
+| R-W4 | The focus goes to `body` after a keyboard reorder.                                                                                         | fixed  |
+| R-W5 | No live region announces the change to "Pronta" or "Falhou" (WCAG 4.1.3).                                                                  | fixed  |
+| R-W6 | "Baixar tudo agora" works only one time, and the partial message gives the wrong cause.                                                    | fixed  |
+| R-W7 | The offline status region can miss its first message and then announces each file during the workout.                                      | fixed  |
 
 ### 1.3 LOW
 
@@ -43,7 +43,21 @@ Architecture: R-A7 to R-A17. Security: R-S4, R-S6, R-S7. Accessibility: R-W8 to 
 
 ## 2. Fixes
 
-The orchestrator fills this section after the fix branches.
+Four bugfix branches, cut from `develop`. For each finding, the agent wrote a regression test first and saw it fail.
+
+| Branch                          | Findings                                                                                                                                                                                                                          |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bugfix/media-worker-hardening` | R-S1 (worker part), R-S2, R-A3 (worker part), R-A4, R-A7, R-A9, R-A10, R-A17. The worker also stops without a failure when the API deletes an item during processing, and the purge deletes a late upload by the rebuilt raw key. |
+| `bugfix/media-api-fixes`        | R-S1 (API part), R-S3, R-A2, R-A5, R-A6, R-A8, R-S7                                                                                                                                                                               |
+| `bugfix/media-web-a11y`         | R-A1 / R-S5, R-S4, R-S6, R-W1 to R-W16, R-A3 (web part), R-A11, R-A15, R-A16. A distinct text for `MEDIA_LIMIT_REACHED` with `reason: IN_FLIGHT`.                                                                                 |
+| `bugfix/int-teardown-flake`     | Not a review finding: `pnpm test:int` failed at random with `57P01` when a test database was dropped.                                                                                                                             |
+
+Open after the fixes:
+
+- R-A12 (copied logic) and R-A13 (long functions): follow-ups.
+- R-A14 (`body_part` and `goals` are not stored): decision of the HITL.
+- R-W11, part: after the last item is removed, the focus goes to `body`.
+- The list of follow-ups is in section 7.4 of `docs/implementation-plan.md`.
 
 ## Appendix A. Architecture review
 

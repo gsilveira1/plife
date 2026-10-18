@@ -125,8 +125,8 @@ export const adminConsole = {
     auditInvalidTenant: 'Informe um id de tenant válido.',
     auditInvalidDate: 'Informe uma data válida.',
     // Jobs panel (patch 2, section 16.3, slice `admin-jobs-panel`)
-    jobsNav: 'Jobs',
-    jobsTitle: 'Jobs (pg-boss)',
+    jobsNav: 'Tarefas',
+    jobsTitle: 'Tarefas agendadas',
     jobsSubtitle: 'Filas, execuções e ações dos jobs da plataforma.',
     jobsRefresh: 'Atualizar',
     jobsResultLabel: 'Resultado da última ação',

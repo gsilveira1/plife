@@ -459,7 +459,7 @@ export function createApi(http: HttpClient) {
       updateTenantPlan: (tenantId: string, body: In<typeof c.UpdateTenantPlanRequest>) =>
         http.request('PUT', updateTenantPlan.fill({ id: tenantId }), {
           body,
-          schema: c.AdminTenant,
+          schema: c.AdminTenantDetail,
         }),
       updateLibraryExercise: (id: string, body: In<typeof c.SaveExerciseRequest>) =>
         http.request('PUT', updateLibraryExercise.fill({ id }), { body, schema: c.Exercise }),
@@ -497,9 +497,9 @@ export function createApi(http: HttpClient) {
       updateConfig: (body: In<typeof c.UpdatePlatformConfigRequest>) =>
         http.request('PUT', updateConfig.fill(), { body, schema: c.PlatformConfig }),
       users: (query: Q<c.ListUsersQuery> = {}) =>
-        http.request('GET', listUsers.fill(), { query, schema: c.UserPage }),
+        http.request('GET', listUsers.fill(), { query, schema: c.AdminUserPage }),
       createUser: (body: In<typeof c.CreatePlatformUserRequest>) =>
-        http.request('POST', createUser.fill(), { body, schema: c.AdminUser }),
+        http.request('POST', createUser.fill(), { body, schema: c.AdminUserDetail }),
       jobsOverview: () => http.request('GET', jobsOverview.fill(), { schema: c.AdminJobsOverview }),
       jobs: (query: Q<c.ListAdminJobsQuery> = {}) =>
         http.request('GET', listJobs.fill(), { query, schema: c.AdminJobPage }),

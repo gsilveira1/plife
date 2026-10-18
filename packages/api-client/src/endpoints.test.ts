@@ -254,7 +254,7 @@ describe('createApi', () => {
       roleKey: 'PLATFORM_ADMIN',
     });
     expect(schemaOf().parse(user)).toEqual(user);
-    await api.admin.updateTenantPlan(tenant.id, { plan: 'PRO' });
+    await api.admin.updateTenantPlan(tenant.id, { plan: 'PRO', reason: 'support ticket 42' });
     expect(schemaOf().parse(tenant)).toEqual(tenant);
   });
 

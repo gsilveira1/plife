@@ -229,6 +229,18 @@ describe('service plans (section 16.1, RN44 to RN47)', () => {
       ]);
     });
 
+    it('refuses a cursor with a valid shape and an id that is not a UUID with 400', async () => {
+      const cursor = Buffer.from(JSON.stringify({ n: 'Alfa', i: 'not-a-uuid' })).toString(
+        'base64url',
+      );
+      const response = await request(app.http)
+        .get('/v1/service-plans')
+        .query({ cursor })
+        .set(auth(owner.accessToken))
+        .expect(400);
+      expect(response.body.code).toBe('VALIDATION_FAILED');
+    });
+
     it('refuses an unreadable cursor with 400', async () => {
       const response = await request(app.http)
         .get('/v1/service-plans')

@@ -65,37 +65,7 @@ export class ClientServicePlansService {
     const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     try {
-      return await db.$transaction(async (tx) => {
-        const client = await this.clients.findRefOrThrow(tx, clientId);
-        this.policy.requireClientPlanWrite(user, client);
-        const plan = await this.repository.findById(tx, input.planId);
-        if (!plan) throw new NotFoundError('Service plan not found');
-        if (!plan.active)
-          throw new ConflictError(
-            'The service plan is inactive. Activate it first.',
-            'SERVICE_PLAN_INACTIVE',
-          );
-        const current = await this.repository.findCurrent(tx, clientId);
-        const startsOn = input.startsOn ?? todayIn(this.clock.now());
-        const decision = planAssignment(current && periodOf(current), plan, startsOn);
-        if (decision.kind === 'unchanged') return this.historyOf(tx, clientId);
-        if (current && decision.endCurrentOn) {
-          await this.endOrConflict(tx, current, decision.endCurrentOn);
-        }
-        const inserted = await this.repository.insertPeriod(tx, {
-          tenantId,
-          clientId,
-          planId: plan.id,
-          priceCents: plan.priceCents,
-          period: plan.period,
-          startsOn: dateOf(decision.startsOn),
-          assignedById: user.userId,
-        });
-        await this.recordAudit(tx, user, client, 'client.service-plan.assign', {
-          reason: `plan:${plan.id};period:${inserted.id}${current ? `;ended:${current.id}` : ''}`,
-        });
-        return this.historyOf(tx, clientId);
-      });
+      return await db.$transaction((tx) => this.assignInTx(tx, user, clientId, input));
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       countDbConflict('parallel-assign');
@@ -105,6 +75,43 @@ export class ClientServicePlansService {
       );
       throw new ConflictError(PARALLEL_CHANGE, 'CONFLICT');
     }
+  }
+
+  private async assignInTx(
+    tx: TenantTx,
+    user: UserPrincipal,
+    clientId: string,
+    input: AssignClientServicePlanRequest,
+  ): Promise<ClientServicePlanHistory> {
+    const client = await this.clients.findRefOrThrow(tx, clientId);
+    this.policy.requireClientPlanWrite(user, client);
+    const plan = await this.repository.findById(tx, input.planId);
+    if (!plan) throw new NotFoundError('Service plan not found');
+    if (!plan.active)
+      throw new ConflictError(
+        'The service plan is inactive. Activate it first.',
+        'SERVICE_PLAN_INACTIVE',
+      );
+    const current = await this.repository.findCurrent(tx, clientId);
+    const startsOn = input.startsOn ?? todayIn(this.clock.now());
+    const decision = planAssignment(current && periodOf(current), plan, startsOn);
+    if (decision.kind === 'unchanged') return this.historyOf(tx, clientId);
+    if (current && decision.endCurrentOn)
+      await this.endOrConflict(tx, current, decision.endCurrentOn);
+    const inserted = await this.repository.insertPeriod(tx, {
+      tenantId: tenantOf(user),
+      clientId,
+      planId: plan.id,
+      priceCents: plan.priceCents,
+      period: plan.period,
+      startsOn: dateOf(decision.startsOn),
+      assignedById: user.userId,
+    });
+    const ended = current ? `;ended:${current.id}` : '';
+    await this.recordAudit(tx, user, client, 'client.service-plan.assign', {
+      reason: `plan:${plan.id};period:${inserted.id}${ended}`,
+    });
+    return this.historyOf(tx, clientId);
   }
 
   /** Ends the current plan today (`America/Sao_Paulo`). 404 when the client has no current plan. */

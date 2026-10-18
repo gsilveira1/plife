@@ -1,6 +1,9 @@
 import { metrics } from '@opentelemetry/api';
+import { uuid } from '@personallife/contracts';
 import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
-import { ForbiddenError } from '../common/errors/domain-error';
+import { decodeClientCursor } from '../clients/cursor';
+import type { ClientCursor } from '../clients/cursor';
+import { ForbiddenError, ValidationError } from '../common/errors/domain-error';
 import { Prisma } from '../generated/prisma/client';
 
 /** The reasons of a 409 that the database gave (not the checks of the service). */
@@ -34,4 +37,18 @@ export function tenantOf(user: UserPrincipal): string {
 export function userOf(request: RequestWithPrincipal): UserPrincipal {
   if (request.principal?.kind !== 'user') throw new Error('User principal expected');
   return request.principal;
+}
+
+/**
+ * Decodes the `name, id` cursor of the plan list (the codec of the clients list). The id goes to a `uuid`
+ * column, so an id that is not a UUID is a 400, not a database error (500).
+ */
+export function decodePlanCursor(raw: string): ClientCursor {
+  const cursor = decodeClientCursor(raw);
+  if (!uuid.safeParse(cursor.id).success) {
+    throw new ValidationError('Invalid cursor', [
+      { path: 'cursor', message: 'The id of the cursor is not a UUID' },
+    ]);
+  }
+  return cursor;
 }

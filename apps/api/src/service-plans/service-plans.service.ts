@@ -8,7 +8,7 @@ import type {
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
-import { decodeClientCursor, encodeClientCursor } from '../clients/cursor';
+import { encodeClientCursor } from '../clients/cursor';
 import { ConflictError, NotFoundError } from '../common/errors/domain-error';
 import type { ServicePlan } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
@@ -17,7 +17,13 @@ import { getLogger } from '../telemetry/logger';
 import { toServicePlanDto } from './service-plans.mapper';
 import { ServicePlansRepository } from './service-plans.repository';
 import type { ServicePlanChanges } from './service-plans.repository';
-import { countDbConflict, isForeignKeyViolation, isUniqueViolation, tenantOf } from './support';
+import {
+  countDbConflict,
+  decodePlanCursor,
+  isForeignKeyViolation,
+  isUniqueViolation,
+  tenantOf,
+} from './support';
 
 const NAME_TAKEN = 'A service plan with this name exists in the tenant';
 const IN_USE = 'A client plan uses this service plan. Deactivate the plan instead.';
@@ -39,17 +45,18 @@ export class ServicePlansService {
   /** Ordered by `name, id` with a keyset cursor. `activeClients` comes from one grouped query. */
   async list(user: UserPrincipal, query: ListServicePlansQuery): Promise<ServicePlanPage> {
     const db = this.prisma.forTenant(tenantOf(user));
-    const rows = await this.repository.list(db, {
-      q: query.q,
-      includeInactive: query.includeInactive,
-      after: query.cursor ? decodeClientCursor(query.cursor) : undefined,
-      limit: query.limit,
+    const after = query.cursor ? decodePlanCursor(query.cursor) : undefined;
+    const { rows, counts } = await db.$transaction(async (tx) => {
+      const found = await this.repository.list(tx, {
+        q: query.q,
+        includeInactive: query.includeInactive,
+        after,
+        limit: query.limit,
+      });
+      const ids = found.slice(0, query.limit).map((row) => row.id);
+      return { rows: found, counts: await this.repository.activeClientCounts(tx, ids) };
     });
     const page = rows.slice(0, query.limit);
-    const counts = await this.repository.activeClientCounts(
-      db,
-      page.map((row) => row.id),
-    );
     const last = page[page.length - 1];
     return {
       items: page.map((row) => toServicePlanDto(row, counts.get(row.id) ?? 0)),
@@ -62,7 +69,7 @@ export class ServicePlansService {
 
   async get(user: UserPrincipal, id: string): Promise<ServicePlanDto> {
     const db = this.prisma.forTenant(tenantOf(user));
-    return this.withCount(db, await this.requirePlan(db, id));
+    return db.$transaction(async (tx) => this.withCount(tx, await this.requirePlan(tx, id)));
   }
 
   /** RN44: the name is unique in the tenant (409 `CONFLICT`). */

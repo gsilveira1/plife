@@ -14,11 +14,13 @@ import { clients } from './clients.ts';
 import { core } from './core.ts';
 import { exercisesSheets } from './exercises-sheets.ts';
 import { exerciseMediaClient, exerciseMediaTrainer } from './exercise-media.ts';
+import { platformPlans } from './platform-plans.ts';
 import { trainingClient, trainingTrainer } from './training.ts';
 
 export const ptBR = {
   ...clients,
   ...adminConsole,
+  ...platformPlans,
   anamnesis: { ...anamnesisClient.anamnesis, ...anamnesisTrainer.anamnesis },
   ...assessments,
   ...exercisesSheets,

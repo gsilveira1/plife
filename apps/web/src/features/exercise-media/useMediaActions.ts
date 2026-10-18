@@ -36,8 +36,11 @@ export function useMediaActions({ api, exerciseId, xhr }: MediaActionsOptions) {
     if (api.storage) void queryClient.invalidateQueries({ queryKey: mediaKeys.storage });
   };
 
+  /**
+   * R-W10: the toast region is a polite live region, so it is the only channel of the result. The status
+   * region of the section announces only the moves, which have no toast.
+   */
   const notify = (message: string, tone: 'success' | 'error') => {
-    setAnnouncement(message);
     getContainer().uiStore.getState().pushToast(message, tone);
   };
 

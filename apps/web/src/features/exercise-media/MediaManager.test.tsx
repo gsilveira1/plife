@@ -487,6 +487,10 @@ describe('MediaManager: YouTube, reorder, and remove', () => {
         'Mídia removida.',
       ),
     );
+    // R-W10: the toast region announces the result. The status region of the section does not repeat it.
+    for (const region of screen.getAllByRole('status')) {
+      expect(region).not.toHaveTextContent('Mídia removida.');
+    }
   });
 });
 

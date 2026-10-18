@@ -470,3 +470,60 @@ export function repdbImagesOf(raw: RawRepdbExercise): RepdbImagesResult {
   }
   return result;
 }
+
+/** Additive (finding R-A12): the counts that every RepDB import keeps (the seed and the admin console). */
+export interface RepdbRowTally {
+  rejected: number;
+  unmappedValues: Record<string, number>;
+}
+
+/** Additive (finding R-A12): one row that `mapRepdbRows` mapped. `index` is the position in the file. */
+export interface MappedRepdbRow {
+  index: number;
+  exercise: MappedRepdbExercise;
+  untranslated: boolean;
+}
+
+/**
+ * Additive (finding R-A12): maps the RepDB rows one at a time, with the pt-BR translation of each row (by
+ * its trimmed id). It adds the unmapped values and the rejected rows to `tally`, and calls `onReject` with
+ * the index and the reason of each rejected row (no content). The rows are mapped lazily, so a caller that
+ * writes each row before it reads the next one keeps the order of its logs.
+ */
+export function* mapRepdbRows(
+  rows: readonly RawRepdbExercise[],
+  translations: Readonly<Record<string, RepdbTranslation>>,
+  tally: RepdbRowTally,
+  onReject: (index: number, reason: string | undefined) => void,
+): Generator<MappedRepdbRow> {
+  for (const [index, raw] of rows.entries()) {
+    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    const result = mapRepdbExercise(
+      raw,
+      Object.hasOwn(translations, id) ? translations[id] : undefined,
+    );
+    for (const value of result.unmapped) {
+      tally.unmappedValues[value] = (tally.unmappedValues[value] ?? 0) + 1;
+    }
+    if (!result.exercise) {
+      tally.rejected += 1;
+      onReject(index, result.error);
+      continue;
+    }
+    yield { index, exercise: result.exercise, untranslated: result.untranslated };
+  }
+}
+
+/**
+ * Additive (finding R-A12): the arguments of the upsert of one platform row by `(source, sourceId)`, so a
+ * new commit can be imported again without duplicates. The upsert never changes `active`: an exercise that
+ * the admin disabled stays disabled.
+ */
+export function repdbUpsertArgs(exercise: MappedRepdbExercise) {
+  const { source, sourceId, ...data } = exercise;
+  return {
+    where: { source_sourceId: { source, sourceId } },
+    create: { source, sourceId, tenantId: null, ...data },
+    update: data,
+  };
+}

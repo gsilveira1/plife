@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { RepdbTranslationFile, mapRepdbExercise, parseRepdbDataset } from '@personallife/contracts';
+import {
+  RepdbTranslationFile,
+  mapRepdbRows,
+  parseRepdbDataset,
+  repdbUpsertArgs,
+} from '@personallife/contracts';
 import type {
   ExerciseImportResult,
   RawRepdbExercise,
@@ -70,7 +75,8 @@ export interface ImportOptions {
 }
 
 /**
- * Upserts the platform rows by `(source, sourceId)`, like the seed (`prisma/seeds/lib/repdb-import.ts`).
+ * Upserts the platform rows by `(source, sourceId)` with `repdbUpsertArgs`, as the seed does
+ * (`prisma/seeds/lib/repdb-import.ts`). `mapRepdbRows` of the contracts maps and counts the rows.
  * A bad row never stops the import: it is counted and logged with its index (no content).
  * The upsert never changes `active`, so an exercise that the admin disabled stays disabled.
  */
@@ -87,26 +93,12 @@ export async function importExerciseRows(
     rejected: 0,
     unmappedValues: {},
   };
-  for (const [index, raw] of rows.entries()) {
-    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
-    const result = mapRepdbExercise(
-      raw,
-      Object.hasOwn(translations, id) ? translations[id] : undefined,
-    );
-    for (const value of result.unmapped)
-      report.unmappedValues[value] = (report.unmappedValues[value] ?? 0) + 1;
-    if (!result.exercise) {
-      report.rejected += 1;
-      logger.warn({ index, reason: result.error }, 'exercise import: row rejected');
-      continue;
-    }
-    const { source, sourceId, ...data } = result.exercise;
+  const mapped = mapRepdbRows(rows, translations, report, (index, reason) =>
+    logger.warn({ index, reason }, 'exercise import: row rejected'),
+  );
+  for (const { index, exercise } of mapped) {
     try {
-      await db.exercise.upsert({
-        where: { source_sourceId: { source, sourceId } },
-        create: { source, sourceId, tenantId: null, ...data },
-        update: data,
-      });
+      await db.exercise.upsert(repdbUpsertArgs(exercise));
       report.imported += 1;
     } catch (error) {
       if (options.stopOnDatabaseError) throw error;

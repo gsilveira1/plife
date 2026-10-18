@@ -10,6 +10,7 @@ import type { MediaPipeline } from './media-pipeline';
 import { MediaProcessService } from './media-process.service';
 import type { ProcessedMedia } from './media-processor';
 import type { MediaRef, MediaRow, MediaRowStore, ReadyData } from './media-row-store';
+import type { MediaShaLocks } from './media-sha-locks';
 import type { MediaMetrics } from './media-telemetry';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
@@ -64,7 +65,7 @@ class FakeRows {
   find(ref: MediaRef): Promise<MediaRow | null> {
     return Promise.resolve(ref.mediaId === this.row.id ? { ...this.row } : null);
   }
-  recordSha(_ref: MediaRef, sha: string): Promise<boolean> {
+  recordSha(_ref: MediaRef, sha: string, _lease: Date): Promise<boolean> {
     this.row.sha256 = sha;
     return Promise.resolve(this.row.status === 'PROCESSING');
   }
@@ -168,6 +169,27 @@ function setup(process: () => Promise<ProcessedMedia> = () => Promise.resolve(IM
   storage.objects.set(rows.row.rawKey!, RAW);
   const pipeline = { process: vi.fn(process) };
   const meter = metrics();
+  const events: string[] = [];
+  const locks = {
+    withLocks: vi.fn(async <T>(shas: string[], _timeoutMs: number, fn: () => Promise<T>) => {
+      events.push(`lock:${shas.join(',')}`);
+      try {
+        return await fn();
+      } finally {
+        events.push('unlock');
+      }
+    }),
+  };
+  const recordSha = rows.recordSha.bind(rows);
+  rows.recordSha = (ref, sha, lease) => {
+    events.push('recordSha');
+    return recordSha(ref, sha, lease);
+  };
+  const putObject = storage.putObject.bind(storage);
+  storage.putObject = (input) => {
+    events.push(`put:${input.key}`);
+    return putObject(input);
+  };
   const service = new MediaProcessService(
     CONFIG,
     rows as unknown as MediaRowStore,
@@ -175,8 +197,9 @@ function setup(process: () => Promise<ProcessedMedia> = () => Promise.resolve(IM
     pipeline as unknown as MediaPipeline,
     new FixedClock(),
     meter,
+    locks as unknown as MediaShaLocks,
   );
-  return { rows, storage, pipeline, meter, service };
+  return { rows, storage, pipeline, meter, service, events };
 }
 
 const PAYLOAD = { mediaId: MEDIA, tenantId: TENANT };
@@ -205,6 +228,19 @@ describe('MediaProcessService: success and idempotency', () => {
       ['public', 'image/webp'],
     ]);
     expect(meter.ready).toBe(1);
+  });
+
+  it('holds the sha256 lock from the hash write to the end of the uploads (R-A7)', async () => {
+    const { service, events, rows } = setup();
+    await service.handle(PAYLOAD, ATTEMPT);
+    const sha = rows.row.sha256!;
+    expect(events).toEqual([
+      `lock:${sha}`,
+      'recordSha',
+      `put:ex/${sha}/thumb.webp`,
+      `put:ex/${sha}/full.webp`,
+      'unlock',
+    ]);
   });
 
   it('does nothing on a second run (READY is a no-op)', async () => {

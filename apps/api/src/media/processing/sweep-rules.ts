@@ -167,18 +167,19 @@ export function purgeDeletedWhere(options: PurgeOptions): Prisma.ExerciseMediaWh
 
 /**
  * The other items (any tenant, so the admin connection runs it) that still need the public objects of
- * `sha256`: an item that is not deleted, or an item that is deleted but still in its retention window
+ * the hashes: an item that is not deleted, or an item that is deleted but still in its retention window
  * (offline devices can still show it). The public keys come from the content hash, so two items with
- * the same file share the objects.
+ * the same file share the objects. The items of the purge page are not users (R-A10: one grouped query
+ * for all the hashes of the page).
  */
 export function objectsStillUsedWhere(
-  sha256: string,
-  exceptId: string,
+  shas: string[],
+  exceptIds: string[],
   cutoff: Date,
 ): Prisma.ExerciseMediaWhereInput {
   return {
-    sha256,
-    id: { not: exceptId },
+    sha256: { in: shas },
+    id: { notIn: exceptIds },
     OR: [{ deletedAt: null }, { deletedAt: { gt: cutoff } }],
   };
 }

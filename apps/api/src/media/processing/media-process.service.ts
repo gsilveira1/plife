@@ -16,6 +16,7 @@ import { Clock } from '../../common/clock';
 import { APP_CONFIG } from '../../config/app-config';
 import type { AppConfig } from '../../config/app-config';
 import { parseMediaProcessData } from '../../jobs/job-definitions';
+import { MEDIA_PROCESS_TRANSFER_SECONDS } from '../../jobs/media-queues';
 import { TransientJobError, classifyError, errorSummary } from '../../jobs/job-errors';
 import { getLogger } from '../../telemetry/logger';
 import { PUBLIC_VARIANT_FILE, parseRawMediaKey, publicMediaKey } from '../media-keys';
@@ -27,6 +28,7 @@ import { MediaPipeline } from './media-pipeline';
 import type { ProcessedMedia } from './media-processor';
 import type { MediaRef, MediaRow } from './media-row-store';
 import { MediaRowStore } from './media-row-store';
+import { MediaShaLocks } from './media-sha-locks';
 import { MEDIA_METRICS, withMediaSpan } from './media-telemetry';
 import type { MediaMetrics, MediaOwnerLabel } from './media-telemetry';
 import { storageCall } from './storage-errors';
@@ -82,6 +84,7 @@ export class MediaProcessService {
     private readonly pipeline: MediaPipeline,
     private readonly clock: Clock,
     @Inject(MEDIA_METRICS) private readonly metrics: MediaMetrics,
+    private readonly shaLocks: MediaShaLocks,
   ) {}
 
   async handle(data: unknown, attempt: JobAttempt): Promise<MediaProcessOutput> {
@@ -163,14 +166,22 @@ export class MediaProcessService {
     const { ref } = run;
     const raw = await this.readRaw(row);
     const sha256 = createHash('sha256').update(raw.bytes).digest('hex');
-    await this.rows.recordSha(ref, sha256, run.lease);
     const processed = await this.pipeline.process({
       bytes: raw.bytes,
       declaredType: raw.declaredType,
       rowKind: row.kind === 'VIDEO' ? 'VIDEO' : 'IMAGE',
       repdb: row.tenantId === null && row.source === REPDB_SOURCE,
     });
-    const variants = await this.storeVariants(sha256, processed);
+    // R-A7: under the lock of the hash, the purge cannot read the users between the hash write and the
+    // checks of the existing objects, so it never deletes an object that this run did not write again.
+    const variants = await this.shaLocks.withLocks(
+      [sha256],
+      MEDIA_PROCESS_TRANSFER_SECONDS * 1000,
+      async () => {
+        await this.rows.recordSha(ref, sha256, run.lease);
+        return this.storeVariants(sha256, processed);
+      },
+    );
     const bytes = variantsBytes(variants);
     const processedAt = this.clock.now();
     const written = await this.rows.markReady(ref, {

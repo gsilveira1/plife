@@ -10,6 +10,7 @@ import { parseRawMediaKey } from '../media-keys';
 import { ObjectStoragePort } from '../object-storage.port';
 import { MediaDatabases } from './media-row-store';
 import type { MediaDb } from './media-row-store';
+import { MediaShaLocks } from './media-sha-locks';
 import { MEDIA_METRICS } from './media-telemetry';
 import type { MediaMetrics, MediaOwnerLabel } from './media-telemetry';
 import { storageCall } from './storage-errors';
@@ -48,6 +49,11 @@ export interface SweepContext {
 export const SWEEP_PAGE = 200;
 export const MAX_PAGES = 10;
 
+/** R-A7: the purge locks at most this number of hashes in one transaction (short lock times). */
+export const PURGE_LOCK_CHUNK = 50;
+/** The time limit of one lock transaction of the purge (the reads and the deletes of the public objects). */
+const PURGE_LOCK_TIMEOUT_MS = 120_000;
+
 interface SweepRow {
   id: string;
   rawKey: string | null;
@@ -82,6 +88,7 @@ export class MediaSweepsService {
     private readonly databases: MediaDatabases,
     private readonly storage: ObjectStoragePort,
     @Inject(MEDIA_METRICS) private readonly metrics: MediaMetrics,
+    private readonly shaLocks: MediaShaLocks,
   ) {}
 
   /** The owners (tenant ids, `null` for the platform) that have work for this sweep now. */
@@ -264,7 +271,8 @@ export class MediaSweepsService {
 
   /**
    * Hard-deletes the items soft-deleted before the retention, and (R-S1) the deleted items that never
-   * became READY. The public objects are deleted only when no other item (any tenant) still needs them.
+   * became READY. For each page, the public objects of a hash are deleted only when no other item (any
+   * tenant) still needs them (R-A10: one grouped query for the hashes; R-A7: under the hash locks).
    * Then the raw original and the row are deleted.
    */
   private async purgeDeleted(context: SweepContext): Promise<Record<string, number>> {
@@ -273,25 +281,64 @@ export class MediaSweepsService {
     const where = purgeDeletedWhere(options);
     const cutoff = cutoffOf(context.now, options.retentionDays);
     let objectsKept = 0;
-    const counts = await this.eachItem(db, where, context, 'public', async (row) => {
-      if (row.sha256) {
-        const users = await this.databases.admin.exerciseMedia.count({
-          where: objectsStillUsedWhere(row.sha256, row.id, cutoff),
+    let publicDeletes = new Map<string, unknown>();
+    const counts = await this.eachItem(
+      db,
+      where,
+      context,
+      'public',
+      async (row) => {
+        if (row.sha256 && publicDeletes.has(row.sha256)) throw publicDeletes.get(row.sha256);
+        await this.deleteRaw(row, context.target);
+        await db.exerciseMedia.deleteMany({
+          where: { id: row.id, tenantId: context.target, ...where },
         });
-        if (users === 0) {
-          for (const { key } of publicKeysOf(row.sha256)) {
-            await storageCall('public.delete', () => this.storage.deleteObject(key, 'public'));
-          }
-        } else {
-          objectsKept += 1;
-        }
-      }
-      await this.deleteRaw(row, context.target);
-      await db.exerciseMedia.deleteMany({
-        where: { id: row.id, tenantId: context.target, ...where },
-      });
-    });
+      },
+      async (rows) => {
+        const result = await this.deleteUnusedPublicObjects(rows, cutoff);
+        objectsKept += result.kept;
+        publicDeletes = result.failures;
+      },
+    );
     return { ...counts, objectsKept };
+  }
+
+  /**
+   * Deletes the public objects of the hashes of one page that no other item uses. Returns the number of
+   * rows whose objects stay, and the permanent delete error of each hash that failed (the rows of that
+   * hash stay for the next run). A transient error stops the run (pg-boss retries it).
+   */
+  private async deleteUnusedPublicObjects(
+    rows: SweepRow[],
+    cutoff: Date,
+  ): Promise<{ kept: number; failures: Map<string, unknown> }> {
+    const shas = [...new Set(rows.flatMap((row) => (row.sha256 ? [row.sha256] : [])))];
+    const pageIds = rows.map((row) => row.id);
+    const used = new Set<string>();
+    const failures = new Map<string, unknown>();
+    for (let start = 0; start < shas.length; start += PURGE_LOCK_CHUNK) {
+      const chunk = shas.slice(start, start + PURGE_LOCK_CHUNK);
+      await this.shaLocks.withLocks(chunk, PURGE_LOCK_TIMEOUT_MS, async (tx) => {
+        const users = await tx.exerciseMedia.groupBy({
+          by: ['sha256'],
+          where: objectsStillUsedWhere(chunk, pageIds, cutoff),
+        });
+        for (const user of users) if (user.sha256) used.add(user.sha256);
+        for (const sha256 of chunk) {
+          if (used.has(sha256)) continue;
+          try {
+            for (const { key } of publicKeysOf(sha256)) {
+              await storageCall('public.delete', () => this.storage.deleteObject(key, 'public'));
+            }
+          } catch (error) {
+            if (classifyError(error) === 'transient') throw error;
+            failures.set(sha256, error);
+          }
+        }
+      });
+    }
+    const kept = rows.filter((row) => row.sha256 && used.has(row.sha256)).length;
+    return { kept, failures };
   }
 
   private async deleteRaw(row: SweepRow, target: JobTarget): Promise<void> {
@@ -313,10 +360,12 @@ export class MediaSweepsService {
     context: SweepContext,
     bucket: 'raw' | 'public',
     work: (row: SweepRow) => Promise<void>,
+    preparePage?: (rows: SweepRow[]) => Promise<void>,
   ): Promise<{ found: number; done: number; failed: number }> {
     let found = 0;
     let failed = 0;
     for await (const rows of this.pages(db, where, context.target)) {
+      await preparePage?.(rows);
       for (const row of rows) {
         found += 1;
         try {

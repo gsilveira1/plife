@@ -663,6 +663,47 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
     expect(await mediaRow(youngId)).not.toBeNull();
   });
 
+  it('media.purge-deleted waits for the sha256 lock and keeps the objects that a new item uses (R-A7)', async () => {
+    const unique = await sharp({
+      create: { width: 300, height: 300, channels: 3, background: '#0a0b0c' },
+    })
+      .png()
+      .toBuffer();
+    const oldId = await upload(tenantA, 'image/png', unique);
+    await send(oldId, tenantA);
+    const old = await settled(oldId);
+    const sha = old.sha256!;
+    const thumbKey = (old.variants as StoredMediaVariants).thumb!.key;
+    await db.owner.exerciseMedia.update({
+      where: { id: oldId },
+      data: { deletedAt: new Date(Date.now() - 31 * DAY_MS) },
+    });
+
+    // The transaction holds the lock of the hash, as the worker does between the sha256 write and the
+    // upload of the variants. The new item becomes visible when the lock ends.
+    await db.owner.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`media-sha:${sha}`}))`;
+        await jobs.trigger('media.purge-deleted', 'int-deleted-lock');
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        expect(await storage.headObject('public', thumbKey)).not.toBeNull();
+        await tx.exerciseMedia.create({
+          data: {
+            tenantId: tenantB,
+            exerciseId,
+            kind: 'IMAGE',
+            position: 0,
+            status: 'PROCESSING',
+            sha256: sha,
+          },
+        });
+      },
+      { timeout: 20_000 },
+    );
+    await waitFor(async () => ((await mediaRow(oldId)) === null ? true : undefined), 'purged');
+    expect(await storage.headObject('public', thumbKey)).not.toBeNull();
+  });
+
   it('stops pg-boss when the context closes (drain)', async () => {
     await moduleRef.close();
     closed = true;

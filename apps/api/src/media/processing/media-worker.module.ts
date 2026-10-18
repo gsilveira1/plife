@@ -7,6 +7,7 @@ import { MediaModule } from '../media.module';
 import { MediaPipeline } from './media-pipeline';
 import { MediaProcessService } from './media-process.service';
 import { MediaDatabases, MediaRowStore } from './media-row-store';
+import { MediaShaLocks } from './media-sha-locks';
 import { MediaSweepsService } from './media-sweeps.service';
 import { MEDIA_METRICS, OtelMediaMetrics } from './media-telemetry';
 
@@ -24,6 +25,7 @@ import { MEDIA_METRICS, OtelMediaMetrics } from './media-telemetry';
     PlatformPrisma,
     MediaDatabases,
     MediaRowStore,
+    MediaShaLocks,
     MediaPipeline,
     MediaProcessService,
     MediaSweepsService,

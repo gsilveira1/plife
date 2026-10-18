@@ -90,9 +90,10 @@ export class MediaRowStore {
   }
 
   /**
-   * Writes the content hash before the upload of the variants, so the purge of a deleted item with the
-   * same hash sees this item as a user of the public objects. The write keeps `updatedAt` at the claim
-   * time (`lease`), so the stale window and the conditional release still identify this run.
+   * Writes the content hash before the upload of the variants (under the lock of the hash, R-A7), so the
+   * purge of a deleted item with the same hash sees this item as a user of the public objects. The write
+   * keeps `updatedAt` at the claim time (`lease`), so the stale window and the conditional release still
+   * identify this run.
    */
   async recordSha(ref: MediaRef, sha256: string, lease: Date): Promise<boolean> {
     return this.update(ref, { sha256, updatedAt: lease });

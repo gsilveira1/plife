@@ -104,16 +104,16 @@ describe('purge rules', () => {
 describe('objectsStillUsedWhere (the sha256 rule)', () => {
   const cutoff = new Date('2026-09-18T12:00:00.000Z');
 
-  it('keeps the objects while a different item that is not deleted has the same hash', () => {
-    expect(objectsStillUsedWhere(SHA, MEDIA, cutoff)).toEqual({
-      sha256: SHA,
-      id: { not: MEDIA },
+  it('reads the users of all the hashes of a page, except the items of the page (R-A10)', () => {
+    expect(objectsStillUsedWhere([SHA], [MEDIA], cutoff)).toEqual({
+      sha256: { in: [SHA] },
+      id: { notIn: [MEDIA] },
       OR: [{ deletedAt: null }, { deletedAt: { gt: cutoff } }],
     });
   });
 
   it('also keeps them while a different deleted item is still in its retention window', () => {
-    const where = objectsStillUsedWhere(SHA, MEDIA, cutoff);
+    const where = objectsStillUsedWhere([SHA], [MEDIA], cutoff);
     expect(where.OR).toContainEqual({ deletedAt: { gt: cutoff } });
   });
 });

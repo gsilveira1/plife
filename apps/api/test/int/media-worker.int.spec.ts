@@ -690,6 +690,40 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
     expect(await mediaRow(youngId)).not.toBeNull();
   });
 
+  it('media.purge-deleted deletes the object of a late PUT by the rebuilt key when rawKey is null', async () => {
+    const old = new Date(Date.now() - 2 * 3600 * 1000);
+    const yesterday = new Date(Date.now() - DAY_MS);
+    // The API deleted the raw object and cleared rawKey. A late signed PUT made the object again.
+    const pendingId = await upload(tenantA, 'image/png', samples.smallPng, {
+      createdAt: old,
+      deletedAt: yesterday,
+    });
+    // The worker stopped during the processing of this deleted item (stale claim).
+    const processingId = await upload(tenantA, 'video/mp4', samples.longMp4, {
+      createdAt: old,
+      deletedAt: yesterday,
+      status: 'PROCESSING',
+    });
+    const keys = [
+      rawMediaKey(tenantA, pendingId, 'image/png'),
+      rawMediaKey(tenantA, processingId, 'video/mp4'),
+    ];
+    for (const id of [pendingId, processingId]) {
+      await db.owner.exerciseMedia.update({
+        where: { id },
+        data: { rawKey: null, updatedAt: old },
+      });
+    }
+    expect(await storage.headObject('raw', keys[0]!)).not.toBeNull();
+    await jobs.trigger('media.purge-deleted', 'int-deleted-rebuilt-key');
+    await waitFor(async () => {
+      const rows = await Promise.all([pendingId, processingId].map(mediaRow));
+      return rows.every((row) => row === null) ? true : undefined;
+    }, 'the deleted items are hard-deleted');
+    expect(await storage.headObject('raw', keys[0]!)).toBeNull();
+    expect(await storage.headObject('raw', keys[1]!)).toBeNull();
+  });
+
   it('media.purge-deleted waits for the sha256 lock and keeps the objects that a new item uses (R-A7)', async () => {
     const unique = await sharp({
       create: { width: 300, height: 300, channels: 3, background: '#0a0b0c' },

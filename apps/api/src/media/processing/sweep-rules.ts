@@ -1,7 +1,7 @@
 import type { MediaVariantName } from '@personallife/contracts';
-import { MEDIA_VARIANT_NAMES } from '@personallife/contracts';
+import { ExerciseMediaContentType, MEDIA_VARIANT_NAMES } from '@personallife/contracts';
 import type { Prisma } from '../../generated/prisma/client';
-import { parseRawMediaKey, publicMediaKey } from '../media-keys';
+import { parseRawMediaKey, publicMediaKey, rawMediaKey } from '../media-keys';
 import { PROCESSABLE_KINDS, staleBefore } from './media-claim';
 
 const MINUTE_MS = 60_000;
@@ -112,6 +112,26 @@ export function ownedRawKey(row: {
   return row.rawKey;
 }
 
+/**
+ * All the raw keys that the object of a row can have: the stored key (when it is a key of this row) and
+ * the key of each accepted content type. The API builds the key from fixed values (owner, item id, and
+ * type), so a late signed PUT can make the object again after the API deleted it and cleared `rawKey`.
+ * A delete of a missing key is a no-op, so the purge deletes all the candidates.
+ */
+export function rawKeyCandidates(row: {
+  id: string;
+  tenantId: string | null;
+  rawKey: string | null;
+}): string[] {
+  const keys = new Set<string>();
+  const stored = ownedRawKey(row);
+  if (stored) keys.add(stored);
+  for (const contentType of ExerciseMediaContentType.options) {
+    keys.add(rawMediaKey(row.tenantId, row.id, contentType));
+  }
+  return [...keys].sort();
+}
+
 /** The time before which a date is older than `days`. */
 export function cutoffOf(now: Date, days: number): Date {
   return new Date(now.getTime() - days * DAY_MS);
@@ -124,6 +144,8 @@ export interface PurgeOptions {
   retentionDays: number;
   /** `MEDIA_SIGNED_URL_TTL_SECONDS`: the rows created before the TTL plus a margin get no more PUT. */
   signedUrlTtlSeconds: number;
+  /** `MEDIA_PROCESSING_STALE_MINUTES`: a PROCESSING claim older than this has no live run. */
+  staleMinutes: number;
 }
 
 /**
@@ -149,8 +171,9 @@ export function purgeRawWhere(options: PurgeOptions): Prisma.ExerciseMediaWhereI
 /**
  * `media.purge-deleted`: the items to hard-delete:
  * - the items soft-deleted `MEDIA_DELETED_RETENTION_DAYS` ago or before;
- * - R-S1: the soft-deleted items that never became READY (PENDING or FAILED), when no signed PUT can
- *   write the raw object again. No device shows them offline, so they need no retention.
+ * - R-S1: the soft-deleted items that never became READY (PENDING, FAILED, or PROCESSING with a stale
+ *   claim: a deleted item is never claimed again), when no signed PUT can write the raw object again.
+ *   No device shows them offline, so they need no retention.
  */
 export function purgeDeletedWhere(options: PurgeOptions): Prisma.ExerciseMediaWhereInput {
   return {
@@ -158,8 +181,14 @@ export function purgeDeletedWhere(options: PurgeOptions): Prisma.ExerciseMediaWh
       { deletedAt: { lte: cutoffOf(options.now, options.retentionDays) } },
       {
         deletedAt: { not: null },
-        status: { in: ['PENDING', 'FAILED'] },
         createdAt: { lt: lateUploadBefore(options.now, options.signedUrlTtlSeconds) },
+        OR: [
+          { status: { in: ['PENDING', 'FAILED'] } },
+          {
+            status: 'PROCESSING',
+            updatedAt: { lt: staleBefore(options.now, options.staleMinutes) },
+          },
+        ],
       },
     ],
   };

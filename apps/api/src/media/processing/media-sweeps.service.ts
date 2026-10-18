@@ -25,6 +25,7 @@ import {
   publicKeysOf,
   purgeDeletedWhere,
   purgeRawWhere,
+  rawKeyCandidates,
   stuckWhere,
   uploadMissingBefore,
 } from './sweep-rules';
@@ -134,7 +135,12 @@ export class MediaSweepsService {
   }
 
   private purgeOptions(now: Date, retentionDays: number): PurgeOptions {
-    return { now, retentionDays, signedUrlTtlSeconds: this.config.MEDIA_SIGNED_URL_TTL_SECONDS };
+    return {
+      now,
+      retentionDays,
+      signedUrlTtlSeconds: this.config.MEDIA_SIGNED_URL_TTL_SECONDS,
+      staleMinutes: this.config.MEDIA_PROCESSING_STALE_MINUTES,
+    };
   }
 
   /** Section 15.7: the gauge and the log of the alert for the items stuck for more than 15 minutes. */
@@ -289,7 +295,11 @@ export class MediaSweepsService {
       'public',
       async (row) => {
         if (row.sha256 && publicDeletes.has(row.sha256)) throw publicDeletes.get(row.sha256);
-        await this.deleteRaw(row, context.target);
+        if (row.status === 'READY') {
+          await this.deleteRaw(row, context.target);
+        } else {
+          await this.deleteRawCandidates(row, context.target);
+        }
         await db.exerciseMedia.deleteMany({
           where: { id: row.id, tenantId: context.target, ...where },
         });
@@ -339,6 +349,16 @@ export class MediaSweepsService {
     }
     const kept = rows.filter((row) => row.sha256 && used.has(row.sha256)).length;
     return { kept, failures };
+  }
+
+  /**
+   * R-S1: deletes every raw key that the object of a non-READY row can have, also when `rawKey` is null.
+   * The API clears `rawKey` when it deletes the item, but a late signed PUT can make the object again.
+   */
+  private async deleteRawCandidates(row: SweepRow, target: JobTarget): Promise<void> {
+    for (const key of rawKeyCandidates({ id: row.id, tenantId: target, rawKey: row.rawKey })) {
+      await storageCall('raw.delete', () => this.storage.deleteObject(key, 'raw'));
+    }
   }
 
   private async deleteRaw(row: SweepRow, target: JobTarget): Promise<void> {

@@ -4,6 +4,7 @@ import {
   lateUploadBefore,
   objectsStillUsedWhere,
   ownedRawKey,
+  rawKeyCandidates,
   pendingSweepWhere,
   publicKeysOf,
   purgeDeletedWhere,
@@ -22,7 +23,7 @@ const OPTIONS = {
   pendingAfterMinutes: 60,
   staleMinutes: 15,
 };
-const PURGE = { now: NOW, retentionDays: 30, signedUrlTtlSeconds: 900 };
+const PURGE = { now: NOW, retentionDays: 30, signedUrlTtlSeconds: 900, staleMinutes: 15 };
 
 describe('pendingSweepWhere', () => {
   it('selects the old PENDING items with a raw key and the stale PROCESSING items', () => {
@@ -93,8 +94,12 @@ describe('purge rules', () => {
         { deletedAt: { lte: new Date('2026-09-18T12:00:00.000Z') } },
         {
           deletedAt: { not: null },
-          status: { in: ['PENDING', 'FAILED'] },
           createdAt: { lt: new Date('2026-10-18T10:45:00.000Z') },
+          OR: [
+            { status: { in: ['PENDING', 'FAILED'] } },
+            // A deleted item is never claimed again: a stale PROCESSING claim has no live run.
+            { status: 'PROCESSING', updatedAt: { lt: new Date('2026-10-18T11:45:00.000Z') } },
+          ],
         },
       ],
     });
@@ -115,6 +120,22 @@ describe('objectsStillUsedWhere (the sha256 rule)', () => {
   it('also keeps them while a different deleted item is still in its retention window', () => {
     const where = objectsStillUsedWhere([SHA], [MEDIA], cutoff);
     expect(where.OR).toContainEqual({ deletedAt: { gt: cutoff } });
+  });
+});
+
+describe('rawKeyCandidates', () => {
+  it('gives the stored key and the key of each accepted content type, once each', () => {
+    const png = rawMediaKey(TENANT, MEDIA, 'image/png');
+    const keys = rawKeyCandidates({ id: MEDIA, tenantId: TENANT, rawKey: null });
+    expect(keys).toContain(png);
+    expect(keys).toContain(rawMediaKey(TENANT, MEDIA, 'video/mp4'));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(rawKeyCandidates({ id: MEDIA, tenantId: TENANT, rawKey: png })).toEqual(keys);
+  });
+
+  it('never gives the stored key of a different item', () => {
+    const other = rawMediaKey(TENANT, '44444444-4444-4444-8444-444444444444', 'image/png');
+    expect(rawKeyCandidates({ id: MEDIA, tenantId: TENANT, rawKey: other })).not.toContain(other);
   });
 });
 

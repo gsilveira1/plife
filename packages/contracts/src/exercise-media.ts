@@ -325,6 +325,37 @@ export function resolveExerciseMedia<T extends ResolvableMedia>(
   return resolveExerciseMediaWithOwner(tenantItems, platformItems).items;
 }
 
+/** The fields that the "usable" rule reads (additive, review finding R-A11). */
+export interface UsableMediaCandidate extends ResolvableMedia {
+  kind: MediaKind;
+  variants: ExerciseMediaVariants | null;
+  youtubeId: string | null;
+}
+
+/**
+ * True when the client page can show the item: READY, and a YOUTUBE item needs its id, an IMAGE or VIDEO
+ * item needs valid variants (a READY item with broken variants is a data error of the worker). The same
+ * rule as `isUsable` of the API mapper.
+ */
+export function isUsableExerciseMedia(item: UsableMediaCandidate): boolean {
+  if (item.status !== 'READY') return false;
+  return item.kind === 'YOUTUBE' ? item.youtubeId !== null : item.variants !== null;
+}
+
+/**
+ * RN38 as the client page gets it: `resolveExerciseMediaWithOwner` on the usable items only. The sheet
+ * builder uses it on `GET .../media`, so its thumbnail agrees with `GET /v1/link/sheet`.
+ */
+export function resolveUsableExerciseMedia<T extends UsableMediaCandidate>(
+  tenantItems: readonly T[],
+  platformItems: readonly T[],
+): MediaResolution<T> {
+  return resolveExerciseMediaWithOwner(
+    tenantItems.filter(isUsableExerciseMedia),
+    platformItems.filter(isUsableExerciseMedia),
+  );
+}
+
 /** The client page shape of one item. */
 export function toResolvedExerciseMedia(item: ExerciseMedia): ResolvedExerciseMedia {
   return {

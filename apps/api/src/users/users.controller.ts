@@ -2,7 +2,7 @@ import { Body, Controller, Get, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UpdateProfileRequest } from '@personallife/contracts';
 import type { UserProfile } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 import type { RequestWithPrincipal } from '../authz/principal';
 import { Authenticated } from '../common/decorators/authenticated.decorator';
 import { ProblemDetailsDto, UserProfileDto } from '../common/response-dtos';

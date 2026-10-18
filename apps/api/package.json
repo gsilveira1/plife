@@ -1,6 +1,6 @@
 {
   "name": "@personallife/api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "PersonalLife API: NestJS modular monolith",
   "main": "dist/main.js",
@@ -8,6 +8,8 @@
     "dev": "nest start --watch",
     "build": "nest build",
     "start": "node dist/main.js",
+    "start:worker": "node dist/worker.js",
+    "dev:worker": "nest start --watch --entryFile worker",
     "lint": "eslint src scripts test",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --config vitest.config.mts",
@@ -23,7 +25,8 @@
     "db:seed:exercises": "pnpm --filter @personallife/prisma seed:exercises",
     "db:seed:dev": "pnpm --filter @personallife/prisma seed:dev",
     "db:migrate:status": "prisma migrate status --config ../../prisma/prisma.config.ts",
-    "jobs:run": "node dist/scripts/run-job.js"
+    "jobs:run": "node dist/scripts/run-job.js",
+    "media:import-repdb": "node dist/scripts/import-repdb-media.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1152.0",
@@ -54,6 +57,7 @@
     "prisma": "^7.10.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "^0.35.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -68,6 +72,7 @@
     "@types/pg": "^8.15.0",
     "@types/supertest": "^6.0.3",
     "eslint": "^9.39.5",
+    "ffmpeg-static": "5.3.0",
     "pino-pretty": "^13.0.0",
     "supertest": "^7.1.0",
     "tsx": "^4.20.0",

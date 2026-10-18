@@ -13,6 +13,7 @@ import { assessments } from './assessments.ts';
 import { clients } from './clients.ts';
 import { core } from './core.ts';
 import { exercisesSheets } from './exercises-sheets.ts';
+import { exerciseMediaClient, exerciseMediaTrainer } from './exercise-media.ts';
 import { trainingClient, trainingTrainer } from './training.ts';
 
 export const ptBR = {
@@ -22,6 +23,7 @@ export const ptBR = {
   ...assessments,
   ...exercisesSheets,
   training: { ...trainingClient.training, ...trainingTrainer.training },
+  media: { ...exerciseMediaClient.media, ...exerciseMediaTrainer.media },
   ...core,
   ...account,
 } as const;

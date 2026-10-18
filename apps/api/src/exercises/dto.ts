@@ -4,7 +4,7 @@ import {
   ListExercisesQuery,
   SaveExerciseRequest,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 
 export class SaveExerciseDto extends createZodDto(SaveExerciseRequest) {}
 export class ListExercisesQueryDto extends createZodDto(ListExercisesQuery) {}

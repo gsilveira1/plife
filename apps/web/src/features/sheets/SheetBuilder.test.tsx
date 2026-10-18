@@ -7,7 +7,8 @@ import { expectNoA11yViolations } from '../../test/axe.ts';
 import { fakeHttp, makeContainer, renderRoutes, type FakeHttp } from '../exercises/test-utils.tsx';
 import { draftKey, loadDraft, saveDraft } from './draftStorage.ts';
 import { emptyBuilder } from './builder.ts';
-import { CLIENT_A, SHEET_ID, draftSheet, scriptedGet } from './fixtures.ts';
+import { imageMedia, trainerMedia, variantUrl } from '../exercise-media/fixtures.ts';
+import { CLIENT_A, EX_ID, SHEET_ID, draftSheet, scriptedGet } from './fixtures.ts';
 import { sheetsRoutes } from './routes.tsx';
 
 let http: FakeHttp;
@@ -168,5 +169,58 @@ describe('SheetBuilder (edit)', () => {
     expect(container.uiStore.getState().toasts[0]?.message).toBe(
       'Fichas arquivadas são somente leitura.',
     );
+  });
+});
+
+describe('SheetBuilder thumbnails (section 15.4)', () => {
+  it('shows the media of the saved sheet next to each exercise without a media request', async () => {
+    const withMedia = {
+      ...draftSheet,
+      exercises: draftSheet.exercises.map((e) => ({ ...e, media: [imageMedia('m')] })),
+    };
+    http.get.mockImplementation(scriptedGet({ [`/v1/sheets/${SHEET_ID}`]: withMedia }));
+    const { container: dom } = renderRoutes(
+      makeContainer(http),
+      sheetsRoutes,
+      `/sheets/${SHEET_ID}/edit`,
+    );
+    const name = await screen.findByText('1. Supino reto');
+    const row = name.closest('li')!;
+    expect(row.querySelector('img')).toHaveAttribute('src', variantUrl('m', 'thumb'));
+    expect(row.querySelector('img')).toHaveAttribute('alt', '');
+    expect(http.get).not.toHaveBeenCalledWith(expect.stringMatching(/\/media$/), expect.anything());
+    await expectNoA11yViolations(dom);
+  });
+
+  it('reads the media of a newly picked exercise and resolves it with RN38', async () => {
+    const platform = trainerMedia(imageMedia('p'), { owner: 'PLATFORM', tenantId: null });
+    http.get.mockImplementation(
+      scriptedGet({
+        [`/v1/exercises/${EX_ID}/media`]: {
+          tenant: [],
+          platform: [platform],
+          visibleOwner: 'PLATFORM',
+        },
+      }),
+    );
+    renderRoutes(makeContainer(http), sheetsRoutes, `/sheets/new?clientId=${CLIENT_A}`);
+    await screen.findByRole('heading', { level: 1, name: 'Nova ficha' });
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar treino' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar exercício' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Adicionar: Supino reto', hidden: true }),
+    );
+    const row = within(screen.getByRole('tabpanel')).getByText('1. Supino reto').closest('li')!;
+    await waitFor(() =>
+      expect(row.querySelector('img')).toHaveAttribute('src', variantUrl('p', 'thumb')),
+    );
+  });
+
+  it('shows the muscle-group icon for an exercise without media', async () => {
+    renderRoutes(makeContainer(http), sheetsRoutes, `/sheets/${SHEET_ID}/edit`);
+    const row = (await screen.findByText('1. Supino reto')).closest('li')!;
+    expect(
+      row.querySelector('[data-media-thumb="fallback"] svg[data-region="upper"]'),
+    ).not.toBeNull();
   });
 });

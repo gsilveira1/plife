@@ -169,7 +169,10 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
     }
     if (!response.ok) throw new HttpError(await parseProblem(response, path));
     if (response.status === 204) return undefined as T;
-    const json: unknown = await response.json();
+    // A 2xx response can have no body (for example `202 Accepted` of an asynchronous job).
+    const text = await response.text();
+    if (text.trim() === '') return undefined as T;
+    const json: unknown = JSON.parse(text);
     const replayed = response.headers.get(IDEMPOTENCY_REPLAYED_HEADER) === 'true';
     if (replayed && opts.reread) return opts.reread(replayIds(json));
     if (opts.schema) {

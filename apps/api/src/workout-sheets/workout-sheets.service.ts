@@ -12,6 +12,7 @@ import { PolicyService } from '../authz/policies';
 import type { UserPrincipal } from '../authz/principal';
 import { Clock } from '../common/clock';
 import { ConflictError, ForbiddenError, NotFoundError } from '../common/errors/domain-error';
+import { ExerciseMediaReader } from '../exercise-media/exercise-media.reader';
 import { ExercisesService } from '../exercises/exercises.service';
 import { Prisma } from '../generated/prisma/client';
 import type { Client } from '../generated/prisma/client';
@@ -50,6 +51,7 @@ export class WorkoutSheetsService {
     private readonly prisma: PrismaService,
     private readonly repository: WorkoutSheetsRepository,
     private readonly exercises: ExercisesService,
+    private readonly media: ExerciseMediaReader,
     private readonly policies: PolicyService,
     private readonly audit: AuditService,
     private readonly clock: Clock,
@@ -93,7 +95,9 @@ export class WorkoutSheetsService {
     const { sheet } = await this.requireReadable(db, user, sheetId);
     const ids = exerciseIdsOf(sheet);
     const rows = ids.length > 0 ? await db.exercise.findMany({ where: { id: { in: ids } } }) : [];
-    return toSheetWithExercisesDto(sheet, rows);
+    // RN41: an archived sheet also shows the current media of its exercises (one query for all).
+    const media = await this.media.resolvedByExercise(db, ids);
+    return toSheetWithExercisesDto(sheet, rows, media);
   }
 
   // ---------------------------------------------------------------------------

@@ -36,3 +36,19 @@ export function dismissInstall(
     console.warn('[install] cannot write storage', error);
   }
 }
+
+/**
+ * Section 6.4 and 15.5: after the install on the home screen, ask the browser to keep the storage of the
+ * page (the offline media) when the device is low on space. Returns the result, or null when the browser
+ * has no Storage API.
+ */
+export async function requestPersistentStorage(
+  storage: Pick<StorageManager, 'persist' | 'persisted'> | undefined = typeof navigator ===
+  'undefined'
+    ? undefined
+    : navigator.storage,
+): Promise<boolean | null> {
+  if (!storage || typeof storage.persist !== 'function') return null;
+  if (typeof storage.persisted === 'function' && (await storage.persisted())) return true;
+  return storage.persist();
+}

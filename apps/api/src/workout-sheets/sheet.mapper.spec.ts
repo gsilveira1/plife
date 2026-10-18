@@ -115,6 +115,12 @@ describe('sheet mapper', () => {
       secondaryMuscles: [],
       instructions: ['Deite'],
       mediaUrl: null,
+      nameEn: null,
+      description: null,
+      tips: [],
+      tags: [],
+      met: null,
+      isUnilateral: false,
       source: null,
       sourceId: null,
       active: true,
@@ -131,6 +137,7 @@ describe('sheet mapper', () => {
         primaryMuscles: ['CHEST'],
         instructions: ['Deite'],
         mediaUrl: null,
+        media: [],
       },
     ]);
   });

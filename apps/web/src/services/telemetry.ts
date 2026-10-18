@@ -52,6 +52,19 @@ const ALLOWED_KEYS = new Set([
   'outbox.entry',
   'link.type',
   'component',
+  // PWA telemetry of the exercise media (section 15.7): counts and bytes only.
+  'media.cache.total',
+  'media.cache.hits',
+  'media.cache.downloaded',
+  'media.cache.failed',
+  'media.cache.skipped',
+  'media.cache.removed',
+  'media.cache.bytes',
+  'media.cache.quota',
+  'media.cache.persisted',
+  // A media file that did not load (R-A15): the kind (IMAGE, VIDEO, YOUTUBE) and the file role only.
+  'media.kind',
+  'media.role',
 ]);
 
 /** Keeps only allow-listed keys and redacts values that look like tokens or e-mails. */

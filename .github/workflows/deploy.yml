@@ -48,10 +48,16 @@ jobs:
             --env "CORS_ALLOWED_ORIGINS=${{ vars.STAGING_WEB_URL }}"
       - name: Deploy the web
         if: steps.fly.outputs.enabled == 'true'
+        env:
+          STAGING_CSP_MEDIA_SRC: ${{ vars.STAGING_CSP_MEDIA_SRC }}
+          STAGING_CSP_UPLOAD_SRC: ${{ vars.STAGING_CSP_UPLOAD_SRC }}
         run: |
+          # The CSP media origins of staging replace the values of fly.web.toml only when the variables are set.
           flyctl deploy . --config infra/fly/fly.web.toml --dockerfile infra/docker/web.Dockerfile \
             --app personallife-web-staging --remote-only --yes \
-            --env API_UPSTREAM=http://personallife-api-staging.internal:3000
+            --env API_UPSTREAM=http://personallife-api-staging.internal:3000 \
+            ${STAGING_CSP_MEDIA_SRC:+--env "CSP_MEDIA_SRC=${STAGING_CSP_MEDIA_SRC}"} \
+            ${STAGING_CSP_UPLOAD_SRC:+--env "CSP_UPLOAD_SRC=${STAGING_CSP_UPLOAD_SRC}"}
 
   verify-staging:
     name: E2E full and k6 smoke on staging

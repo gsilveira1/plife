@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LocalObjectStorage } from './local-object-storage';
-import { buildObjectKey } from './media-keys';
+import { buildObjectKey, publicMediaKey, rawMediaKey } from './media-keys';
 
 const TENANT = '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f61';
 
@@ -68,5 +68,84 @@ describe('LocalObjectStorage', () => {
     await expect(storage.write('../escape.txt', Buffer.from('x'))).rejects.toThrow(
       'Invalid object key',
     );
+  });
+
+  describe('buckets (patch 1)', () => {
+    const MEDIA = '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f99';
+    const SHA = 'b'.repeat(64);
+
+    it('signs an upload into the raw bucket and refuses a key of another bucket', async () => {
+      const key = rawMediaKey(TENANT, MEDIA, 'video/quicktime');
+      const upload = await storage.presignUpload({
+        bucket: 'raw',
+        key,
+        contentType: 'video/quicktime',
+        sizeBytes: 10,
+        expiresInSeconds: 60,
+      });
+      const url = new URL(upload.url);
+      expect(url.pathname).toBe(`/v1/media/local/${key}`);
+      expect(
+        storage.verify('PUT', key, url.searchParams.get('exp')!, url.searchParams.get('sig')!),
+      ).toBe(true);
+      await expect(
+        storage.presignUpload({
+          key,
+          contentType: 'video/quicktime',
+          sizeBytes: 10,
+          expiresInSeconds: 60,
+        }),
+      ).rejects.toThrow('Invalid object key for the private bucket');
+      await expect(storage.presignRead(key, 60)).rejects.toThrow('Invalid object key');
+    });
+
+    it('lets the worker read a raw original and write a public variant', async () => {
+      const rawKey = rawMediaKey(null, MEDIA, 'image/png');
+      expect(await storage.getObject('raw', rawKey)).toBeNull();
+      expect(await storage.headObject('raw', rawKey)).toBeNull();
+      await storage.putObject({
+        bucket: 'raw',
+        key: rawKey,
+        body: Buffer.from('png!'),
+        contentType: 'image/png',
+      });
+      expect((await storage.getObject('raw', rawKey))?.toString()).toBe('png!');
+      expect(await storage.headObject('raw', rawKey)).toEqual({
+        sizeBytes: 4,
+        contentType: 'image/png',
+      });
+
+      const publicKey = publicMediaKey(SHA, 'thumb');
+      await storage.putObject({
+        bucket: 'public',
+        key: publicKey,
+        body: Buffer.from('webp'),
+        contentType: 'image/webp',
+      });
+      expect(await storage.headObject('public', publicKey)).toEqual({
+        sizeBytes: 4,
+        contentType: 'image/webp',
+      });
+      await storage.deleteObject(publicKey, 'public');
+      expect(await storage.getObject('public', publicKey)).toBeNull();
+      await storage.deleteObject(rawKey, 'raw');
+      expect(await storage.getObject('raw', rawKey)).toBeNull();
+    });
+
+    it('never writes a private or raw key into the public bucket', async () => {
+      const privateKey = buildObjectKey(TENANT, 'POSTURE_PHOTO', 'image/png');
+      await expect(
+        storage.putObject({
+          bucket: 'public',
+          key: privateKey,
+          body: Buffer.from('x'),
+          contentType: 'image/png',
+        }),
+      ).rejects.toThrow('Invalid object key for the public bucket');
+      await expect(
+        storage.getObject('public', rawMediaKey(TENANT, MEDIA, 'image/png')),
+      ).rejects.toThrow('Invalid object key for the public bucket');
+      expect(await storage.exists(privateKey)).toBe(false);
+    });
   });
 });

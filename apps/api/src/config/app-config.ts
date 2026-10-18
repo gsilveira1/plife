@@ -1,3 +1,4 @@
+import { REPDB_EXERCISES_URL } from '@personallife/contracts';
 import { z } from 'zod';
 
 /**
@@ -16,6 +17,25 @@ const cron = z
   .string()
   .trim()
   .regex(/^\S+(\s+\S+){4,5}$/, 'must be a cron expression with five or six fields');
+
+/** Patch 1: the job groups. `scheduled`: the tenant jobs of finding A6. `media`: the media worker jobs. */
+export const JOB_GROUPS = ['scheduled', 'media'] as const;
+export type JobGroup = (typeof JOB_GROUPS)[number];
+
+export const JOBS_ROLES = ['api', 'worker', 'all'] as const;
+export type JobsRole = (typeof JOBS_ROLES)[number];
+
+/** The job groups that a process of this role runs. */
+export function jobGroupsOfRole(role: JobsRole): JobGroup[] {
+  switch (role) {
+    case 'api':
+      return ['scheduled'];
+    case 'worker':
+      return ['media'];
+    case 'all':
+      return ['scheduled', 'media'];
+  }
+}
 
 const EnvSchema = z
   .object({
@@ -74,6 +94,11 @@ const EnvSchema = z
     /** Requests for each IP and minute on the sensitive public routes (login, refresh, unlock, forgot). */
     THROTTLE_AUTH_LIMIT: z.coerce.number().int().min(1).default(10),
     THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(1).default(300),
+    /**
+     * Patch 1 (section 15.7): requests for each IP and minute on the exercise media upload routes.
+     * R-S3: the same limit also applies to each tenant (all IPs of the tenant together).
+     */
+    THROTTLE_MEDIA_UPLOAD_LIMIT: z.coerce.number().int().min(1).default(30),
     MFA_ISSUER: z.string().default('PersonalLife'),
     /** Public base URL of this API. The local media storage builds its signed URLs from it. Default: `http://localhost:<PORT>`. */
     PUBLIC_API_URL: z.url().optional(),
@@ -90,15 +115,49 @@ const EnvSchema = z
     S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     /** Path-style addressing (`<endpoint>/<bucket>/<key>`). MinIO needs `true`; Tigris and AWS accept both. */
     S3_FORCE_PATH_STYLE: bool.default(true),
-    /** Admin console (wave 2): local file of the exercise base for the import; without it the API downloads `EXERCISES_IMPORT_URL`. */
+    /** Patch 1 (section 15.3): private bucket of the raw exercise media originals (`media-raw`). Required when MEDIA_STORAGE=s3. */
+    MEDIA_RAW_BUCKET: z.string().min(1).optional(),
+    /** Patch 1: public-read bucket of the processed exercise media (`media-public`, behind the CDN). Required when MEDIA_STORAGE=s3. */
+    MEDIA_PUBLIC_BUCKET: z.string().min(1).optional(),
+    /**
+     * Patch 1: base URL of the CDN in front of the public bucket, for example `https://media.example.com`.
+     * Required when MEDIA_STORAGE=s3. Default in local mode: `<PUBLIC_API_URL>/v1/media/local/public`.
+     */
+    MEDIA_PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /** Patch 1: path of the `ffmpeg` binary of the media worker. Default: `ffmpeg` from the PATH. */
+    FFMPEG_PATH: z.string().min(1).optional(),
+    /** Patch 1: days that the raw original stays after the processing (section 15.3). */
+    MEDIA_RAW_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+    /** Patch 1: days that the public objects of a deleted item stay, for offline devices (section 15.3). */
+    MEDIA_DELETED_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+    /** Media worker: time-out of one ffmpeg or sharp step of `media.process` (section 15.7). */
+    MEDIA_PROCESS_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(1800).default(120),
+    /** Media worker: virtual memory limit of one ffmpeg process, in MiB (`ulimit -v`). 0 = no limit. */
+    MEDIA_FFMPEG_MEMORY_MB: z.coerce.number().int().min(0).max(16_384).default(1024),
+    /** Media worker: a PROCESSING item older than this is stale; a new job can claim it again. */
+    MEDIA_PROCESSING_STALE_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    /** Media worker: the sweep sends `media.process` for a PENDING item older than this (the upload had time to end). */
+    MEDIA_PENDING_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(10_080).default(60),
+    /** Media worker: `media.process` jobs that one process runs at the same time. */
+    MEDIA_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
+    /**
+     * R-S3: the items of one tenant in PENDING or PROCESSING. A new upload above the limit gets
+     * `409 MEDIA_LIMIT_REACHED` with `reason: IN_FLIGHT`, so one tenant cannot fill the shared queue.
+     */
+    MEDIA_MAX_IN_FLIGHT_PER_TENANT: z.coerce.number().int().min(1).max(1000).default(10),
+    /** Admin console: local copy of the RepDB `exercises.json` for the import; without it the API downloads `EXERCISES_IMPORT_URL`. */
     SEED_EXERCISES_FILE: z.string().min(1).optional(),
-    EXERCISES_IMPORT_URL: z
-      .url()
-      .default(
-        'https://raw.githubusercontent.com/gugeldev/exercicios-bd-ptbr/main/exercises/exercises-ptbr-full-translation.json',
-      ),
+    /** Patch 1 (section 8.3): the RepDB file of the pinned commit. */
+    EXERCISES_IMPORT_URL: z.url().default(REPDB_EXERCISES_URL),
+    /** Patch 1: the pt-BR overlay of the RepDB text. Default: `prisma/seeds/data/repdb-ptbr.json` of the repository. */
+    EXERCISES_PTBR_FILE: z.string().min(1).optional(),
     /** Job runner (pg-boss, finding A6). Default: `true`, but `false` when `NODE_ENV=test`. */
     JOBS_ENABLED: bool.optional(),
+    /**
+     * Patch 1: the job groups of this process. `api`: the scheduled jobs. `worker`: the media jobs
+     * (`media.process` and the media sweeps). `all`: both (local development). `dist/worker.js` always uses `worker`.
+     */
+    JOBS_ROLE: z.enum(JOBS_ROLES).default('all'),
     /** Retries of a job after a transient error. Then the job goes to the dead-letter queue. */
     JOBS_RETRY_LIMIT: z.coerce.number().int().min(0).max(10).default(3),
     /** First delay before a retry. pg-boss doubles it for each retry (backoff). */
@@ -111,6 +170,10 @@ const EnvSchema = z
     JOBS_CRON_ANAMNESIS_EXPIRE: cron.default('5 * * * *'),
     JOBS_CRON_CLIENTS_ANONYMIZE: cron.default('30 3 * * *'),
     JOBS_CRON_IDEMPOTENCY_PURGE: cron.default('15 4 * * *'),
+    /** Patch 1: media sweeps (the window of `media.sweep-pending` is one hour; of the purges, one day). */
+    JOBS_CRON_MEDIA_SWEEP_PENDING: cron.default('10 * * * *'),
+    JOBS_CRON_MEDIA_PURGE_RAW: cron.default('45 4 * * *'),
+    JOBS_CRON_MEDIA_PURGE_DELETED: cron.default('0 5 * * *'),
     /** LGPD retention of a soft-deleted client before the anonymization (section 9). Default: 30 days. */
     CLIENT_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).optional(),
   })
@@ -121,6 +184,9 @@ const EnvSchema = z
         'S3_BUCKET',
         'S3_ACCESS_KEY_ID',
         'S3_SECRET_ACCESS_KEY',
+        'MEDIA_RAW_BUCKET',
+        'MEDIA_PUBLIC_BUCKET',
+        'MEDIA_PUBLIC_BASE_URL',
       ] as const) {
         if (!env[name])
           ctx.addIssue({
@@ -129,6 +195,27 @@ const EnvSchema = z
             message: `${name} is required when MEDIA_STORAGE=s3`,
           });
       }
+    }
+    // The public bucket must never be a private bucket: posture photos and raw originals are not public.
+    if (
+      env.MEDIA_PUBLIC_BUCKET &&
+      (env.MEDIA_PUBLIC_BUCKET === env.S3_BUCKET ||
+        env.MEDIA_PUBLIC_BUCKET === env.MEDIA_RAW_BUCKET)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MEDIA_PUBLIC_BUCKET'],
+        message: 'MEDIA_PUBLIC_BUCKET must differ from S3_BUCKET and MEDIA_RAW_BUCKET',
+      });
+    }
+    // A claim becomes stale only after a full processing run can end (three ffmpeg steps and the uploads).
+    if (env.MEDIA_PROCESSING_STALE_MINUTES * 60 <= env.MEDIA_PROCESS_TIMEOUT_SECONDS * 3) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MEDIA_PROCESSING_STALE_MINUTES'],
+        message:
+          'MEDIA_PROCESSING_STALE_MINUTES must be longer than 3 x MEDIA_PROCESS_TIMEOUT_SECONDS',
+      });
     }
     if (env.MEDIA_STORAGE === 'local' && env.NODE_ENV === 'production') {
       ctx.addIssue({
@@ -143,12 +230,21 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   isProduction: boolean;
   /** `JOBS_ENABLED`, or `NODE_ENV !== 'test'` when it is not set. */
   jobsEnabled: boolean;
+  /** `JOBS_ROLE` is `api` or `all`: this process runs the scheduled tenant jobs. */
+  runsScheduledJobs: boolean;
+  /** `JOBS_ROLE` is `worker` or `all`: this process runs `media.process` and the media sweeps. */
+  runsMediaJobs: boolean;
   corsOrigins: string[];
   /** `PUBLIC_API_URL` or `http://localhost:<PORT>`, without a trailing slash. */
   publicApiUrl: string;
+  /** `MEDIA_PUBLIC_BASE_URL`, or the local public route in local mode, without a trailing slash. */
+  mediaPublicBaseUrl: string;
 };
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
+
+/** The route of `LocalMediaController` that serves the public bucket in local mode. */
+export const LOCAL_PUBLIC_MEDIA_PATH = '/v1/media/local/public';
 
 /** `KEY=` in an env file gives an empty string. Remove it, so that the variable counts as not set. */
 function withoutEmptyValues(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -170,11 +266,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .filter((origin) => origin.length > 0),
   );
   corsOrigins.add(new URL(config.PUBLIC_WEB_URL).origin);
+  const publicApiUrl = (config.PUBLIC_API_URL ?? `http://localhost:${config.PORT}`).replace(
+    /\/$/,
+    '',
+  );
   return {
     ...config,
     isProduction: config.NODE_ENV === 'production',
     jobsEnabled: config.JOBS_ENABLED ?? config.NODE_ENV !== 'test',
+    runsScheduledJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('scheduled'),
+    runsMediaJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('media'),
     corsOrigins: [...corsOrigins],
-    publicApiUrl: (config.PUBLIC_API_URL ?? `http://localhost:${config.PORT}`).replace(/\/$/, ''),
+    publicApiUrl,
+    mediaPublicBaseUrl: (
+      config.MEDIA_PUBLIC_BASE_URL ?? `${publicApiUrl}${LOCAL_PUBLIC_MEDIA_PATH}`
+    ).replace(/\/$/, ''),
   };
 }

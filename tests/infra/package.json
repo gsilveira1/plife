@@ -1,0 +1,19 @@
+{
+  "name": "@personallife/tests-infra",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Tests of the infra files (nginx templates and container start-up scripts), with no container",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src"
+  },
+  "devDependencies": {
+    "@personallife/config": "workspace:*",
+    "@types/node": "^24.19.2",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

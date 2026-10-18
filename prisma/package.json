@@ -1,6 +1,6 @@
 {
   "name": "@personallife/prisma",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Prisma schema, SQL migrations, and seeds of PersonalLife (root tooling package, not a library)",
   "scripts": {
@@ -9,7 +9,8 @@
     "migrate:dev": "prisma migrate dev --config prisma.config.ts",
     "migrate:status": "prisma migrate status --config prisma.config.ts",
     "seed": "tsx seeds/seed.ts",
-    "seed:exercises": "tsx seeds/exercises.ts",
+    "seed:exercises": "tsx seeds/exercises-repdb.ts",
+    "seed:exercises:check": "tsx seeds/check-repdb.ts",
     "seed:dev": "tsx seeds/seed-dev.ts",
     "lint": "eslint seeds prisma.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",

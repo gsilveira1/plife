@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
-import { createBoss } from './boss';
+import { DEFAULT_MEDIA_RETRY, createBoss } from './boss';
+import { ensureMediaProcessQueues } from './media-queues';
 import { JOBS_SCHEMA } from './job-definitions';
 
 /** The group role of the API. The LOGIN roles of the API are members of it. */
@@ -14,7 +15,8 @@ export interface InstallResult {
  * Installs or migrates the pg-boss objects in the schema `pgboss`, then grants their use to the API role.
  * Run it with the migration role (`DATABASE_URL_MIGRATE`) after `prisma migrate deploy`, because the
  * migration `jobs-runner_pgboss_schema` creates the schema. It is idempotent: pg-boss skips a schema that
- * is at its version, and the grants are the same each time.
+ * is at its version, and the grants are the same each time. It also creates the queue `media.process`
+ * (patch 1), because the API can send it before a worker starts.
  */
 export async function installJobsSchema(connectionString: string): Promise<InstallResult> {
   const pool = new Pool({
@@ -40,7 +42,12 @@ export async function installJobsSchema(connectionString: string): Promise<Insta
       max: 1,
     });
     await boss.start();
-    await boss.stop({ graceful: false });
+    try {
+      // Patch 1: the API sends `media.process` before a worker starts, so the queue must exist now.
+      await ensureMediaProcessQueues(boss, DEFAULT_MEDIA_RETRY);
+    } finally {
+      await boss.stop({ graceful: false });
+    }
     await pool.query(`
       GRANT USAGE ON SCHEMA ${JOBS_SCHEMA} TO ${JOBS_APP_ROLE};
       GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${JOBS_SCHEMA} TO ${JOBS_APP_ROLE};

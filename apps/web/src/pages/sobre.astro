@@ -1,0 +1,16 @@
+---
+/**
+ * "Sobre" page (section 8.3): the mandatory RepDB credit. Static HTML: the React component renders at
+ * build time, without a client directive (no JavaScript on this page).
+ */
+import Base from '../layouts/Base.astro';
+import { AboutPage } from '../features/about/AboutPage.tsx';
+import { registerMessages } from '../i18n/index.ts';
+import { ptBR } from '../i18n/pt-BR.ts';
+
+registerMessages(ptBR);
+---
+
+<Base title={ptBR.media.aboutTitle} description={ptBR.media.aboutBody}>
+  <AboutPage version={import.meta.env.PUBLIC_APP_VERSION ?? '0.0.0'} />
+</Base>

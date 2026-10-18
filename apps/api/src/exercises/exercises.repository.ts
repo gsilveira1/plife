@@ -3,6 +3,8 @@ import type { ListExercisesQuery, SaveExerciseRequest } from '@personallife/cont
 import type { Exercise, Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { decodeCursor, encodeCursor } from './cursor';
+import { optionalExerciseFields } from './exercise.mapper';
+import { exerciseSearchWhere } from './exercise-search';
 
 export interface ExerciseListPage {
   rows: Exercise[];
@@ -13,7 +15,7 @@ export interface ExerciseListPage {
  * Exercise rows: platform rows (`tenantId IS NULL`) plus the rows of the tenant. The tenant extension
  * and the RLS policy add the visibility filter; this class only adds the search and the keyset page.
  *
- * Search: `q` is a case-insensitive `ILIKE '%q%'` on `name` (Prisma `contains` + `mode: 'insensitive'`).
+ * Search: `q` is a case-insensitive `ILIKE '%q%'` on `name` and on `nameEn` (`exerciseSearchWhere`, R-A2).
  * The library has about 900 rows for each tenant, so a sequential scan is cheap. A `pg_trgm` index is the
  * next step when the tenant libraries grow; it needs no code change here.
  */
@@ -24,7 +26,7 @@ export class ExercisesRepository {
     if (query.scope === 'platform') and.push({ tenantId: null });
     if (query.scope === 'tenant') and.push({ tenantId });
     if (!query.includeInactive) and.push({ active: true });
-    if (query.q) and.push({ name: { contains: query.q, mode: 'insensitive' } });
+    if (query.q) and.push(exerciseSearchWhere(query.q));
     if (query.category) and.push({ category: query.category });
     if (query.level) and.push({ level: query.level });
     if (query.equipment) and.push({ equipment: query.equipment });
@@ -91,6 +93,7 @@ function toData(input: SaveExerciseRequest): Prisma.ExerciseUncheckedCreateInput
     secondaryMuscles: input.secondaryMuscles,
     instructions: input.instructions,
     mediaUrl: input.mediaUrl ?? null,
+    ...optionalExerciseFields(input),
     active: input.active ?? true,
   };
 }

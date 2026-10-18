@@ -87,6 +87,35 @@ const getExercise = route('exercises', 'GET', '/v1/exercises/:id', 'contracts');
 const createExercise = route('exercises', 'POST', '/v1/exercises', 'contracts');
 const updateExercise = route('exercises', 'PUT', '/v1/exercises/:id', 'contracts');
 
+// exercise media (patch 1, section 15.6)
+const createMediaUpload = route(
+  'exerciseMedia',
+  'POST',
+  '/v1/exercises/:id/media/uploads',
+  'contracts',
+);
+const completeMediaUpload = route(
+  'exerciseMedia',
+  'POST',
+  '/v1/exercises/:id/media/:mediaId/complete',
+  'contracts',
+);
+const addYoutubeMedia = route(
+  'exerciseMedia',
+  'POST',
+  '/v1/exercises/:id/media/youtube',
+  'contracts',
+);
+const listMedia = route('exerciseMedia', 'GET', '/v1/exercises/:id/media', 'contracts');
+const reorderMedia = route('exerciseMedia', 'PUT', '/v1/exercises/:id/media/order', 'contracts');
+const removeMedia = route(
+  'exerciseMedia',
+  'DELETE',
+  '/v1/exercises/:id/media/:mediaId',
+  'contracts',
+);
+const tenantStorage = route('exerciseMedia', 'GET', '/v1/tenant/storage', 'contracts');
+
 // sheets
 const createSheet = route('sheets', 'POST', '/v1/clients/:id/sheets');
 const listSheets = route('sheets', 'GET', '/v1/clients/:id/sheets');
@@ -124,6 +153,37 @@ const tenantAccess = route('admin', 'POST', '/v1/admin/tenants/:id/access');
 const updateTenantPlan = route('admin', 'PUT', '/v1/admin/tenants/:id/plan', 'contracts');
 const updateLibraryExercise = route('admin', 'PUT', '/v1/admin/exercise-library/:id');
 const audit = route('admin', 'GET', '/v1/admin/audit');
+const libraryMediaUpload = route(
+  'admin',
+  'POST',
+  '/v1/admin/exercise-library/:id/media/uploads',
+  'contracts',
+);
+const libraryMediaComplete = route(
+  'admin',
+  'POST',
+  '/v1/admin/exercise-library/:id/media/:mediaId/complete',
+  'contracts',
+);
+const libraryMediaYoutube = route(
+  'admin',
+  'POST',
+  '/v1/admin/exercise-library/:id/media/youtube',
+  'contracts',
+);
+const libraryMediaList = route('admin', 'GET', '/v1/admin/exercise-library/:id/media', 'contracts');
+const libraryMediaOrder = route(
+  'admin',
+  'PUT',
+  '/v1/admin/exercise-library/:id/media/order',
+  'contracts',
+);
+const libraryMediaRemove = route(
+  'admin',
+  'DELETE',
+  '/v1/admin/exercise-library/:id/media/:mediaId',
+  'contracts',
+);
 const getConfig = route('admin', 'GET', '/v1/admin/config', 'contracts');
 const updateConfig = route('admin', 'PUT', '/v1/admin/config', 'contracts');
 const listUsers = route('admin', 'GET', '/v1/admin/users', 'contracts');
@@ -225,6 +285,34 @@ export function createApi(http: HttpClient) {
       update: (id: string, body: In<typeof c.SaveExerciseRequest>) =>
         http.request('PUT', updateExercise.fill({ id }), { body, schema: c.Exercise }),
     },
+    exerciseMedia: {
+      createUpload: (exerciseId: string, body: In<typeof c.CreateExerciseMediaUploadRequest>) =>
+        http.request('POST', createMediaUpload.fill({ id: exerciseId }), {
+          body,
+          schema: c.CreateExerciseMediaUploadResponse,
+        }),
+      complete: (exerciseId: string, mediaId: string) =>
+        http.request('POST', completeMediaUpload.fill({ id: exerciseId, mediaId }), {
+          schema: c.ExerciseMedia,
+        }),
+      addYoutube: (exerciseId: string, body: In<typeof c.AddYoutubeMediaRequest>) =>
+        http.request('POST', addYoutubeMedia.fill({ id: exerciseId }), {
+          body,
+          schema: c.ExerciseMedia,
+        }),
+      list: (exerciseId: string) =>
+        http.request('GET', listMedia.fill({ id: exerciseId }), {
+          schema: c.ExerciseMediaListResponse,
+        }),
+      reorder: (exerciseId: string, body: In<typeof c.ReorderExerciseMediaRequest>) =>
+        http.request('PUT', reorderMedia.fill({ id: exerciseId }), {
+          body,
+          schema: c.ExerciseMediaListResponse,
+        }),
+      remove: (exerciseId: string, mediaId: string) =>
+        http.request('DELETE', removeMedia.fill({ id: exerciseId, mediaId }), {}),
+      storage: () => http.request('GET', tenantStorage.fill(), { schema: c.TenantStorageUsage }),
+    },
     sheets: {
       create: (clientId: string, body: In<typeof c.CreateSheetRequest>) =>
         http.request('POST', createSheet.fill({ id: clientId }), { body, schema: c.Sheet }),
@@ -307,6 +395,34 @@ export function createApi(http: HttpClient) {
         }),
       updateLibraryExercise: (id: string, body: In<typeof c.SaveExerciseRequest>) =>
         http.request('PUT', updateLibraryExercise.fill({ id }), { body, schema: c.Exercise }),
+      libraryMediaUpload: (
+        exerciseId: string,
+        body: In<typeof c.CreateExerciseMediaUploadRequest>,
+      ) =>
+        http.request('POST', libraryMediaUpload.fill({ id: exerciseId }), {
+          body,
+          schema: c.CreateExerciseMediaUploadResponse,
+        }),
+      libraryMediaComplete: (exerciseId: string, mediaId: string) =>
+        http.request('POST', libraryMediaComplete.fill({ id: exerciseId, mediaId }), {
+          schema: c.ExerciseMedia,
+        }),
+      libraryMediaYoutube: (exerciseId: string, body: In<typeof c.AddYoutubeMediaRequest>) =>
+        http.request('POST', libraryMediaYoutube.fill({ id: exerciseId }), {
+          body,
+          schema: c.ExerciseMedia,
+        }),
+      libraryMediaList: (exerciseId: string) =>
+        http.request('GET', libraryMediaList.fill({ id: exerciseId }), {
+          schema: c.ExerciseMediaListResponse,
+        }),
+      libraryMediaOrder: (exerciseId: string, body: In<typeof c.ReorderExerciseMediaRequest>) =>
+        http.request('PUT', libraryMediaOrder.fill({ id: exerciseId }), {
+          body,
+          schema: c.ExerciseMediaListResponse,
+        }),
+      libraryMediaRemove: (exerciseId: string, mediaId: string) =>
+        http.request('DELETE', libraryMediaRemove.fill({ id: exerciseId, mediaId }), {}),
       audit: (query: Q<c.ListAuditQuery> = {}) =>
         http.request('GET', audit.fill(), { query, schema: c.AuditPage }),
       config: () => http.request('GET', getConfig.fill(), { schema: c.PlatformConfig }),

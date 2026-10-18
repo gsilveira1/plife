@@ -6,6 +6,8 @@ import type {
   WorkoutExercise as WorkoutExerciseDto,
 } from '@personallife/contracts';
 import type { Exercise, Workout, WorkoutExercise, WorkoutSheet } from '../generated/prisma/client';
+import { toSheetExerciseDto } from '../exercises/exercise.mapper';
+import type { SheetExerciseDto } from '../exercises/exercise.mapper';
 
 export type WorkoutRow = Workout & { items: WorkoutExercise[] };
 export type SheetRow = WorkoutSheet & { workouts: WorkoutRow[] };
@@ -67,17 +69,15 @@ export function toSheetSummaryDto(row: SheetSummaryRow): SheetSummary {
   return { ...base(row), workoutCount: row._count.workouts };
 }
 
-export function toSheetWithExercisesDto(row: SheetRow, exercises: Exercise[]): SheetWithExercises {
+/** `media` maps an exercise id to its RN38 list (`ExerciseMediaReader.resolvedByExercise`). */
+export function toSheetWithExercisesDto(
+  row: SheetRow,
+  exercises: Exercise[],
+  media: ReadonlyMap<string, SheetExerciseDto['media']> = new Map(),
+): SheetWithExercises {
   return {
     ...toSheetDto(row),
-    exercises: exercises.map((exercise) => ({
-      id: exercise.id,
-      name: exercise.name,
-      equipment: exercise.equipment,
-      primaryMuscles: exercise.primaryMuscles,
-      instructions: exercise.instructions,
-      mediaUrl: exercise.mediaUrl,
-    })),
+    exercises: exercises.map((exercise) => toSheetExerciseDto(exercise, media.get(exercise.id))),
   };
 }
 

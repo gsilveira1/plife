@@ -59,6 +59,8 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       - name: Unit tests (packages and apps, not the tests/* harnesses)
         run: pnpm exec turbo run test --filter='!./tests/*'
+      - name: Infra tests (nginx templates and start-up scripts, no container)
+        run: pnpm --filter @personallife/tests-infra test
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v4

@@ -426,22 +426,38 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
     expect(audits.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('edits the platform library and imports the sample file', async () => {
+  it('R-A2: the search of the platform library also matches the English name', async () => {
+    const row = await db.owner.exercise.create({
+      data: { tenantId: null, name: 'Remada baixa (R-A2)', nameEn: 'Seated Cable Row Zq' },
+    });
+    const list = await request(app.http)
+      .get('/v1/admin/exercise-library')
+      .query({ q: 'CABLE ROW zq' })
+      .set(asAdmin())
+      .expect(200);
+    expect(list.body.items.map((e: { id: string }) => e.id)).toEqual([row.id]);
+    // The other tests count the platform rows.
+    await db.owner.exercise.delete({ where: { id: row.id } });
+  });
+
+  it('edits the platform library and imports the RepDB sample file', async () => {
     const list = await request(app.http)
       .get('/v1/admin/exercise-library')
       .query({ q: 'Abdominal', limit: 5 })
       .set(asAdmin())
       .expect(200);
-    const sitUp = (list.body.items as { id: string; name: string; tenantId: null }[]).find(
-      (e) => e.name === 'Abdominal 3/4',
+    const wheel = (list.body.items as { id: string; name: string; tenantId: null }[]).find(
+      (e) => e.name === 'Abdominal com roda',
     );
-    expect(sitUp?.tenantId).toBeNull();
+    expect(wheel?.tenantId).toBeNull();
     const edited = await request(app.http)
-      .put(`/v1/admin/exercise-library/${sitUp!.id}`)
+      .put(`/v1/admin/exercise-library/${wheel!.id}`)
       .set(asAdmin())
-      .send({ name: 'Abdominal 3/4 (editado)', primaryMuscles: ['ABDOMINALS'], active: false })
+      .send({ name: 'Abdominal com roda (editado)', primaryMuscles: ['ABDOMINALS'], active: false })
       .expect(200);
-    expect(edited.body).toMatchObject({ name: 'Abdominal 3/4 (editado)', active: false });
+    expect(edited.body).toMatchObject({ name: 'Abdominal com roda (editado)', active: false });
+    // The save does not send a description, so the stored pt-BR description stays.
+    expect(edited.body.description).toMatch(/^Exercício de core/);
     const hidden = await request(app.http)
       .get('/v1/admin/exercise-library')
       .query({ q: 'editado' })
@@ -476,13 +492,13 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
       .post('/v1/admin/exercise-library/import')
       .set(asAdmin())
       .expect(200);
-    expect(imported.body).toMatchObject({ total: 20, imported: 20, rejected: 0 });
+    expect(imported.body).toMatchObject({ total: 6, imported: 6, rejected: 0, unmappedValues: {} });
     // The import re-applies the base: the edited name returns, the row stays inactive.
-    const restored = await db.owner.exercise.findUniqueOrThrow({ where: { id: sitUp!.id } });
-    expect(restored.name).toBe('Abdominal 3/4');
+    const restored = await db.owner.exercise.findUniqueOrThrow({ where: { id: wheel!.id } });
+    expect(restored.name).toBe('Abdominal com roda');
     expect(restored.active).toBe(false);
     const count = await db.owner.exercise.count({ where: { tenantId: null } });
-    expect(count).toBe(21);
+    expect(count).toBe(7);
     const audit = await db.owner.auditLog.findFirst({ where: { action: 'admin.exercise.import' } });
     expect(audit?.actorId).toBe(admin.userId);
   });

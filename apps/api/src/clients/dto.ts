@@ -9,7 +9,7 @@ import {
   UpdateClientRequest,
   UpdateEntitlementsRequest,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 
 // Request bodies and queries (the contracts are the single source).
 export class CreateClientDto extends createZodDto(CreateClientRequest) {}

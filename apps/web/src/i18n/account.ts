@@ -61,9 +61,6 @@ export const account = {
     aboutBody:
       'O PersonalLife é um CRM para personal trainers, entregue como aplicativo instalável (PWA).',
     creditsTitle: 'Créditos',
-    creditsExercises:
-      'A biblioteca padrão de exercícios usa a base {name} (licença CC0, domínio público), com tradução para o português do Brasil feita pela equipe do PersonalLife.',
-    creditsLink: 'free-exercise-db no GitHub',
     featureOffline: 'Treino offline',
     featureOfflineBody:
       'O cliente abre a ficha e registra as séries sem internet; sincroniza ao reconectar.',

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { SYSTEM_ROLES } from '@personallife/authz';
+import { REPDB_SOURCE } from '@personallife/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, createTestDatabase, insertClient, registerTrainer } from './harness';
@@ -28,9 +29,9 @@ describe('exercise library (section 8.3)', () => {
     await db.drop();
   });
 
-  it('the sample import maps the CC0 base to the enums and is idempotent (upsert)', async () => {
+  it('the sample import maps the RepDB rows with the pt-BR overlay and is idempotent (upsert)', async () => {
     const before = await db.owner.exercise.count({ where: { tenantId: null } });
-    expect(before).toBe(20);
+    expect(before).toBe(6);
     execFileSync('pnpm', ['--filter', '@personallife/prisma', 'seed:exercises'], {
       cwd: REPO_ROOT,
       env: {
@@ -40,66 +41,83 @@ describe('exercise library (section 8.3)', () => {
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    expect(await db.owner.exercise.count({ where: { tenantId: null } })).toBe(20);
+    expect(await db.owner.exercise.count({ where: { tenantId: null } })).toBe(6);
+    expect(await db.owner.exercise.count({ where: { source: { not: REPDB_SOURCE } } })).toBe(0);
 
-    const sitUp = await db.owner.exercise.findUniqueOrThrow({
-      where: { source_sourceId: { source: 'exercicios-bd-ptbr', sourceId: '3_4_Sit-Up' } },
+    const wheel = await db.owner.exercise.findUniqueOrThrow({
+      where: { source_sourceId: { source: REPDB_SOURCE, sourceId: 'ab-wheel-rollout' } },
     });
-    expect(sitUp).toMatchObject({
+    expect(wheel).toMatchObject({
       tenantId: null,
-      name: 'Abdominal 3/4',
+      name: 'Abdominal com roda',
+      nameEn: 'Ab Wheel Rollout',
       force: 'PULL',
-      level: 'BEGINNER',
+      level: 'INTERMEDIATE',
       mechanic: 'COMPOUND',
-      equipment: 'BODY_ONLY',
+      equipment: 'OTHER',
       category: 'STRENGTH',
       primaryMuscles: ['ABDOMINALS'],
-      secondaryMuscles: [],
+      secondaryMuscles: ['SHOULDERS', 'LATS', 'CHEST'],
+      tags: ['core_focus'],
+      isUnilateral: false,
       active: true,
     });
-    expect(sitUp.instructions.length).toBeGreaterThan(3);
-    const hamstring = await db.owner.exercise.findUniqueOrThrow({
-      where: { source_sourceId: { source: 'exercicios-bd-ptbr', sourceId: '90_90_Hamstring' } },
+    expect(Number(wheel.met)).toBe(6);
+    expect(wheel.description).toMatch(/^Exercício de core/);
+    expect(wheel.instructions).toHaveLength(5);
+    expect(wheel.instructions[0]).toMatch(/^Ajoelhe-se/);
+    expect(wheel.tips.length).toBeGreaterThan(0);
+    const stretch = await db.owner.exercise.findUniqueOrThrow({
+      where: { source_sourceId: { source: REPDB_SOURCE, sourceId: 'butterfly-stretch' } },
     });
-    expect(hamstring).toMatchObject({
+    expect(stretch).toMatchObject({
+      name: 'Alongamento borboleta',
       category: 'STRETCHING',
-      mechanic: null,
-      primaryMuscles: ['HAMSTRINGS'],
-      secondaryMuscles: ['CALVES'],
+      force: 'STATIC',
+      equipment: 'BODY_ONLY',
+      primaryMuscles: ['ADDUCTORS'],
+      secondaryMuscles: ['QUADRICEPS'],
     });
-    const stones = await db.owner.exercise.findUniqueOrThrow({
-      where: { source_sourceId: { source: 'exercicios-bd-ptbr', sourceId: 'Atlas_Stones' } },
+    const banded = await db.owner.exercise.findUniqueOrThrow({
+      where: { source_sourceId: { source: REPDB_SOURCE, sourceId: 'banded-adductor-stretch' } },
     });
-    expect(stones).toMatchObject({ category: 'STRONGMAN', level: 'EXPERT', equipment: 'OTHER' });
-    const noEquipment = await db.owner.exercise.findUniqueOrThrow({
-      where: { source_sourceId: { source: 'exercicios-bd-ptbr', sourceId: 'Arm_Circles' } },
+    expect(banded).toMatchObject({ equipment: 'BANDS', isUnilateral: true });
+    const clean = await db.owner.exercise.findUniqueOrThrow({
+      where: { source_sourceId: { source: REPDB_SOURCE, sourceId: 'clean' } },
     });
-    expect(noEquipment.equipment).toBeNull();
+    expect(clean).toMatchObject({
+      category: 'OLYMPIC_WEIGHTLIFTING',
+      force: 'DYNAMIC',
+      equipment: 'BARBELL',
+      tags: [],
+    });
+    const kettlebell = await db.owner.exercise.findUniqueOrThrow({
+      where: { source_sourceId: { source: REPDB_SOURCE, sourceId: 'double-kettlebell-clean' } },
+    });
+    expect(kettlebell).toMatchObject({ level: 'EXPERT', equipment: 'KETTLEBELLS' });
   });
 
   it('lists the platform rows with a keyset page by name and id', async () => {
     const first = await request(app.http)
-      .get('/v1/exercises?limit=8')
+      .get('/v1/exercises?limit=2')
       .set(auth(trainer.accessToken))
       .expect(200);
-    expect(first.body.items).toHaveLength(8);
+    expect(first.body.items).toHaveLength(2);
     expect(first.body.nextCursor).toBeTypeOf('string');
-    const names: string[] = first.body.items.map((e: { name: string }) => e.name);
-    expect([...names].sort((a, b) => (a < b ? -1 : 1))).toEqual(names);
     const second = await request(app.http)
-      .get(`/v1/exercises?limit=8&cursor=${encodeURIComponent(first.body.nextCursor)}`)
+      .get(`/v1/exercises?limit=2&cursor=${encodeURIComponent(first.body.nextCursor)}`)
       .set(auth(trainer.accessToken))
       .expect(200);
     const third = await request(app.http)
-      .get(`/v1/exercises?limit=8&cursor=${encodeURIComponent(second.body.nextCursor)}`)
+      .get(`/v1/exercises?limit=2&cursor=${encodeURIComponent(second.body.nextCursor)}`)
       .set(auth(trainer.accessToken))
       .expect(200);
-    expect(third.body.items).toHaveLength(4);
+    expect(third.body.items).toHaveLength(2);
     expect(third.body.nextCursor).toBeNull();
-    const all = [...first.body.items, ...second.body.items, ...third.body.items].map(
-      (e: { id: string }) => e.id,
-    );
-    expect(new Set(all).size).toBe(20);
+    const items = [...first.body.items, ...second.body.items, ...third.body.items];
+    const names: string[] = items.map((e: { name: string }) => e.name);
+    expect([...names].sort((a, b) => (a < b ? -1 : 1))).toEqual(names);
+    expect(new Set(items.map((e: { id: string }) => e.id)).size).toBe(6);
     const bad = await request(app.http)
       .get('/v1/exercises?cursor=not-a-cursor')
       .set(auth(trainer.accessToken))
@@ -113,22 +131,30 @@ describe('exercise library (section 8.3)', () => {
       .set(auth(trainer.accessToken))
       .expect(200);
     expect(byName.body.items.map((e: { name: string }) => e.name)).toEqual([
-      'Abdominal 3/4',
-      'Máquina de Abdominal',
-      'Roda Abdominal',
+      'Abdominal com roda',
+      'Abdominal tradicional',
     ]);
-    const strongman = await request(app.http)
-      .get('/v1/exercises?category=STRONGMAN')
+    const stretching = await request(app.http)
+      .get('/v1/exercises?category=STRETCHING')
       .set(auth(trainer.accessToken))
       .expect(200);
-    expect(strongman.body.items).toHaveLength(4);
-    const calves = await request(app.http)
-      .get('/v1/exercises?muscle=CALVES')
+    expect(stretching.body.items).toHaveLength(2);
+    const olympic = await request(app.http)
+      .get('/v1/exercises?category=OLYMPIC_WEIGHTLIFTING')
       .set(auth(trainer.accessToken))
       .expect(200);
-    expect(calves.body.items.map((e: { name: string }) => e.name)).toContain('Isquiotibiais 90/90');
+    expect(olympic.body.items.map((e: { name: string }) => e.name)).toEqual([
+      'Clean (arranco de força)',
+    ]);
+    const adductors = await request(app.http)
+      .get('/v1/exercises?muscle=ADDUCTORS')
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(adductors.body.items.map((e: { name: string }) => e.name)).toContain(
+      'Alongamento de adutores com elástico',
+    );
     const kettlebell = await request(app.http)
-      .get('/v1/exercises?equipment=KETTLEBELLS&level=INTERMEDIATE')
+      .get('/v1/exercises?equipment=KETTLEBELLS&level=EXPERT')
       .set(auth(trainer.accessToken))
       .expect(200);
     expect(kettlebell.body.items).toHaveLength(1);
@@ -137,6 +163,25 @@ describe('exercise library (section 8.3)', () => {
       .set(auth(trainer.accessToken))
       .expect(400);
     expect(invalid.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('R-A2: q also matches the English name (nameEn), case-insensitive', async () => {
+    const row = await db.owner.exercise.create({
+      data: { tenantId: null, name: 'Supino reto (R-A2)', nameEn: 'Barbell Bench Press Xq' },
+    });
+    const byEnglish = await request(app.http)
+      .get('/v1/exercises?q=bench%20press%20XQ')
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(byEnglish.body.items.map((e: { id: string }) => e.id)).toEqual([row.id]);
+    // The pt-BR name still matches.
+    const byName = await request(app.http)
+      .get('/v1/exercises?q=SUPINO%20RETO%20(R-A2)')
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(byName.body.items.map((e: { id: string }) => e.id)).toEqual([row.id]);
+    // The other tests count the platform rows.
+    await db.owner.exercise.delete({ where: { id: row.id } });
   });
 
   it('tenant CRUD: create, read, update, scope filters, and the other tenant never sees the row', async () => {
@@ -169,7 +214,7 @@ describe('exercise library (section 8.3)', () => {
       .get('/v1/exercises?scope=platform&limit=100')
       .set(auth(trainer.accessToken))
       .expect(200);
-    expect(platformOnly.body.items).toHaveLength(20);
+    expect(platformOnly.body.items).toHaveLength(6);
     const both = await request(app.http)
       .get('/v1/exercises?q=agachamento')
       .set(auth(trainer.accessToken))
@@ -206,6 +251,38 @@ describe('exercise library (section 8.3)', () => {
       .set(auth(other.accessToken))
       .send({ name: 'Hack' })
       .expect(404);
+  });
+
+  it('stores the description on create and keeps it when an update does not send it', async () => {
+    const created = await request(app.http)
+      .post('/v1/exercises')
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Remada com elástico', description: '  Remada sentada com elástico.  ' })
+      .expect(201);
+    expect(created.body.description).toBe('Remada sentada com elástico.');
+    const kept = await request(app.http)
+      .put(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Remada com elástico (leve)' })
+      .expect(200);
+    expect(kept.body.description).toBe('Remada sentada com elástico.');
+    const cleared = await request(app.http)
+      .put(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Remada com elástico (leve)', description: null })
+      .expect(200);
+    expect(cleared.body.description).toBeNull();
+    const tooLong = await request(app.http)
+      .post('/v1/exercises')
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Remada', description: 'x'.repeat(2001) })
+      .expect(400);
+    expect(tooLong.body.code).toBe('VALIDATION_FAILED');
+    const platform = await request(app.http)
+      .get('/v1/exercises?q=Abdominal%20com%20roda&scope=platform')
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(platform.body.items[0].description).toMatch(/^Exercício de core/);
   });
 
   it('platform rows are read only for the tenant (403 points to the admin console)', async () => {

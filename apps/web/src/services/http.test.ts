@@ -157,6 +157,14 @@ describe('createHttpClient()', () => {
     await expect(client.delete('/v1/links/1')).resolves.toBeUndefined();
   });
 
+  it('returns undefined on a 2xx response without a body (for example 202 Accepted)', async () => {
+    const client = createHttpClient({
+      baseUrl: 'https://api.test',
+      fetchImpl: async () => new Response(null, { status: 202 }),
+    });
+    await expect(client.post('/v1/exercises/1/media/2/complete')).resolves.toBeUndefined();
+  });
+
   it('marks 5xx, 408, and 429 as retryable', () => {
     expect(new HttpError({ type: 'about:blank', title: 'x', status: 503 }).retryable).toBe(true);
     expect(new HttpError({ type: 'about:blank', title: 'x', status: 429 }).retryable).toBe(true);

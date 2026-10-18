@@ -1,9 +1,16 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { parseObjectKey } from './media-keys';
+import { assertKeyOfBucket, bucketOfKey, contentTypeOfKey } from './media-keys';
+import type { StorageBucket } from './media-keys';
 import { ObjectStoragePort } from './object-storage.port';
-import type { PresignUploadInput, PresignedUpload } from './object-storage.port';
+import type {
+  PresignUploadInput,
+  PresignedUpload,
+  PutObjectInput,
+  SignedBucket,
+  StoredObjectInfo,
+} from './object-storage.port';
 
 export type LocalMethod = 'PUT' | 'GET';
 
@@ -18,7 +25,9 @@ export interface LocalObjectStorageOptions {
 
 /**
  * Development and test adapter: the files live in a directory and the API itself serves
- * `PUT|GET /v1/media/local/<key>?exp=<epoch seconds>&sig=<hmac>`. The configuration refuses it in production.
+ * `PUT|GET /v1/media/local/<key>?exp=<epoch seconds>&sig=<hmac>` (private and raw buckets) and
+ * `GET /v1/media/local/public/<key>` (public bucket, no signature). The three buckets share the directory:
+ * their key shapes are disjoint. The configuration refuses this adapter in production.
  */
 export class LocalObjectStorage extends ObjectStoragePort {
   readonly directory: string;
@@ -34,21 +43,50 @@ export class LocalObjectStorage extends ObjectStoragePort {
     this.now = options.now ?? (() => new Date());
   }
 
-  presignUpload(input: PresignUploadInput): Promise<PresignedUpload> {
+  async presignUpload(input: PresignUploadInput): Promise<PresignedUpload> {
+    await this.ensureKey(input.bucket ?? 'private', input.key);
     const expiresAt = this.expiry(input.expiresInSeconds);
-    return Promise.resolve({
+    return {
       url: this.signedUrl('PUT', input.key, expiresAt),
       headers: { 'content-type': input.contentType },
       expiresAt,
-    });
+    };
   }
 
-  presignRead(key: string, expiresInSeconds: number): Promise<string> {
-    return Promise.resolve(this.signedUrl('GET', key, this.expiry(expiresInSeconds)));
+  async presignRead(
+    key: string,
+    expiresInSeconds: number,
+    bucket: SignedBucket = 'private',
+  ): Promise<string> {
+    await this.ensureKey(bucket, key);
+    return this.signedUrl('GET', key, this.expiry(expiresInSeconds));
   }
 
-  async deleteObject(key: string): Promise<void> {
+  async deleteObject(key: string, bucket: StorageBucket = 'private'): Promise<void> {
+    assertKeyOfBucket(bucket, key);
     await rm(this.fileOf(key), { force: true });
+  }
+
+  async getObject(bucket: StorageBucket, key: string): Promise<Buffer | null> {
+    assertKeyOfBucket(bucket, key);
+    return await this.read(key);
+  }
+
+  async headObject(bucket: StorageBucket, key: string): Promise<StoredObjectInfo | null> {
+    assertKeyOfBucket(bucket, key);
+    try {
+      const info = await stat(this.fileOf(key));
+      return { sizeBytes: info.size, contentType: contentTypeOfKey(bucket, key) };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  /** The local files keep no metadata: the controller derives the type and the cache header from the key. */
+  async putObject(input: PutObjectInput): Promise<void> {
+    assertKeyOfBucket(input.bucket, input.key);
+    await this.write(input.key, input.body);
   }
 
   /** Computes the signature of one URL. Exported for the tests of the controller. */
@@ -104,13 +142,23 @@ export class LocalObjectStorage extends ObjectStoragePort {
     return `${this.publicApiUrl}/v1/media/local/${key}?exp=${exp}&sig=${sig}`;
   }
 
+  /** The key check as a promise, so a bad key gives a rejected promise and never a synchronous throw. */
+  private ensureKey(bucket: StorageBucket, key: string): Promise<void> {
+    try {
+      assertKeyOfBucket(bucket, key);
+      return Promise.resolve();
+    } catch (error) {
+      return Promise.reject(error as Error);
+    }
+  }
+
   private expiry(seconds: number): Date {
     return new Date(this.now().getTime() + seconds * 1000);
   }
 
-  /** The key is validated against the canonical shape, so the path cannot leave the directory. */
+  /** The key is validated against the canonical shapes, so the path cannot leave the directory. */
   private fileOf(key: string): string {
-    if (!parseObjectKey(key)) throw new Error('Invalid object key');
+    if (!bucketOfKey(key)) throw new Error('Invalid object key');
     return path.join(this.directory, ...key.split('/'));
   }
 }

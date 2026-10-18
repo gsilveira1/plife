@@ -1,6 +1,6 @@
 {
   "name": "@personallife/contracts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Zod schemas, enums, and DTO types shared by the API and the PWA",
   "type": "module",
@@ -77,6 +77,16 @@
       "types": "./dist/exercise-mapping.d.ts",
       "import": "./dist/exercise-mapping.js",
       "default": "./dist/exercise-mapping.js"
+    },
+    "./exercise-media": {
+      "types": "./dist/exercise-media.d.ts",
+      "import": "./dist/exercise-media.js",
+      "default": "./dist/exercise-media.js"
+    },
+    "./repdb-mapping": {
+      "types": "./dist/repdb-mapping.d.ts",
+      "import": "./dist/repdb-mapping.js",
+      "default": "./dist/repdb-mapping.js"
     },
     "./package.json": "./package.json"
   },

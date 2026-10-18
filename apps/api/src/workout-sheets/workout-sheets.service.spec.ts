@@ -4,6 +4,7 @@ import { PolicyService } from '../authz/policies';
 import type { UserPrincipal } from '../authz/principal';
 import { Clock } from '../common/clock';
 import { ConflictError, ForbiddenError, ValidationError } from '../common/errors/domain-error';
+import type { ExerciseMediaReader } from '../exercise-media/exercise-media.reader';
 import type { ExercisesService } from '../exercises/exercises.service';
 import { Prisma } from '../generated/prisma/client';
 import type { PrismaService, TenantTx } from '../tenancy/prisma.service';
@@ -140,6 +141,7 @@ function setup(rows: SheetRow[], clients = [{ id: CLIENT, trainerId: TRAINER, de
     { forTenant: () => db } as unknown as PrismaService,
     repository as unknown as WorkoutSheetsRepository,
     exercises as unknown as ExercisesService,
+    { resolvedByExercise: vi.fn(async () => new Map()) } as unknown as ExerciseMediaReader,
     new PolicyService(),
     audit as unknown as AuditService,
     clock,

@@ -154,11 +154,28 @@ enum ExerciseForce {
   PUSH
   PULL
   STATIC
+  /// Patch 1: the RepDB value `dynamic`.
+  DYNAMIC
 }
 
 enum ExerciseMechanic {
   COMPOUND
   ISOLATION
+}
+
+/// Patch 1 (section 15.3).
+enum MediaKind {
+  IMAGE
+  VIDEO
+  YOUTUBE
+}
+
+/// Patch 1 (section 15.3). PENDING -> PROCESSING -> READY or FAILED.
+enum MediaStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
 }
 
 // ---------------------------------------------------------------------------
@@ -181,6 +198,7 @@ model Tenant {
   anamneses      Anamnesis[]
   templates      AnamnesisTemplate[]
   exercises      Exercise[]
+  exerciseMedia  ExerciseMedia[]
   assessments    Assessment[]
   sessions       TrainingSession[]
   consents       Consent[]
@@ -216,6 +234,7 @@ model User {
   sheets              WorkoutSheet[]       @relation("SheetTrainer")
   assessments         Assessment[]         @relation("AssessmentTrainer")
   magicLinks          MagicLink[]          @relation("LinkCreator")
+  exerciseMedia       ExerciseMedia[]      @relation("MediaCreator")
 
   @@map("users")
 }
@@ -541,18 +560,79 @@ model Exercise {
   primaryMuscles   MuscleGroup[]
   secondaryMuscles MuscleGroup[]
   instructions     String[]
+  /// Expand phase of patch 1: section 15.8 step 1 removes this column in a later migration.
   mediaUrl         String?
-  /// Origin of an imported row, for example `exercicios-bd-ptbr`.
+  /// Patch 1 (section 8.3): the original English name. The search reads it too.
+  nameEn           String?
+  /// Patch 1 (section 8.3): a short description. The RepDB import writes the pt-BR translation.
+  description      String?
+  /// Patch 1: execution tips.
+  tips             String[]          @default([])
+  /// Patch 1: RepDB tags, for example `knee_safe`.
+  tags             String[]          @default([])
+  /// Patch 1: metabolic equivalent of the task.
+  met              Decimal?          @db.Decimal(5, 2)
+  isUnilateral     Boolean           @default(false)
+  /// Origin of an imported row, for example `repdb-free`.
   source           String?
   sourceId         String?
   /// The admin can disable a platform exercise. It stays in old sheets.
   active           Boolean           @default(true)
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
+  media            ExerciseMedia[]
 
   @@unique([source, sourceId])
   @@index([tenantId, category])
   @@map("exercises")
+}
+
+/// Media of an exercise (patch 1, section 15.3, RN36 to RN42). `tenantId` null = platform media.
+/// RLS: a tenant reads the platform rows and its own rows, and writes only its own rows.
+/// The platform rows are written through the admin connection (BYPASSRLS).
+model ExerciseMedia {
+  id           String      @id @default(uuid()) @db.Uuid
+  tenantId     String?     @db.Uuid
+  tenant       Tenant?     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exerciseId   String      @db.Uuid
+  exercise     Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  kind         MediaKind
+  status       MediaStatus @default(PENDING)
+  /// Display order, from 0.
+  position     Int
+  /// The original in the raw bucket. The worker sets it to null when it deletes the original.
+  rawKey       String?
+  /// SHA-256 of the original. The base of the public keys `ex/{sha256}/{variant}.{ext}`.
+  sha256       String?
+  /// `StoredMediaVariants` of `@personallife/contracts`: { thumb, full, video, poster } with key, width, height, bytes.
+  variants     Json?
+  /// The sum of the bytes of the variants. The storage quota adds this column (section 15.3).
+  bytes        Int         @default(0)
+  durationSec  Int?
+  youtubeId    String?
+  /// For example "Posição inicial".
+  caption      String?
+  /// Platform only: origin, license, commit of the source dataset, and the credit that the page shows.
+  source       String?
+  license      String?
+  sourceCommit String?
+  attribution  String?
+  /// A `MediaFailReason` code of `@personallife/contracts`.
+  failReason   String?
+  /// Null for the RepDB import (no user).
+  createdById  String?     @db.Uuid
+  createdBy    User?       @relation("MediaCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  /// The time when the item became READY or FAILED. The raw original is deleted 30 days later.
+  processedAt  DateTime?
+  /// Soft delete. The public objects are deleted 30 days later (section 15.3).
+  deletedAt    DateTime?
+
+  @@index([exerciseId, tenantId, position])
+  @@index([tenantId])
+  @@index([sha256])
+  @@map("exercise_media")
 }
 
 /// Workout sheet (RN07 to RN12).

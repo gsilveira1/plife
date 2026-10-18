@@ -7,7 +7,7 @@ import {
   PasswordResetRequest,
   RegisterTrainerRequest,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../common/zod-dto';
 
 export class RegisterDto extends createZodDto(RegisterTrainerRequest) {}
 export class LoginDto extends createZodDto(LoginRequest) {}

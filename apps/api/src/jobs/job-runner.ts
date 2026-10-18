@@ -1,9 +1,12 @@
 import { metrics } from '@opentelemetry/api';
 import type { Logger } from 'pino';
-import type { JobType } from './job-definitions';
+import type { JobType, MEDIA_PROCESS_JOB } from './job-definitions';
 import { classifyError, errorSummary } from './job-errors';
 
-export type JobKind = 'primary' | 'tenant';
+/** `event`: a job that the API sends for one item (patch 1: `media.process`), with no cron and no fan-out. */
+export type JobKind = 'primary' | 'tenant' | 'event';
+/** The names that the runner logs and measures: the scheduled job types and the event jobs. */
+export type RunnableJobType = JobType | typeof MEDIA_PROCESS_JOB;
 export type JobOutcome = 'completed' | 'retry' | 'deadletter';
 
 /** The pg-boss settlement of one job (`perJobResults`). */
@@ -22,7 +25,7 @@ export interface RunnableJob {
 
 /** The metric port of the runner. The default writes OpenTelemetry instruments. */
 export interface JobMetrics {
-  recordRun(type: JobType, kind: JobKind, outcome: JobOutcome, durationMs: number): void;
+  recordRun(type: RunnableJobType, kind: JobKind, outcome: JobOutcome, durationMs: number): void;
 }
 
 export class OtelJobMetrics implements JobMetrics {
@@ -35,7 +38,7 @@ export class OtelJobMetrics implements JobMetrics {
     unit: 'ms',
   });
 
-  recordRun(type: JobType, kind: JobKind, outcome: JobOutcome, durationMs: number): void {
+  recordRun(type: RunnableJobType, kind: JobKind, outcome: JobOutcome, durationMs: number): void {
     const attributes = { 'job.type': type, 'job.kind': kind, 'job.outcome': outcome };
     this.runs.add(1, attributes);
     this.duration.record(durationMs, attributes);
@@ -43,7 +46,7 @@ export class OtelJobMetrics implements JobMetrics {
 }
 
 export interface RunOptions {
-  type: JobType;
+  type: RunnableJobType;
   kind: JobKind;
   /** The retry limit of the queue. A transient error on attempt `retryLimit` goes to the dead-letter queue. */
   retryLimit: number;
@@ -99,3 +102,7 @@ export async function runJob(
     return { id: job.id, status: 'deadletter', output: { ...summary, transient, reason } };
   }
 }
+
+/** The injection token of the job metrics, and its default provider (OpenTelemetry). */
+export const JOB_METRICS = Symbol('JOB_METRICS');
+export const jobMetricsProvider = { provide: JOB_METRICS, useClass: OtelJobMetrics };

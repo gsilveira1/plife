@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TENANT_MODELS } from '../../src/tenancy/tenant-extension';
-import { createTestDatabase } from './harness';
+import { createTestDatabase, createTestPool, endPool } from './harness';
 import type { TestDatabase } from './harness';
 
 const SCHEMA = path.resolve(__dirname, '..', '..', '..', '..', 'prisma', 'schema.prisma');
@@ -141,6 +141,19 @@ async function createFixture(db: TestDatabase): Promise<Set<string>> {
   add('Anamnesis');
   const exercise = await o.exercise.create({ data: { tenantId: TENANT_A, name: 'E' } });
   add('Exercise');
+  // Section 15.7: the media of tenant A on a platform exercise must not be visible to tenant B.
+  const platformExercise = await o.exercise.findFirstOrThrow({ where: { tenantId: null } });
+  await o.exerciseMedia.create({
+    data: {
+      tenantId: TENANT_A,
+      exerciseId: platformExercise.id,
+      kind: 'IMAGE',
+      status: 'READY',
+      position: 0,
+      createdById: trainer.id,
+    },
+  });
+  add('ExerciseMedia');
   const sheet = await o.workoutSheet.create({
     data: { tenantId: TENANT_A, clientId: client.id, trainerId: trainer.id, name: 'S' },
   });
@@ -242,12 +255,12 @@ describe('row level security on every tenant table (RC04)', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
-    appPool = new Pool({ connectionString: db.appUrl, max: 2 });
+    appPool = createTestPool(db.appUrl, 2);
     covered = await createFixture(db);
   });
 
   afterAll(async () => {
-    await appPool.end();
+    await endPool(appPool);
     await db.drop();
   });
 
@@ -350,7 +363,7 @@ describe('row level security on every tenant table (RC04)', () => {
         (await c.query(`SELECT count(*) AS n FROM "exercises" WHERE "tenantId" IS NULL`)).rows[0].n,
       ),
     );
-    expect(exercises).toBe(20);
+    expect(exercises).toBe(6);
     const roles = await withTenant(appPool, TENANT_B, async (c) =>
       Number(
         (await c.query(`SELECT count(*) AS n FROM "roles" WHERE "tenantId" IS NULL`)).rows[0].n,
@@ -372,6 +385,63 @@ describe('row level security on every tenant table (RC04)', () => {
           .rowCount,
     );
     expect(rogueUpdate).toBe(0);
+  });
+
+  it('platform media (tenantId NULL) is readable in a tenant context but not writable by the API role', async () => {
+    const exercise = await db.owner.exercise.findFirstOrThrow({ where: { tenantId: null } });
+    const media = await db.owner.exerciseMedia.create({
+      data: {
+        exerciseId: exercise.id,
+        kind: 'YOUTUBE',
+        status: 'READY',
+        position: 1,
+        youtubeId: 'dQw4w9WgXcQ',
+      },
+    });
+    const visible = await withTenant(appPool, TENANT_B, async (c) =>
+      Number(
+        (await c.query(`SELECT count(*) AS n FROM "exercise_media" WHERE "id" = $1`, [media.id]))
+          .rows[0].n,
+      ),
+    );
+    expect(visible).toBe(1);
+    await expect(
+      withTenant(appPool, TENANT_B, (c) =>
+        c.query(
+          `INSERT INTO "exercise_media" ("id", "exerciseId", "kind", "position", "updatedAt") VALUES ($1, $2, 'IMAGE', 0, now())`,
+          [randomUUID(), exercise.id],
+        ),
+      ),
+    ).rejects.toThrow(/row-level security/);
+    const rogue = await withTenant(
+      appPool,
+      TENANT_B,
+      async (c) =>
+        (
+          await c.query(`UPDATE "exercise_media" SET "caption" = 'rogue' WHERE "id" = $1`, [
+            media.id,
+          ])
+        ).rowCount,
+    );
+    expect(rogue).toBe(0);
+    const removed = await withTenant(
+      appPool,
+      TENANT_B,
+      async (c) =>
+        (await c.query(`DELETE FROM "exercise_media" WHERE "id" = $1`, [media.id])).rowCount,
+    );
+    expect(removed).toBe(0);
+  });
+
+  it('a YOUTUBE item needs a video id, and only a YOUTUBE item has one', async () => {
+    const exercise = await db.owner.exercise.findFirstOrThrow({ where: { tenantId: null } });
+    const insert = (kind: string, youtubeId: string | null) =>
+      db.ownerPool.query(
+        `INSERT INTO "exercise_media" ("id", "exerciseId", "kind", "position", "youtubeId", "updatedAt") VALUES ($1, $2, $3, 0, $4, now())`,
+        [randomUUID(), exercise.id, kind, youtubeId],
+      );
+    await expect(insert('YOUTUBE', null)).rejects.toThrow(/exercise_media_youtube_check/);
+    await expect(insert('IMAGE', 'dQw4w9WgXcQ')).rejects.toThrow(/exercise_media_youtube_check/);
   });
 
   it('the API role has no BYPASSRLS and the admin role has it', async () => {

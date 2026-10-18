@@ -69,11 +69,24 @@ describe('LibraryPage', () => {
   });
 
   it('edits an exercise and sends the request of the contract', async () => {
-    container.get.mockResolvedValue({ items: [exercise], nextCursor: null });
+    container.get.mockImplementation(async (path: string) =>
+      path.endsWith('/media')
+        ? { tenant: [], platform: [], visibleOwner: null }
+        : { items: [exercise], nextCursor: null },
+    );
     container.put.mockResolvedValue({ ...exercise, name: 'Agachamento livre' });
     renderWithQuery(container, <LibraryPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Editar exercício' }));
     const dialog = await screen.findByRole('dialog', { hidden: true });
+    // The "Mídia" section of the platform media (admin routes) replaces the old URL field.
+    expect(
+      await within(dialog).findByRole('heading', { name: 'Mídia', hidden: true }),
+    ).toBeInTheDocument();
+    expect(container.get).toHaveBeenCalledWith(
+      `/v1/admin/exercise-library/${exercise.id}/media`,
+      expect.anything(),
+    );
+    expect(within(dialog).queryByLabelText('URL da mídia')).not.toBeInTheDocument();
     const name = within(dialog).getByLabelText(/^Nome/);
     await userEvent.clear(name);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar', hidden: true }));

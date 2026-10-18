@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   Equipment,
   ExerciseCategory,
@@ -20,6 +20,8 @@ import { Skeleton } from '../../components/Skeleton.tsx';
 import { t } from '../../i18n/index.ts';
 import { getContainer } from '../../services/container.ts';
 import { useSubmit } from '../auth/useSubmit.ts';
+import { platformMediaApi } from '../exercise-media/api.ts';
+import { MediaManager } from '../exercise-media/MediaManager.tsx';
 import type { FieldErrors } from '../auth/validation.ts';
 import { adminApi } from './api.ts';
 import { Checkbox, FormError, LoadError, Select, TextArea } from './fields.tsx';
@@ -37,6 +39,7 @@ interface ExerciseDraft {
   primaryMuscles: string[];
   secondaryMuscles: string[];
   instructions: string;
+  /** Old field of the contract (expand phase, section 15.8). Kept, not shown: the "Mídia" section replaces it. */
   mediaUrl: string;
   active: boolean;
 }
@@ -131,6 +134,7 @@ function ExerciseModal({
   const submit = useSubmit(container.telemetry, 'admin.exercise');
   const formRef = useFocusFirstInvalid(submit.fieldErrors);
   const [draft, setDraft] = useState<ExerciseDraft>(() => toDraft(exercise));
+  const mediaApi = useMemo(() => platformMediaApi(container.http), [container.http]);
   const patch = (next: Partial<ExerciseDraft>) => setDraft({ ...draft, ...next });
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -231,14 +235,6 @@ function ExerciseModal({
           rows={6}
           error={submit.fieldErrors['instructions']}
         />
-        <Input
-          name="mediaUrl"
-          type="url"
-          label={t('adminConsole.exerciseMediaUrl')}
-          value={draft.mediaUrl}
-          onChange={(e) => patch({ mediaUrl: e.target.value })}
-          error={submit.fieldErrors['mediaUrl']}
-        />
         <Checkbox
           name="active"
           label={t('adminConsole.exerciseActive')}
@@ -255,6 +251,18 @@ function ExerciseModal({
           </Button>
         </div>
       </form>
+      {exercise && (
+        <div className="mt-6 border-t border-border pt-4">
+          {/* Platform media of the library (section 15.6): the trainer manager with the admin adapter. */}
+          <MediaManager
+            api={mediaApi}
+            exerciseId={exercise.id}
+            exerciseName={exercise.name}
+            isPlatformExercise
+            canWrite
+          />
+        </div>
+      )}
     </Modal>
   );
 }

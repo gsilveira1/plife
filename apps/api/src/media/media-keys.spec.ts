@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assertKeyOfBucket,
+  bucketOfKey,
   buildObjectKey,
+  contentTypeOfKey,
+  parsePublicMediaKey,
+  parseRawMediaKey,
+  publicMediaKey,
+  publicMediaUrl,
+  rawMediaKey,
   keyBelongsTo,
   OBJECT_KEY_PATTERN,
   parseObjectKey,
@@ -57,5 +65,78 @@ describe('media keys', () => {
       path: 'purpose',
       message: expect.stringContaining('EXERCISE_MEDIA'),
     });
+  });
+});
+
+describe('exercise media keys (patch 1)', () => {
+  const MEDIA = '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f99';
+  const SHA = 'a'.repeat(64);
+
+  it('builds and parses the raw key of a tenant item and of a platform item', () => {
+    const tenantKey = rawMediaKey(TENANT, MEDIA, 'video/quicktime');
+    expect(tenantKey).toBe(`exercise-media/tenants/${TENANT}/${MEDIA}.mov`);
+    expect(parseRawMediaKey(tenantKey)).toEqual({
+      tenantId: TENANT,
+      mediaId: MEDIA,
+      extension: 'mov',
+      contentType: 'video/quicktime',
+    });
+    const platformKey = rawMediaKey(null, MEDIA, 'image/gif');
+    expect(platformKey).toBe(`exercise-media/platform/${MEDIA}.gif`);
+    expect(parseRawMediaKey(platformKey)).toMatchObject({
+      tenantId: null,
+      contentType: 'image/gif',
+    });
+  });
+
+  it('refuses a raw key with a bad id, and a bad tenant id or media id on build', () => {
+    expect(parseRawMediaKey(`exercise-media/tenants/x/${MEDIA}.mp4`)).toBeNull();
+    expect(parseRawMediaKey(`exercise-media/platform/${MEDIA}.exe`)).toBeNull();
+    expect(parseRawMediaKey(`exercise-media/platform/../${MEDIA}.mp4`)).toBeNull();
+    expect(() => rawMediaKey('../etc', MEDIA, 'image/png')).toThrow(
+      'Invalid tenant id or media id',
+    );
+    expect(() => rawMediaKey(null, 'x', 'image/png')).toThrow('Invalid tenant id or media id');
+  });
+
+  it('builds the public key ex/<sha256>/<variant>.<ext> and its URL', () => {
+    expect(publicMediaKey(SHA, 'thumb')).toBe(`ex/${SHA}/thumb.webp`);
+    expect(publicMediaKey(SHA, 'full')).toBe(`ex/${SHA}/full.webp`);
+    expect(publicMediaKey(SHA, 'poster')).toBe(`ex/${SHA}/poster.webp`);
+    expect(publicMediaKey(SHA, 'video')).toBe(`ex/${SHA}/video.mp4`);
+    expect(parsePublicMediaKey(`ex/${SHA}/video.mp4`)).toEqual({
+      sha256: SHA,
+      variant: 'video',
+      contentType: 'video/mp4',
+    });
+    expect(publicMediaUrl('https://cdn.test/', `ex/${SHA}/thumb.webp`)).toBe(
+      `https://cdn.test/ex/${SHA}/thumb.webp`,
+    );
+  });
+
+  it('refuses a bad digest, a variant with the wrong extension, and a URL of a key that is not public', () => {
+    expect(() => publicMediaKey('A'.repeat(64), 'thumb')).toThrow('Invalid SHA-256 digest');
+    expect(() => publicMediaKey('abc', 'thumb')).toThrow('Invalid SHA-256 digest');
+    expect(parsePublicMediaKey(`ex/${SHA}/thumb.mp4`)).toBeNull();
+    expect(parsePublicMediaKey(`ex/${SHA}/video.webp`)).toBeNull();
+    expect(() =>
+      publicMediaUrl('https://cdn.test', buildObjectKey(TENANT, 'POSTURE_PHOTO', 'image/png')),
+    ).toThrow('Invalid public media key');
+  });
+
+  it('gives each key shape exactly one bucket', () => {
+    const privateKey = buildObjectKey(TENANT, 'POSTURE_PHOTO', 'image/png');
+    const rawKey = rawMediaKey(TENANT, MEDIA, 'image/png');
+    const publicKey = publicMediaKey(SHA, 'full');
+    expect(bucketOfKey(privateKey)).toBe('private');
+    expect(bucketOfKey(rawKey)).toBe('raw');
+    expect(bucketOfKey(publicKey)).toBe('public');
+    expect(bucketOfKey('../x')).toBeNull();
+    expect(contentTypeOfKey('raw', rawKey)).toBe('image/png');
+    expect(contentTypeOfKey('public', privateKey)).toBeNull();
+    expect(() => assertKeyOfBucket('public', privateKey)).toThrow(
+      'Invalid object key for the public bucket',
+    );
+    expect(() => assertKeyOfBucket('raw', rawKey)).not.toThrow();
   });
 });

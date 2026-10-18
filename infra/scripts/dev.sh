@@ -2,7 +2,8 @@
 # Local development helper for PersonalLife.
 #
 # Usage: infra/scripts/dev.sh <command>
-#   up       Start db, pgbouncer, otel-collector and mailpit (profile dev).
+#   up       Start db, pgbouncer, otel-collector, mailpit, and MinIO with its buckets (profile dev).
+#            Add `--profile worker` before `up` arguments to also start the media worker container.
 #   down     Stop the stack. Add -v to remove the database volume.
 #   logs     Follow the logs of the stack.
 #   migrate  Run the Prisma migrations and the pg-boss install with the admin role.
@@ -40,13 +41,13 @@ shift || true
 case "$cmd" in
   up)
     compose --profile dev up -d --wait "$@"
-    echo "dev.sh: stack is up. Postgres on ${DB_PORT:-5432}, PgBouncer on ${PGBOUNCER_PORT:-6432}, OTLP on ${OTEL_HTTP_PORT:-4318}, Mailpit on ${MAILPIT_UI_PORT:-8025}."
+    echo "dev.sh: stack is up. Postgres on ${DB_PORT:-5432}, PgBouncer on ${PGBOUNCER_PORT:-6432}, OTLP on ${OTEL_HTTP_PORT:-4318}, Mailpit on ${MAILPIT_UI_PORT:-8025}, MinIO on ${MINIO_PORT:-9000} (console ${MINIO_CONSOLE_PORT:-9001})."
     ;;
   down)
-    compose --profile dev --profile optional down "$@"
+    compose --profile dev --profile optional --profile worker down "$@"
     ;;
   logs)
-    compose --profile dev --profile optional logs -f "$@"
+    compose --profile dev --profile optional --profile worker logs -f "$@"
     ;;
   migrate)
     export_db_urls

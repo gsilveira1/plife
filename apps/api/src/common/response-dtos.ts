@@ -15,7 +15,7 @@ import {
   UnlockResponse,
   UserProfile,
 } from '@personallife/contracts';
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from './zod-dto';
 
 /** Response schemas for the OpenAPI document. The contracts stay the single source; these are thin wrappers. */
 export class ProblemDetailsDto extends createZodDto(ProblemDetails) {}

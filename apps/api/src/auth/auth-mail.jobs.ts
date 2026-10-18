@@ -114,10 +114,14 @@ export class AuthMailJobs implements OnModuleInit {
         data: { url: this.webUrl('/reset-password', token) },
       });
     } catch (error) {
-      // Nobody received this token. Remove it; a retry makes a new one.
+      // Nobody received this token. Remove it; a retry makes a new one. The older links stay valid.
       await this.prisma.base.passwordResetToken.deleteMany({ where: { id: created.id } });
       throw error;
     }
+    // Item 13: only the newest reset link works. The older open tokens of the user become invalid.
+    await this.prisma.base.passwordResetToken.deleteMany({
+      where: { userId: user.id, usedAt: null, id: { not: created.id } },
+    });
     return { kind: data.kind, subjectId: data.subjectId, sent: true };
   }
 

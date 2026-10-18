@@ -368,16 +368,26 @@ export class AuthService {
     });
   }
 
+  /**
+   * Item 13 (patch 2, wave C): the claim of the token is atomic. The update sets `usedAt` only while the
+   * token is open, so two parallel requests with one token cannot both change the password. The same
+   * transaction removes the other open tokens of the user.
+   */
   async resetPassword(input: PasswordResetConfirm): Promise<void> {
     const now = this.clock.now();
     const row = await this.prisma.base.passwordResetToken.findUnique({
       where: { tokenHash: sha256Hex(input.token) },
+      select: { id: true, userId: true, usedAt: true, expiresAt: true },
     });
     if (!row || row.usedAt || row.expiresAt.getTime() <= now.getTime())
       throw new NotFoundError('Reset token is invalid or expired');
     const passwordHash = await this.passwords.hash(input.password);
-    await this.prisma.base.$transaction(async (tx) => {
-      await tx.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: now } });
+    const claimed = await this.prisma.base.$transaction(async (tx) => {
+      const claim = await tx.passwordResetToken.updateMany({
+        where: { id: row.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (claim.count !== 1) return false;
       await tx.user.update({
         where: { id: row.userId },
         data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null },
@@ -386,7 +396,10 @@ export class AuthService {
         where: { userId: row.userId, revokedAt: null },
         data: { revokedAt: now },
       });
+      await tx.passwordResetToken.deleteMany({ where: { userId: row.userId, usedAt: null } });
+      return true;
     });
+    if (!claimed) throw new NotFoundError('Reset token is invalid or expired');
     await this.audit.record({
       tenantId: null,
       actorType: 'USER',
@@ -401,7 +414,11 @@ export class AuthService {
       throw new UnauthenticatedError('Current password is wrong', 'CREDENTIALS_INVALID');
     }
     const passwordHash = await this.passwords.hash(input.newPassword);
-    await this.prisma.base.user.update({ where: { id: user.id }, data: { passwordHash } });
+    // Item 13: a new password makes the open reset links of the user invalid.
+    await this.prisma.base.$transaction([
+      this.prisma.base.user.update({ where: { id: user.id }, data: { passwordHash } }),
+      this.prisma.base.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } }),
+    ]);
     await this.refreshTokens.revokeAllForUser(user.id);
     await this.audit.record({
       tenantId: principal.tenantId,

@@ -8,6 +8,9 @@ import type { AppConfig } from '../config/app-config';
 import { getLogger } from '../telemetry/logger';
 import { PgBoss, createBoss, ensureQueues } from './boss';
 import { sendPrimary } from './enqueue';
+import { EventJobs } from './event-jobs';
+import type { EventJobDefinition } from './event-jobs';
+import { configureEventQueues } from './event-queues';
 import { fanOut } from './fan-out';
 import type { JobInserter } from './fan-out';
 import type { JobType, ScheduledJobType } from './job-definitions';
@@ -21,7 +24,7 @@ import {
 } from './job-definitions';
 import { errorSummary } from './job-errors';
 import { JOB_METRICS, jobMetricsProvider, runJob } from './job-runner';
-import type { JobKind, JobMetrics, JobSettlement } from './job-runner';
+import type { JobKind, JobMetrics, JobSettlement, RunnableJobType } from './job-runner';
 import { TenantJobs } from './tenant-jobs';
 
 // The token and the provider live in `job-runner.ts`, so the media worker does not import this file.
@@ -42,6 +45,8 @@ const runtimeErrors = meter.createCounter('personallife.jobs.runtime_errors', {
  *   the metric `personallife.jobs.runtime_errors`.
  * Patch 1: it registers the scheduled tenant jobs only when `JOBS_ROLE` is `api` or `all`. The media jobs
  * belong to `MediaJobsService` (the worker).
+ * Patch 2: with the same roles it also runs the event jobs of `EventJobs` (`auth.mail`), and it attaches its
+ * pg-boss client to `EventJobs`, so that the API can send them.
  */
 @Injectable()
 export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -54,6 +59,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly tenantJobs: TenantJobs,
     private readonly clock: Clock,
     @Inject(JOB_METRICS) private readonly jobMetrics: JobMetrics,
+    private readonly eventJobs: EventJobs,
   ) {}
 
   get state(): JobsState {
@@ -79,12 +85,19 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       await boss.start();
       const types = this.config.runsScheduledJobs ? SCHEDULED_JOB_TYPES : [];
       for (const type of types) await this.registerType(boss, type);
+      const events = this.config.runsScheduledJobs ? this.eventJobs.definitions() : [];
+      for (const definition of events) await this.registerEvent(boss, definition);
+      this.eventJobs.attach(boss);
       this.currentState = 'running';
-      this.logger.info({ types, role: this.config.JOBS_ROLE }, 'job runner started');
+      this.logger.info(
+        { types, events: events.map((event) => event.type), role: this.config.JOBS_ROLE },
+        'job runner started',
+      );
     } catch (error) {
       this.onRuntimeError('start', error);
       this.currentState = 'failed';
       this.boss = undefined;
+      this.eventJobs.detach();
       await boss.stop({ graceful: false }).catch((stopError: unknown) => {
         this.onRuntimeError('stop', stopError);
       });
@@ -96,6 +109,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     const boss = this.boss;
     if (!boss) return;
     this.boss = undefined;
+    this.eventJobs.detach();
     const timeout = this.config.JOBS_SHUTDOWN_TIMEOUT_SECONDS * 1000;
     try {
       await boss.stop({ graceful: true, timeout });
@@ -142,9 +156,28 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     await boss.schedule(names.primary, this.cronOf(type), {}, { tz: 'UTC' });
   }
 
+  /** Patch 2: an event job of a feature module. The queue owner applies the retry options of this process. */
+  private async registerEvent(boss: PgBoss, definition: EventJobDefinition): Promise<void> {
+    await configureEventQueues(
+      boss,
+      definition.queues,
+      this.retryPolicy(),
+      definition.expireInSeconds,
+    );
+    await boss.work(
+      definition.queues.queue,
+      {
+        batchSize: 1,
+        perJobResults: true,
+        pollingIntervalSeconds: this.config.JOBS_POLL_INTERVAL_SECONDS,
+      },
+      (jobs) => this.settle(jobs, definition.type, 'event', (data) => definition.handle(data)),
+    );
+  }
+
   private settle(
     jobs: Job<unknown>[],
-    type: ScheduledJobType,
+    type: RunnableJobType,
     kind: JobKind,
     work: (data: unknown) => Promise<Record<string, unknown>>,
   ): Promise<JobSettlement[]> {
@@ -194,6 +227,8 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
         return this.config.JOBS_CRON_CLIENTS_ANONYMIZE;
       case 'idempotency.purge':
         return this.config.JOBS_CRON_IDEMPOTENCY_PURGE;
+      case 'registrations.purge':
+        return this.config.JOBS_CRON_REGISTRATIONS_PURGE;
     }
   }
 

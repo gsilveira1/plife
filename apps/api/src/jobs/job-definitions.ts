@@ -3,11 +3,15 @@ import { createHash } from 'node:crypto';
 /** The schema of pg-boss. The migration `jobs-runner_pgboss_schema` creates it. */
 export const JOBS_SCHEMA = 'pgboss';
 
-/** The scheduled tenant jobs of finding A6. The API process runs them (`JOBS_ROLE` `api` or `all`). */
+/**
+ * The scheduled tenant jobs of finding A6. The API process runs them (`JOBS_ROLE` `api` or `all`).
+ * Patch 2 (S8): `registrations.purge` deletes the expired pending registrations (platform rows only).
+ */
 export const SCHEDULED_JOB_TYPES = [
   'anamnesis.expire',
   'clients.anonymize',
   'idempotency.purge',
+  'registrations.purge',
 ] as const;
 export type ScheduledJobType = (typeof SCHEDULED_JOB_TYPES)[number];
 
@@ -41,6 +45,7 @@ export const JOB_WINDOW: Record<JobType, WindowPeriod> = {
   'anamnesis.expire': 'hour',
   'clients.anonymize': 'day',
   'idempotency.purge': 'day',
+  'registrations.purge': 'day',
   'media.sweep-pending': 'hour',
   'media.purge-raw': 'day',
   'media.purge-deleted': 'day',

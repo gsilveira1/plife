@@ -6,8 +6,8 @@
  * `ExerciseMedia` rows (PENDING), and send `media.process` for each PENDING RepDB item. When the queue
  * does not exist yet (no media worker), the rows stay PENDING for the worker sweep. Idempotent.
  * It uses `DATABASE_URL_ADMIN` (BYPASSRLS) for the platform rows, `DATABASE_URL` for the job queue, and
- * the media storage variables. Optional: `REPDB_SOURCE_DIR`, `REPDB_CACHE_DIR`,
- * `REPDB_IMPORT_CONCURRENCY`, `REPDB_MEDIA_ENQUEUE`.
+ * the media storage variables. Optional: `REPDB_SOURCE_DIR`, `REPDB_CACHE_DIR` (default: a private
+ * directory in the user cache, see `repdb-media-env.ts`), `REPDB_IMPORT_CONCURRENCY`, `REPDB_MEDIA_ENQUEUE`.
  * It prints the report as JSON (also after a partial failure; see `runRepdbMediaCli`). Exit code 0: done.
  * 2: one or more exercises failed (see the report). 3: the license check failed (nothing was written).
  * 1: a different error.
@@ -45,6 +45,7 @@ async function main(): Promise<number> {
         snapshot: new RepdbSnapshot({
           sourceDir: options.REPDB_SOURCE_DIR,
           cacheDir: options.REPDB_CACHE_DIR,
+          logger,
         }),
         jobs,
         logger,

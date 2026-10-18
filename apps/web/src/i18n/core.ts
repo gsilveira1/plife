@@ -51,6 +51,8 @@ export const core = {
     MFA_REQUIRED: 'Informe o código de verificação.',
     MFA_INVALID: 'Código de verificação inválido.',
     CREDENTIALS_INVALID: 'E-mail ou senha incorretos.',
+    REGISTRATION_TOKEN_INVALID:
+      'Este link de confirmação não vale mais. Faça o cadastro de novo para receber outro link.',
     PIN_INVALID: 'PIN incorreto. Tentativas restantes: {remaining}.',
     PIN_INVALID_SHORT: 'PIN incorreto.',
     PIN_LOCKED: 'Muitas tentativas. Tente novamente em {minutes} min.',

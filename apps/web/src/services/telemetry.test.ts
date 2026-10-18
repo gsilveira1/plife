@@ -22,6 +22,7 @@ describe('scrubPath()', () => {
   it('hides the magic link token and reset tokens', () => {
     expect(scrubPath('/l/abcDEF123_-xyz')).toBe('/l/[token]');
     expect(scrubPath('/reset-password?token=abc')).toBe('/reset-password?[redacted]');
+    expect(scrubPath('/confirm-registration?token=abc')).toBe('/confirm-registration?[redacted]');
     expect(scrubPath('/app/clients')).toBe('/app/clients');
   });
 });

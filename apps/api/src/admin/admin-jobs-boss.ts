@@ -5,7 +5,8 @@ import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { createBoss } from '../jobs/boss';
 import type { PgBoss } from '../jobs/boss';
-import type { PrimaryJobData } from '../jobs/job-definitions';
+import { sendPrimary } from '../jobs/enqueue';
+import type { JobType } from '../jobs/job-definitions';
 import { ConflictError } from '../common/errors/domain-error';
 import { errorCodes, errorSummary } from '../jobs/job-errors';
 import { getLogger } from '../telemetry/logger';
@@ -61,8 +62,11 @@ export interface AdminJobCommands {
   retry(queue: string, id: string): Promise<number>;
   /** Returns the number of jobs that pg-boss changed (0 or 1). */
   cancel(queue: string, id: string): Promise<number>;
-  /** Returns `id`, or null when pg-boss inserted nothing (a job with the same policy key exists). */
-  sendPrimary(queue: string, data: PrimaryJobData, id: string): Promise<string | null>;
+  /**
+   * Sends the primary job of `type` with the job id `id` (`sendPrimary` of `jobs/enqueue.ts`). Returns
+   * `id`, or null when pg-boss inserted nothing (a job with the same policy key exists).
+   */
+  sendPrimary(type: JobType, window: string | undefined, id: string): Promise<string | null>;
 }
 
 /**
@@ -94,8 +98,8 @@ export class AdminJobsBoss implements OnModuleDestroy {
       async cancel(queue, id) {
         return affectedOf(await mapConflict(() => boss.cancel(queue, id)));
       },
-      async sendPrimary(queue, data, id) {
-        return boss.send(queue, data, { id });
+      async sendPrimary(type, window, id) {
+        return sendPrimary(boss, type, window, id);
       },
     };
   }

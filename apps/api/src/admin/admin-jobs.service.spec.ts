@@ -61,7 +61,9 @@ function setup(
     queueExists: vi.fn(() => Promise.resolve(true)),
     retry: vi.fn(() => Promise.resolve(options.affected ?? 1)),
     cancel: vi.fn(() => Promise.resolve(options.affected ?? 1)),
-    sendPrimary: vi.fn((_queue: string, _data: unknown, id: string) => Promise.resolve(id)),
+    sendPrimary: vi.fn((_type: string, _window: string | undefined, id: string) =>
+      Promise.resolve(id),
+    ),
   };
   const boss = {
     enabled: options.enabled ?? true,
@@ -185,7 +187,7 @@ describe('AdminJobsService run now', () => {
     });
     expect(commands.sendPrimary).toHaveBeenCalledWith(
       'clients.anonymize',
-      { window: 'manual-1' },
+      'manual-1',
       expect.any(String),
     );
     expect(result.queue).toBe('clients.anonymize');
@@ -204,7 +206,11 @@ describe('AdminJobsService run now', () => {
     const { service, commands } = setup();
     vi.mocked(commands.sendPrimary).mockResolvedValueOnce(null);
     const result = await service.run(ADMIN, { jobType: 'media.purge-raw', reason: REASON });
-    expect(commands.sendPrimary).toHaveBeenCalledWith('media.purge-raw', {}, expect.any(String));
+    expect(commands.sendPrimary).toHaveBeenCalledWith(
+      'media.purge-raw',
+      undefined,
+      expect.any(String),
+    );
     expect(result.jobId).toBeNull();
   });
 

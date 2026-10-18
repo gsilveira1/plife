@@ -178,9 +178,10 @@ export class AdminJobsService {
    */
   async run(admin: UserPrincipal, input: RunPrimaryJobRequest): Promise<RunPrimaryJobResponse> {
     return this.observe('run', async () => {
-      if (!isJobType(input.jobType)) throw new NotFoundError('Unknown job type');
+      const type = input.jobType;
+      if (!isJobType(type)) throw new NotFoundError('Unknown job type');
       if (!this.boss.enabled) throw jobsDisabled();
-      const queue = queueNames(input.jobType).primary;
+      const queue = queueNames(type).primary;
       const commands = await this.boss.commands();
       if (!(await commands.queueExists(queue))) {
         throw new NotFoundError('The queue does not exist yet: its job runner has not started');
@@ -199,11 +200,7 @@ export class AdminJobsService {
           },
           tx,
         );
-        const sent = await commands.sendPrimary(
-          queue,
-          input.window ? { window: input.window } : {},
-          jobId,
-        );
+        const sent = await commands.sendPrimary(type, input.window, jobId);
         return { audit: row, inserted: sent };
       });
       this.logger.info(

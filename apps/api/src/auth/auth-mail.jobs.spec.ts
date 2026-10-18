@@ -10,6 +10,7 @@ import {
   AuthMailJobs,
   InvalidAuthMailPayloadError,
 } from './auth-mail.jobs';
+import type { AuthMailLimits } from './auth-mail-limits';
 import type { MailMessage, MailPort } from './mail.port';
 import type { PendingRegistrationsRepository } from './pending-registrations.repository';
 
@@ -23,6 +24,8 @@ function setup(
     user?: { id: string; email: string } | null;
     mailError?: Error;
     runsScheduledJobs?: boolean;
+    /** P2-S3: false = the hourly limit of the platform is reached. */
+    globalAllowed?: boolean;
   } = {},
 ) {
   const sent: MailMessage[] = [];
@@ -35,6 +38,8 @@ function setup(
   const rotateToken = vi.fn().mockResolvedValue(options.pending ?? null);
   const restoreToken = vi.fn().mockResolvedValue(undefined);
   const pending = { rotateToken, restoreToken } as unknown as PendingRegistrationsRepository;
+  const allowGlobal = vi.fn().mockResolvedValue(options.globalAllowed ?? true);
+  const limits = { allowGlobal } as unknown as AuthMailLimits;
   const createToken = vi.fn().mockResolvedValue({ id: 'reset-1' });
   const deleteTokens = vi.fn().mockResolvedValue({ count: 1 });
   const prisma = {
@@ -51,8 +56,8 @@ function setup(
   } as AppConfig;
   const clock = { now: () => NOW } as Clock;
   const eventJobs = new EventJobs();
-  const jobs = new AuthMailJobs(eventJobs, prisma, pending, clock, mail, config);
-  return { jobs, eventJobs, sent, rotateToken, restoreToken, createToken, deleteTokens };
+  const jobs = new AuthMailJobs(eventJobs, prisma, pending, limits, clock, mail, config);
+  return { jobs, eventJobs, sent, rotateToken, restoreToken, allowGlobal, createToken, deleteTokens };
 }
 
 /** P2-S2: the token is in the fragment of the link. */
@@ -108,6 +113,25 @@ describe('AuthMailJobs (auth.mail, section 16.4)', () => {
     expect(error).toBe(transient);
     const [, tokenHash] = rotateToken.mock.calls[0] as [string, string, Date];
     expect(restoreToken).toHaveBeenCalledWith(PENDING_ID, tokenHash);
+  });
+
+  it('P2-S3: over the hourly limit of the platform, sends nothing and makes no token', async () => {
+    const { jobs, sent, rotateToken, createToken } = setup({
+      pending: { email: 'ana@example.com' },
+      user: { id: USER_ID, email: 'bia@example.com' },
+      globalAllowed: false,
+    });
+    for (const kind of ['REGISTER_CONFIRM', 'REGISTER_NOTICE', 'PASSWORD_RESET'] as const) {
+      await expect(jobs.handle({ kind, subjectId: PENDING_ID })).resolves.toEqual({
+        kind,
+        subjectId: PENDING_ID,
+        sent: false,
+        limited: true,
+      });
+    }
+    expect(sent).toEqual([]);
+    expect(rotateToken).not.toHaveBeenCalled();
+    expect(createToken).not.toHaveBeenCalled();
   });
 
   it('REGISTER_CONFIRM: ends with no e-mail when the pending row is gone or expired', async () => {

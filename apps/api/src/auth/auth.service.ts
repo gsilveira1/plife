@@ -37,6 +37,7 @@ import { PrismaService } from '../tenancy/prisma.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { getLogger } from '../telemetry/logger';
 import { accountLockedError } from './account-locked';
+import { AuthMailLimits } from './auth-mail-limits';
 import { AuthMailSender } from './auth-mail.queue';
 import { MfaChallengeService } from './mfa-challenge.service';
 import { MfaService } from './mfa.service';
@@ -110,6 +111,7 @@ export class AuthService {
     private readonly clock: Clock,
     private readonly pendingRegistrations: PendingRegistrationsRepository,
     private readonly mailSender: AuthMailSender,
+    private readonly mailLimits: AuthMailLimits,
     private readonly platformConfig: PlatformConfigService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -123,13 +125,15 @@ export class AuthService {
    * - A new e-mail: the sign-up waits in `pending_registrations` and `auth.mail` sends the confirmation link.
    * - An open sign-up (P2-S1): the row does not change; `auth.mail` sends the confirmation link again.
    * - A known e-mail: `auth.mail` sends a notice with the link of the forgot-password page (no token).
+   * - Over the daily limit of the IP address (P2-S3): nothing changes and no e-mail goes out.
    * Wave C: the sign-up has no password, so the route does no argon2id work. The account exists only after
    * `confirmRegistration`, where the person chooses the password.
    */
-  async register(input: RegisterTrainerRequest): Promise<RegisterAccepted> {
+  async register(input: RegisterTrainerRequest, ip?: string): Promise<RegisterAccepted> {
     // P2-S6: the version check does not depend on the e-mail, so it can answer before the floor.
     await this.requireCurrentTerms(input.acceptedTermsVersion);
     await withMinimumDuration(REGISTER_FLOOR_MS, async () => {
+      if (!(await this.mailLimits.allowIp(ip, 'register'))) return;
       const existing = await this.prisma.base.user.findUnique({
         where: { email: input.email },
         select: { id: true },
@@ -407,8 +411,10 @@ export class AuthService {
    * fixed floor. The `auth.mail` job makes the reset token and sends the e-mail after the answer, so that
    * the time of the mail transport is not visible either.
    */
-  async forgotPassword(email: string): Promise<void> {
+  async forgotPassword(email: string, ip?: string): Promise<void> {
     await withMinimumDuration(FORGOT_PASSWORD_FLOOR_MS, async () => {
+      // P2-S3: over the daily limit of the IP address, no e-mail goes out (the answer is still 202).
+      if (!(await this.mailLimits.allowIp(ip, 'forgot-password'))) return;
       const user = await this.prisma.base.user.findUnique({
         where: { email },
         select: { id: true },

@@ -74,8 +74,8 @@ export class AuthController {
     description: 'TERMS_VERSION_MISMATCH: acceptedTermsVersion is not the current terms version',
     type: ProblemDetailsDto,
   })
-  register(@Body() body: RegisterDto): Promise<RegisterAccepted> {
-    return this.auth.register(body);
+  register(@Body() body: RegisterDto, @Req() request: Request): Promise<RegisterAccepted> {
+    return this.auth.register(body, request.ip);
   }
 
   @Public()
@@ -199,8 +199,8 @@ export class AuthController {
     summary:
       'Always 202. Sends a reset e-mail when the account exists. Alias: POST /v1/auth/password-reset.',
   })
-  async forgot(@Body() body: PasswordResetRequestDto): Promise<void> {
-    await this.auth.forgotPassword(body.email);
+  async forgot(@Body() body: PasswordResetRequestDto, @Req() request: Request): Promise<void> {
+    await this.auth.forgotPassword(body.email, request.ip);
   }
 
   @Public()

@@ -49,6 +49,9 @@ export function jobGroupsOfRole(role: JobsRole): JobGroup[] {
   }
 }
 
+/** Wave C (P2-S3): the limits of the auth e-mails when the variables are not set. */
+const AUTH_MAIL_LIMIT_DEFAULTS = { globalHourly: 200, ipDaily: 20, test: 100_000 } as const;
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -111,6 +114,17 @@ const EnvSchema = z
     MAIL_SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
     /** Patch 2: the sender of the auth e-mails. */
     MAIL_FROM: z.string().min(3).default('PersonalLife <nao-responda@personallife.com.br>'),
+    /**
+     * Wave C (P2-S3): the auth e-mails of all the people together in one hour (the `auth.mail` job). Over the
+     * limit the job sends nothing, logs `alert=auth.mail_limit`, and increments
+     * `personallife.auth.mail_limited`. Default: 200, or 100000 when `NODE_ENV=test`.
+     */
+    AUTH_MAIL_GLOBAL_HOURLY_LIMIT: z.coerce.number().int().min(1).max(1_000_000).optional(),
+    /**
+     * Wave C (P2-S3): the sign-ups and the password reset requests of one IP address in one day. Over the
+     * limit the route still answers 202, but sends no e-mail. Default: 20, or 100000 when `NODE_ENV=test`.
+     */
+    AUTH_MAIL_IP_DAILY_LIMIT: z.coerce.number().int().min(1).max(1_000_000).optional(),
     /** Patch 2 (S8): hours that a sign-up waits for the e-mail confirmation. */
     REGISTRATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     /** Requests for each IP and minute on the sensitive public routes (login, refresh, unlock, forgot). */
@@ -292,6 +306,10 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   publicApiUrl: string;
   /** `MEDIA_PUBLIC_BASE_URL`, or the local public route in local mode, without a trailing slash. */
   mediaPublicBaseUrl: string;
+  /** P2-S3: `AUTH_MAIL_GLOBAL_HOURLY_LIMIT` or its default. */
+  authMailGlobalHourlyLimit: number;
+  /** P2-S3: `AUTH_MAIL_IP_DAILY_LIMIT` or its default. */
+  authMailIpDailyLimit: number;
 };
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -323,9 +341,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     /\/$/,
     '',
   );
+  const isTest = config.NODE_ENV === 'test';
   return {
     ...config,
     isProduction: config.NODE_ENV === 'production',
+    authMailGlobalHourlyLimit:
+      config.AUTH_MAIL_GLOBAL_HOURLY_LIMIT ??
+      (isTest ? AUTH_MAIL_LIMIT_DEFAULTS.test : AUTH_MAIL_LIMIT_DEFAULTS.globalHourly),
+    authMailIpDailyLimit:
+      config.AUTH_MAIL_IP_DAILY_LIMIT ??
+      (isTest ? AUTH_MAIL_LIMIT_DEFAULTS.test : AUTH_MAIL_LIMIT_DEFAULTS.ipDaily),
     jobsEnabled: config.JOBS_ENABLED ?? config.NODE_ENV !== 'test',
     runsScheduledJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('scheduled'),
     runsMediaJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('media'),

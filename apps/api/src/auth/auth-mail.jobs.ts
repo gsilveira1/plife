@@ -9,6 +9,7 @@ import { AUTH_MAIL_JOB, AUTH_MAIL_QUEUES, parseAuthMailData } from '../jobs/job-
 import type { AuthMailJobData } from '../jobs/job-definitions';
 import { PrismaService } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
+import { AuthMailLimits } from './auth-mail-limits';
 import { MAIL_PORT } from './mail.port';
 import type { MailPort } from './mail.port';
 import { PendingRegistrationsRepository } from './pending-registrations.repository';
@@ -37,6 +38,7 @@ type MailOutcome = Record<string, unknown> & { kind: string; sent: boolean };
  * - PASSWORD_RESET: a new `PasswordResetToken` and the reset link. After the send, the older open tokens of
  *   the user become invalid (item 13).
  * P2-S2: the token goes in the fragment of the link (`#token=`), so that nginx and the Referer never see it.
+ * P2-S3: over the hourly limit of the platform, the job sends nothing (`AuthMailLimits`).
  * A gone subject ends the job with an info log (nothing to send). The mail transport classifies a failed
  * delivery (`SmtpMailAdapter`): the runner retries only the transient errors.
  */
@@ -48,6 +50,7 @@ export class AuthMailJobs implements OnModuleInit {
     private readonly eventJobs: EventJobs,
     private readonly prisma: PrismaService,
     private readonly pending: PendingRegistrationsRepository,
+    private readonly limits: AuthMailLimits,
     private readonly clock: Clock,
     @Inject(MAIL_PORT) private readonly mail: MailPort,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -66,6 +69,9 @@ export class AuthMailJobs implements OnModuleInit {
   async handle(data: unknown): Promise<MailOutcome> {
     const parsed = parseAuthMailData(data);
     if (!parsed) throw new InvalidAuthMailPayloadError();
+    if (!(await this.limits.allowGlobal(parsed))) {
+      return { kind: parsed.kind, subjectId: parsed.subjectId, sent: false, limited: true };
+    }
     switch (parsed.kind) {
       case 'REGISTER_CONFIRM':
         return this.registerConfirm(parsed);

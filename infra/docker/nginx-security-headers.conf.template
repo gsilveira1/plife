@@ -5,4 +5,7 @@ add_header X-Frame-Options "DENY" always;
 add_header Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()" always;
 add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
 add_header Cross-Origin-Opener-Policy "same-origin" always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ${CSP_CONNECT_SRC}; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests" always;
+# Exercise media (section 15.5): the CDN origin of the public bucket (CSP_MEDIA_SRC) serves the videos
+# (media-src) and the offline pre-download (connect-src). img-src already allows https: (CDN and the
+# YouTube thumbnails of i.ytimg.com). The YouTube player runs only from youtube-nocookie.com (frame-src).
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: ${CSP_MEDIA_SRC}; font-src 'self' data:; connect-src 'self' ${CSP_CONNECT_SRC} ${CSP_MEDIA_SRC}; frame-src https://www.youtube-nocookie.com; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests" always;

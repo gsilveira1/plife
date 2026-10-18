@@ -1,6 +1,6 @@
 # nginx template for the PersonalLife web image.
 # The entrypoint of the image renders it with envsubst into /etc/nginx/conf.d/default.conf.
-# Only API_UPSTREAM, NGINX_RESOLVER and CSP_CONNECT_SRC are substituted (NGINX_ENVSUBST_FILTER).
+# Only API_UPSTREAM, NGINX_RESOLVER, CSP_CONNECT_SRC and CSP_MEDIA_SRC are substituted (NGINX_ENVSUBST_FILTER).
 
 map $sent_http_content_type $cache_policy {
   default "public, max-age=3600";

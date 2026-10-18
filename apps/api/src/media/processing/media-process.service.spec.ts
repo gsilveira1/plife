@@ -15,7 +15,10 @@ import type { MediaMetrics } from './media-telemetry';
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const MEDIA = '22222222-2222-4222-8222-222222222222';
 const NOW = new Date('2026-10-18T12:00:00.000Z');
-const CONFIG = { MEDIA_PROCESSING_STALE_MINUTES: 15 } as AppConfig;
+const CONFIG = {
+  MEDIA_PROCESSING_STALE_MINUTES: 15,
+  MEDIA_SIGNED_URL_TTL_SECONDS: 900,
+} as AppConfig;
 const ATTEMPT = { retryCount: 0, retryLimit: 3 };
 const RAW = Buffer.from('raw-bytes');
 
@@ -75,6 +78,11 @@ class FakeRows {
     Object.assign(this.row, { status: 'FAILED', failReason: reason });
     return Promise.resolve(true);
   }
+  clearRawKey(_ref: MediaRef, rawKey: string): Promise<boolean> {
+    if (this.row.status !== 'FAILED' || this.row.rawKey !== rawKey) return Promise.resolve(false);
+    this.row.rawKey = null;
+    return Promise.resolve(true);
+  }
   release(_ref: MediaRef, lease: Date): Promise<boolean> {
     if (this.row.status !== 'PROCESSING') return Promise.resolve(false);
     // The conditional release: only the run that holds the claim (same claim time) gives it back.
@@ -88,7 +96,9 @@ class FakeRows {
 class FakeStorage {
   objects = new Map<string, Buffer>();
   puts: PutObjectInput[] = [];
+  deletes: string[] = [];
   failNextGet: unknown = null;
+  failNextDelete: unknown = null;
 
   headObject(_bucket: string, key: string) {
     const body = this.objects.get(key);
@@ -101,6 +111,16 @@ class FakeStorage {
       return Promise.reject(error);
     }
     return Promise.resolve(this.objects.get(key) ?? null);
+  }
+  deleteObject(key: string) {
+    if (this.failNextDelete) {
+      const error = this.failNextDelete;
+      this.failNextDelete = null;
+      return Promise.reject(error);
+    }
+    this.deletes.push(key);
+    this.objects.delete(key);
+    return Promise.resolve();
   }
   putObject(input: PutObjectInput) {
     this.puts.push(input);
@@ -118,11 +138,17 @@ const IMAGE_RESULT: ProcessedMedia = {
   },
 };
 
-function metrics(): MediaMetrics & { failures: MediaFailReason[]; ready: number } {
+function metrics(): MediaMetrics & {
+  failures: MediaFailReason[];
+  purgeFailures: string[];
+  ready: number;
+} {
   const failures: MediaFailReason[] = [];
+  const purgeFailures: string[] = [];
   const state = { ready: 0 };
   return {
     failures,
+    purgeFailures,
     get ready() {
       return state.ready;
     },
@@ -132,7 +158,7 @@ function metrics(): MediaMetrics & { failures: MediaFailReason[]; ready: number 
     processDuration: () => undefined,
     storedBytes: () => undefined,
     stuck: () => undefined,
-    purgeFailure: () => undefined,
+    purgeFailure: (bucket) => void purgeFailures.push(bucket),
   };
 }
 
@@ -367,5 +393,67 @@ describe('MediaProcessService: shutdown (R-A4)', () => {
     const { service } = setup();
     await service.handle(PAYLOAD, ATTEMPT);
     expect(await service.releaseActive()).toEqual({ released: 0, failed: 0 });
+  });
+});
+
+describe('MediaProcessService: raw original of a FAILED item (R-S1)', () => {
+  const TTL_MS = 900 * 1000;
+  const HOUR_MS = 3600 * 1000;
+  const badFile = () => Promise.reject(new MediaProcessingError('CORRUPT_FILE', 'video.probe'));
+
+  it('deletes the raw original at once and keeps rawKey while a late signed PUT is possible', async () => {
+    const { rows, storage, service } = setup(badFile);
+    const rawKey = rows.row.rawKey!;
+    expect(await service.handle(PAYLOAD, ATTEMPT)).toMatchObject({ outcome: 'failed' });
+    expect(rows.row.status).toBe('FAILED');
+    expect(storage.deletes).toEqual([rawKey]);
+    expect(storage.objects.has(rawKey)).toBe(false);
+    // The signed URL of the row is still valid: `media.purge-raw` deletes the key again later.
+    expect(rows.row.rawKey).toBe(rawKey);
+  });
+
+  it('clears rawKey when the signed upload time and its margin are over', async () => {
+    const { rows, storage, service } = setup(badFile);
+    rows.row.createdAt = new Date(NOW.getTime() - TTL_MS - 2 * HOUR_MS);
+    const rawKey = rows.row.rawKey!;
+    await service.handle(PAYLOAD, ATTEMPT);
+    expect(storage.deletes).toEqual([rawKey]);
+    expect(rows.row.rawKey).toBeNull();
+  });
+
+  it('also deletes the raw original after the last retry of an unexpected error', async () => {
+    const { rows, storage, service } = setup(() => Promise.reject(new TypeError('bug')));
+    const rawKey = rows.row.rawKey!;
+    await expect(service.handle(PAYLOAD, ATTEMPT)).rejects.toThrow(TypeError);
+    expect(rows.row.status).toBe('FAILED');
+    expect(storage.deletes).toEqual([rawKey]);
+  });
+
+  it('keeps FAILED, logs, and counts when the delete fails (the purge tries again)', async () => {
+    const { rows, storage, service, meter } = setup(badFile);
+    storage.failNextDelete = Object.assign(new Error('denied'), { name: 'AccessDenied' });
+    expect(await service.handle(PAYLOAD, ATTEMPT)).toMatchObject({
+      outcome: 'failed',
+      reason: 'CORRUPT_FILE',
+    });
+    expect(rows.row.status).toBe('FAILED');
+    expect(rows.row.rawKey).not.toBeNull();
+    expect(meter.purgeFailures).toEqual(['raw']);
+  });
+
+  it('never deletes the object of a different item', async () => {
+    const { rows, storage, service } = setup();
+    const other = rawMediaKey(TENANT, '44444444-4444-4444-8444-444444444444', 'image/png');
+    rows.row.rawKey = other;
+    storage.objects.set(other, RAW);
+    expect(await service.handle(PAYLOAD, ATTEMPT)).toMatchObject({ reason: 'UNSUPPORTED_TYPE' });
+    expect(storage.deletes).toEqual([]);
+    expect(storage.objects.has(other)).toBe(true);
+  });
+
+  it('does not delete the raw original of a READY item', async () => {
+    const { storage, service } = setup();
+    await service.handle(PAYLOAD, ATTEMPT);
+    expect(storage.deletes).toEqual([]);
   });
 });

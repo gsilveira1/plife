@@ -30,6 +30,7 @@ import { MediaRowStore } from './media-row-store';
 import { MEDIA_METRICS, withMediaSpan } from './media-telemetry';
 import type { MediaMetrics, MediaOwnerLabel } from './media-telemetry';
 import { storageCall } from './storage-errors';
+import { lateUploadBefore, ownedRawKey } from './sweep-rules';
 
 /** The retry state of the pg-boss job. */
 export interface JobAttempt {
@@ -132,13 +133,14 @@ export class MediaProcessService {
     return withMediaSpan({ 'media.id': ref.mediaId, 'media.owner': owner }, async (span) => {
       const started = Date.now();
       let kind = 'UNKNOWN';
+      let row: MediaRow | null = null;
       const finish = (outcome: string): void => {
         span.setAttribute('media.kind', kind);
         span.setAttribute('media.outcome', outcome);
         this.metrics.processDuration(Date.now() - started, kind, outcome);
       };
       try {
-        const row = await this.rows.find(ref);
+        row = await this.rows.find(ref);
         if (!row) throw new MediaProcessingError('UPLOAD_MISSING', 'row');
         kind = row.kind;
         const result = await this.processClaimed(run, row, owner);
@@ -148,7 +150,7 @@ export class MediaProcessService {
         return result.output;
       } catch (error) {
         finish('error');
-        return this.onError(run, error, attempt, kind, owner);
+        return this.onError(run, row, error, attempt, kind, owner);
       }
     });
   }
@@ -262,6 +264,7 @@ export class MediaProcessService {
 
   private async onError(
     run: ActiveRun,
+    row: MediaRow | null,
     error: unknown,
     attempt: JobAttempt,
     kind: string,
@@ -276,7 +279,7 @@ export class MediaProcessService {
     }
     if (error instanceof MediaProcessingError) {
       const reason = toMediaFailReason(error.reason) ?? 'PROCESSING_ERROR';
-      await this.fail(ref, reason, kind, owner, { step: error.step, ...summary });
+      await this.fail(ref, row, reason, kind, owner, { step: error.step, ...summary });
       return { mediaId: ref.mediaId, outcome: 'failed', reason, step: error.step };
     }
     if (classifyError(error) === 'transient' && attempt.retryCount < attempt.retryLimit) {
@@ -291,20 +294,46 @@ export class MediaProcessService {
       );
       throw error;
     }
-    await this.fail(ref, failReasonOf(error), kind, owner, summary);
+    await this.fail(ref, row, failReasonOf(error), kind, owner, summary);
     throw error;
   }
 
   private async fail(
     ref: MediaRef,
+    row: MediaRow | null,
     reason: MediaFailReason,
     kind: string,
     owner: MediaOwnerLabel,
     details: Record<string, unknown>,
   ): Promise<void> {
-    const written = await this.rows.markFailed(ref, reason, this.clock.now());
+    const now = this.clock.now();
+    const written = await this.rows.markFailed(ref, reason, now);
     this.metrics.failed(reason, kind, owner);
     // No file name and no message: the codes and the step are enough to find the cause (RC05).
     this.logger.warn({ ...ref, reason, kind, written, ...details }, 'media item failed');
+    if (written && row) await this.discardRaw(ref, row, now);
+  }
+
+  /**
+   * R-S1: a FAILED item never becomes public, so its raw original has no use. The worker deletes it at
+   * once (best effort). While the signed URL of the row can still write the object (TTL plus a margin),
+   * the row keeps `rawKey`, so `media.purge-raw` deletes the object of a late PUT. A failed delete is
+   * logged and counted; `media.purge-raw` tries again.
+   */
+  private async discardRaw(ref: MediaRef, row: MediaRow, now: Date): Promise<void> {
+    const key = ownedRawKey(row);
+    if (!key) return;
+    try {
+      await storageCall('raw.delete', () => this.storage.deleteObject(key, 'raw'));
+      if (row.createdAt < lateUploadBefore(now, this.config.MEDIA_SIGNED_URL_TTL_SECONDS)) {
+        await this.rows.clearRawKey(ref, key);
+      }
+    } catch (error) {
+      this.metrics.purgeFailure('raw');
+      this.logger.error(
+        { ...ref, ...errorSummary(error) },
+        'raw original of a failed media item not deleted; media.purge-raw tries again',
+      );
+    }
   }
 }

@@ -116,6 +116,18 @@ export class MediaRowStore {
   }
 
   /**
+   * Clears the raw key of a FAILED item after the delete of its raw object (R-S1). The condition on the
+   * key makes the write a no-op when a different write changed the row.
+   */
+  async clearRawKey(ref: MediaRef, rawKey: string): Promise<boolean> {
+    const result = await this.databases.of(ref.tenantId).exerciseMedia.updateMany({
+      where: { id: ref.mediaId, tenantId: ref.tenantId, status: 'FAILED', rawKey },
+      data: { rawKey: null },
+    });
+    return result.count === 1;
+  }
+
+  /**
    * Gives the item back (PROCESSING to PENDING) before a retry: after a transient error, or at the
    * worker shutdown (R-A4). The update is conditional on the claim time (`lease`), so a run never
    * releases a claim that a different run took after a stale window.

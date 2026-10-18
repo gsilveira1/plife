@@ -1,7 +1,7 @@
 import type { MediaVariantName } from '@personallife/contracts';
 import { MEDIA_VARIANT_NAMES } from '@personallife/contracts';
 import type { Prisma } from '../../generated/prisma/client';
-import { publicMediaKey } from '../media-keys';
+import { parseRawMediaKey, publicMediaKey } from '../media-keys';
 import { PROCESSABLE_KINDS, staleBefore } from './media-claim';
 
 const MINUTE_MS = 60_000;
@@ -59,6 +59,47 @@ export function stuckWhere(options: PendingSweepOptions): Prisma.ExerciseMediaWh
       },
     ],
   };
+}
+
+/**
+ * R-S1: a signed PUT can start until `MEDIA_SIGNED_URL_TTL_SECONDS` after the creation of the row (the API
+ * signs the URL when it creates the row), and a slow upload that started in time can end later. After the
+ * TTL plus this margin, no PUT can write the raw object of the row again.
+ */
+export const LATE_UPLOAD_MARGIN_MINUTES = 60;
+
+/**
+ * R-A3: a PENDING item with no raw object this time after the end of its signed URL has no upload. It
+ * becomes FAILED (`UPLOAD_MISSING`), so it holds no quota and no slot.
+ */
+export const UPLOAD_GRACE_MINUTES = 5;
+
+/** The rows created before this time can get no more PUT of their raw object (R-S1). */
+export function lateUploadBefore(now: Date, signedUrlTtlSeconds: number): Date {
+  return new Date(
+    now.getTime() - signedUrlTtlSeconds * 1000 - LATE_UPLOAD_MARGIN_MINUTES * MINUTE_MS,
+  );
+}
+
+/** A PENDING row created before this time with no raw object has no upload (R-A3). */
+export function uploadMissingBefore(now: Date, signedUrlTtlSeconds: number): Date {
+  return new Date(now.getTime() - signedUrlTtlSeconds * 1000 - UPLOAD_GRACE_MINUTES * MINUTE_MS);
+}
+
+/**
+ * The raw key of the row when it names an object of this row (the key shape, the item id, and the
+ * tenant agree), else null. A delete uses only this key, so a wrong `rawKey` never deletes the object of
+ * a different item.
+ */
+export function ownedRawKey(row: {
+  id: string;
+  tenantId: string | null;
+  rawKey: string | null;
+}): string | null {
+  if (!row.rawKey) return null;
+  const parsed = parseRawMediaKey(row.rawKey);
+  if (!parsed || parsed.mediaId !== row.id || parsed.tenantId !== row.tenantId) return null;
+  return row.rawKey;
 }
 
 /** The time before which a date is older than `days`. */

@@ -10,6 +10,7 @@ import type { HttpClient } from '../../services/http.ts';
 import { noopTelemetry } from '../../services/telemetry.ts';
 import { setContainer, type Container } from '../../services/container.ts';
 import { expectNoA11yViolations } from '../../test/axe.ts';
+import { repdbPair } from '../exercise-media/fixtures.ts';
 import { WorkoutTab } from './WorkoutTab.tsx';
 import { parseLoadPrescription, parseRepsPrescription } from './SessionScreen.tsx';
 
@@ -300,5 +301,50 @@ describe('WorkoutTab', () => {
     ).toBeInTheDocument();
     expect(container.workoutSessionStore.getState().sessionId).toBe(open.id);
     expect(screen.getByLabelText('Série 1 concluída')).toHaveTextContent('8 rep. x 20 kg');
+  });
+
+  it('shows the thumbnail left of the exercise name and opens "Como fazer" without blocking the session', async () => {
+    const withMedia = {
+      ...sheet!,
+      workouts: sheet!.workouts.map((w) =>
+        w.id === W_A ? { ...w, items: [{ ...w.items[0]!, notes: 'Desça devagar.' }] } : w,
+      ),
+      exercises: sheet!.exercises.map((e) => (e.id === EX1 ? { ...e, media: repdbPair('s') } : e)),
+    };
+    get.mockResolvedValue(response({ sheet: withMedia, nextWorkoutId: W_A }));
+    const { container: el } = renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Iniciar treino' }));
+    const card = (await screen.findByRole('heading', { name: 'Supino reto' })).closest('li')!;
+    const thumbButton = within(card).getByRole('button', { name: 'Ver mídia de Supino reto' });
+    expect(within(thumbButton).getByRole('img')).toHaveAttribute(
+      'alt',
+      'Supino reto, Posição inicial',
+    );
+    await expectNoA11yViolations(el);
+
+    await userEvent.click(thumbButton);
+    const sheetDialog = screen.getByRole('dialog', { name: 'Como fazer: Supino reto' });
+    expect(within(sheetDialog).getByText('Desça devagar.')).toBeInTheDocument();
+    expect(within(sheetDialog).getByRole('link', { name: /RepDB/ })).toBeInTheDocument();
+
+    // The sheet stays open while the client marks a set; the rest timer shows.
+    await userEvent.click(screen.getByRole('button', { name: 'Marcar série 1 como feita' }));
+    expect(await screen.findByRole('timer')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Como fazer: Supino reto' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Série 1 concluída')).toBeInTheDocument();
+
+    await userEvent.click(within(sheetDialog).getByRole('button', { name: 'Fechar janela' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(within(card).getByRole('button', { name: 'Como fazer: Supino reto' }));
+    expect(screen.getByRole('dialog', { name: 'Como fazer: Supino reto' })).toBeInTheDocument();
+  });
+
+  it('shows the muscle-group icon and no "Como fazer" control for an exercise without media and steps', async () => {
+    get.mockResolvedValue(response({ nextWorkoutId: W_B }));
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Iniciar treino' }));
+    const card = (await screen.findByRole('heading', { name: 'Agachamento' })).closest('li')!;
+    expect(card.querySelector('[data-media-thumb="fallback"]')).not.toBeNull();
+    expect(within(card).queryByRole('button', { name: /Como fazer/ })).toBeNull();
   });
 });

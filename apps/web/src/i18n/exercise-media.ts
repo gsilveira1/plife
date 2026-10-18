@@ -90,6 +90,8 @@ export const exerciseMediaTrainer = {
     failUPLOAD_MISSING: 'O envio não terminou. Envie o arquivo de novo.',
     failPROCESSING_ERROR: 'Erro no processamento. Envie o arquivo de novo.',
     itemLabel: 'Mídia {position}: {kind}',
+    announceReady: 'Mídia {position} pronta.',
+    announceFailed: 'Mídia {position} falhou: {reason}',
     moveUp: 'Mover mídia {position} para cima',
     moveDown: 'Mover mídia {position} para baixo',
     moved: 'Mídia movida para a posição {position}.',

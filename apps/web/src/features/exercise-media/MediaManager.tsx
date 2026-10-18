@@ -1,5 +1,5 @@
 import { MAX_MEDIA_PER_EXERCISE, type ExerciseMedia } from '@personallife/contracts';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { t } from '../../i18n/index.ts';
@@ -9,6 +9,7 @@ import { MediaItemList } from './MediaItemList.tsx';
 import { MediaUploader } from './MediaUploader.tsx';
 import { StorageUsage } from './StorageUsage.tsx';
 import { useMediaActions } from './useMediaActions.ts';
+import { useProcessingAnnouncement } from './useProcessingAnnouncement.ts';
 
 export interface MediaManagerProps {
   /** Tenant media (trainer area) or platform media (admin console). */
@@ -50,6 +51,15 @@ export function MediaManager({
   const query = useExerciseMediaList(api, exerciseId, pollMs);
   const actions = useMediaActions({ api, exerciseId, xhr: uploadDeps?.xhr });
   const [wantsOwn, setWantsOwn] = useState(false);
+  const listData = query.data;
+  const ownerList = useMemo(
+    () =>
+      listData
+        ? inDisplayOrder(api.owner === 'PLATFORM' ? listData.platform : listData.tenant)
+        : [],
+    [listData, api.owner],
+  );
+  const processingMessage = useProcessingAnnouncement(ownerList);
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   const SubHeading = headingLevel === 2 ? 'h3' : 'h4';
 
@@ -71,7 +81,6 @@ export function MediaManager({
   }
 
   const data = query.data;
-  const ownerList = inDisplayOrder(api.owner === 'PLATFORM' ? data.platform : data.tenant);
   const platformList = inDisplayOrder(data.platform);
   const showPlatform = api.owner === 'TENANT' && isPlatformExercise;
   const editorVisible = !showPlatform || ownerList.length > 0 || wantsOwn;
@@ -86,6 +95,9 @@ export function MediaManager({
       </div>
       <p role="status" className="sr-only">
         {actions.announcement}
+      </p>
+      <p role="status" className="sr-only" data-media-processing-status>
+        {processingMessage}
       </p>
 
       {showPlatform && (

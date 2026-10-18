@@ -159,6 +159,36 @@ describe('MediaManager: list and status', () => {
     expect(after).toBe(reads);
   });
 
+  it('announces the change of an item to "Pronta" or "Falhou" one time in a polite region (R-W5)', async () => {
+    const image = trainerMedia(imageMedia('a', { position: 0 }));
+    const video = trainerMedia(videoMedia('v', { position: 1 }));
+    const processing = (item: ExerciseMedia) =>
+      ({ ...item, status: 'PROCESSING', variants: null }) as ExerciseMedia;
+    lists = [
+      listOf([processing(image), processing(video)]),
+      listOf([image, processing(video)]),
+      listOf([
+        image,
+        { ...video, status: 'FAILED', variants: null, failReason: 'TOO_LONG' } as ExerciseMedia,
+      ]),
+    ];
+    scriptGets();
+    renderManager();
+    await screen.findAllByText('Processando…');
+    const region = () =>
+      screen
+        .getAllByRole('status')
+        .find((element) => element.hasAttribute('data-media-processing-status'))!;
+    expect(region()).toHaveTextContent('');
+    await waitFor(() => expect(region()).toHaveTextContent('Mídia 1 pronta.'), { timeout: 2000 });
+    await waitFor(
+      () =>
+        expect(region()).toHaveTextContent('Mídia 2 falhou: O vídeo é mais longo que 60 segundos.'),
+      { timeout: 2000 },
+    );
+    expect(region()).not.toHaveTextContent('Mídia 1 pronta.');
+  });
+
   it('shows the list without write controls for a user without the permission', async () => {
     lists = [listOf([trainerMedia(imageMedia('a'))])];
     scriptGets();

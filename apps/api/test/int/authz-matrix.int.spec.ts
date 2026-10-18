@@ -70,7 +70,12 @@ describe('authorization matrix (section 5.3)', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
-    app = await createTestApp(db);
+    app = await createTestApp(db, {
+      // Patch 2: the orchestrator wires `PlatformPlansModule` into `AppModule`. Nest loads it one time.
+      modules: async () => [
+        (await import('../../src/platform-plans/platform-plans.module.js')).PlatformPlansModule,
+      ],
+    });
     routes = listRoutes(app.app);
     const trainer = await registerTrainer(app.http, 'matrix');
     const { TokenService } = await import('../../src/auth/token.service.js');

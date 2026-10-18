@@ -10,14 +10,9 @@ export function encodeCursor(id: string): string {
   return ID_CURSOR.encode({ id });
 }
 
-/** The id of the cursor. A cursor that is not an id starts at the first page. */
+/** The id of the cursor. A cursor that is not an id is a 400 (it is never ignored). */
 export function decodeCursor(cursor: string | undefined): string | undefined {
-  if (!cursor) return undefined;
-  try {
-    return ID_CURSOR.decode(cursor).id;
-  } catch {
-    return undefined;
-  }
+  return cursor ? ID_CURSOR.decode(cursor).id : undefined;
 }
 
 /** Cuts `rows` (fetched with `limit + 1`) to one page and builds the next cursor. */

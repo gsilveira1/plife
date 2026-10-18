@@ -121,9 +121,12 @@ export function pipeCursor<F extends CursorFields>(fields: F): KeysetCursor<Curs
   };
 }
 
-/** The `name, id` cursor of the lists ordered by name: the clients, the service plans, and the exercises. */
+/**
+ * The `name, id` cursor of the lists ordered by name: the clients, the service plans, and the exercises.
+ * The id goes to a `uuid` column, so an id that is not a UUID is a 400, not a database error (500).
+ */
 export const NAME_ID_CURSOR = jsonCursor(
-  { name: cursorField.text, id: cursorField.text },
+  { name: cursorField.text, id: cursorField.uuid },
   { name: 'n', id: 'i' },
 );
 export type NameIdCursor = CursorValue<{ name: CursorField<string>; id: CursorField<string> }>;

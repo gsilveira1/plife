@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DomainError} from '../errors/domain-error';
+import type { DomainError } from '../errors/domain-error';
 import { ValidationError } from '../errors/domain-error';
 import { NAME_ID_CURSOR, cursorField, jsonCursor, keysetPage, pipeCursor } from './keyset-cursor';
 
@@ -45,6 +45,8 @@ describe('keyset cursor: JSON layout', () => {
     expectInvalid(() => NAME_ID_CURSOR.decode(b64('{"x":1}')));
     expectInvalid(() => NAME_ID_CURSOR.decode(b64(JSON.stringify({ n: 'x' }))));
     expectInvalid(() => NAME_ID_CURSOR.decode(b64(JSON.stringify({ n: 1, i: ID }))));
+    // The id goes to a `uuid` column: another text is a 400, not a 500 of PostgreSQL.
+    expectInvalid(() => NAME_ID_CURSOR.decode(b64(JSON.stringify({ n: 'Ana', i: 'not-a-uuid' }))));
   });
 });
 

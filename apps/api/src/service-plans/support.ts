@@ -1,7 +1,6 @@
 import { metrics } from '@opentelemetry/api';
 import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
 import { ForbiddenError } from '../common/errors/domain-error';
-import { cursorField, jsonCursor } from '../common/pagination/keyset-cursor';
 import { Prisma } from '../generated/prisma/client';
 
 /** The reasons of a 409 that the database gave (not the checks of the service). */
@@ -36,12 +35,3 @@ export function userOf(request: RequestWithPrincipal): UserPrincipal {
   if (request.principal?.kind !== 'user') throw new Error('User principal expected');
   return request.principal;
 }
-
-/**
- * The `name, id` cursor of the plan list (the format of the clients list). The id goes to a `uuid` column,
- * so an id that is not a UUID is a 400, not a database error (500).
- */
-export const PLAN_CURSOR = jsonCursor(
-  { name: cursorField.text, id: cursorField.uuid },
-  { name: 'n', id: 'i' },
-);

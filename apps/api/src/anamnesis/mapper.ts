@@ -42,4 +42,4 @@ export function toAnamnesisDto(row: Anamnesis): AnamnesisDto {
 }
 
 /** Opaque cursor of the anamnesis list: the id of the last row, base64url. */
-export const ANAMNESIS_CURSOR = pipeCursor({ id: cursorField.text });
+export const ANAMNESIS_CURSOR = pipeCursor({ id: cursorField.uuid });

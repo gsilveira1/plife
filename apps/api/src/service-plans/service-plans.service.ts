@@ -9,7 +9,7 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
 import { ConflictError, NotFoundError } from '../common/errors/domain-error';
-import { keysetPage } from '../common/pagination/keyset-cursor';
+import { NAME_ID_CURSOR, keysetPage } from '../common/pagination/keyset-cursor';
 import type { ServicePlan } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
@@ -17,13 +17,7 @@ import { getLogger } from '../telemetry/logger';
 import { toServicePlanDto } from './service-plans.mapper';
 import { ServicePlansRepository } from './service-plans.repository';
 import type { ServicePlanChanges } from './service-plans.repository';
-import {
-  countDbConflict,
-  isForeignKeyViolation,
-  PLAN_CURSOR,
-  isUniqueViolation,
-  tenantOf,
-} from './support';
+import { countDbConflict, isForeignKeyViolation, isUniqueViolation, tenantOf } from './support';
 
 const NAME_TAKEN = 'A service plan with this name exists in the tenant';
 const IN_USE = 'A client plan uses this service plan. Deactivate the plan instead.';
@@ -45,7 +39,7 @@ export class ServicePlansService {
   /** Ordered by `name, id` with a keyset cursor. `activeClients` comes from one grouped query. */
   async list(user: UserPrincipal, query: ListServicePlansQuery): Promise<ServicePlanPage> {
     const db = this.prisma.forTenant(tenantOf(user));
-    const after = query.cursor ? PLAN_CURSOR.decode(query.cursor) : undefined;
+    const after = query.cursor ? NAME_ID_CURSOR.decode(query.cursor) : undefined;
     const { rows, counts } = await db.$transaction(async (tx) => {
       const found = await this.repository.list(tx, {
         q: query.q,
@@ -57,7 +51,7 @@ export class ServicePlansService {
       return { rows: found, counts: await this.repository.activeClientCounts(tx, ids) };
     });
     const page = keysetPage(rows, query.limit, (last) =>
-      PLAN_CURSOR.encode({ name: last.name, id: last.id }),
+      NAME_ID_CURSOR.encode({ name: last.name, id: last.id }),
     );
     return {
       items: page.items.map((row) => toServicePlanDto(row, counts.get(row.id) ?? 0)),

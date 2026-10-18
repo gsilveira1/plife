@@ -8,7 +8,7 @@ import type { SheetRow, SheetSummaryRow } from './sheet.mapper';
 
 /** The cursor of the sheet list: `createdAt` and `id` of the last row (`{ "c": ..., "i": ... }`). */
 const SHEET_CURSOR = jsonCursor(
-  { createdAt: cursorField.instant, id: cursorField.text },
+  { createdAt: cursorField.instant, id: cursorField.uuid },
   { createdAt: 'c', id: 'i' },
 );
 

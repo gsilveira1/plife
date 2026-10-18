@@ -17,6 +17,7 @@ import type {
 } from '@personallife/contracts';
 import { PolicyService } from '../authz/policies';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
+import { findClientOrThrow } from '../clients/client-lookup';
 import { Clock } from '../common/clock';
 import { PlatformConfigService } from '../common/platform-config.service';
 import {
@@ -26,9 +27,8 @@ import {
   ValidationError,
 } from '../common/errors/domain-error';
 import { Prisma } from '../generated/prisma/client';
-import type { Client } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
-import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
+import type { TenantPrisma } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { decodeSessionCursor, encodeSessionCursor } from './domain/cursor';
 import {
@@ -195,7 +195,7 @@ export class TrainingLogsService {
     input: StartSessionRequest,
   ): Promise<StartResult> {
     const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     // S8: a new session is a write on the client. Thus the write policy applies.
     this.policies.requireClientWrite(user, client);
     return this.startSession(db, {
@@ -213,7 +213,7 @@ export class TrainingLogsService {
     query: ListSessionsQuery,
   ): Promise<SessionPage> {
     const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const where: Prisma.TrainingSessionWhereInput = { clientId };
     if (query.sheetId) where.sheetId = query.sheetId;
@@ -233,7 +233,7 @@ export class TrainingLogsService {
     query: ProgressQuery,
   ): Promise<ProgressResponse> {
     const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const from = query.from ? new Date(query.from) : null;
     const to = query.to ? new Date(query.to) : null;
@@ -361,7 +361,7 @@ export class TrainingLogsService {
       ]);
     }
     const mode = input.mode ?? command.defaultMode;
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     const history = await db.clientModalityChange.findMany({
       where: { clientId },
       select: { from: true, to: true, changedAt: true },
@@ -570,11 +570,5 @@ export class TrainingLogsService {
   private requireTenant(user: UserPrincipal): string {
     if (!user.tenantId) throw new ForbiddenError('No active tenant');
     return user.tenantId;
-  }
-
-  private async requireClient(db: TenantTx, clientId: string): Promise<Client> {
-    const client = await db.client.findUnique({ where: { id: clientId } });
-    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
-    return client;
   }
 }

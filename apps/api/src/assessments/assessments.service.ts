@@ -19,6 +19,7 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
+import { findClientOrThrow } from '../clients/client-lookup';
 import { ForbiddenError, NotFoundError, ValidationError } from '../common/errors/domain-error';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import type { Prisma } from '../generated/prisma/client';
@@ -59,7 +60,7 @@ export class AssessmentsService {
   ): Promise<AssessmentDto> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
     if (!client.sex) {
       throw new ValidationError(
@@ -142,7 +143,7 @@ export class AssessmentsService {
   ): Promise<AssessmentDto> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
     assertPostureFindings(input.findings);
     const badKeys = input.photoKeys
@@ -195,7 +196,7 @@ export class AssessmentsService {
   ): Promise<AssessmentPage> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const cursor = query.cursor ? decodeCursor(query.cursor) : null;
     const rows = await db.assessment.findMany({
@@ -248,7 +249,7 @@ export class AssessmentsService {
   async evolution(user: UserPrincipal, clientId: string): Promise<SkinfoldEvolution> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     return { points: await this.evolutionPoints(db, clientId) };
   }
@@ -307,12 +308,6 @@ export class AssessmentsService {
   private requireTenant(user: UserPrincipal): string {
     if (!user.tenantId) throw new ForbiddenError('No active tenant');
     return user.tenantId;
-  }
-
-  private async requireClient(db: TenantTx, clientId: string) {
-    const client = await db.client.findUnique({ where: { id: clientId } });
-    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
-    return client;
   }
 
   private async requireAssessment(user: UserPrincipal, assessmentId: string) {

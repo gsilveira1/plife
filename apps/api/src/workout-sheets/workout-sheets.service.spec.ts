@@ -82,9 +82,10 @@ function setup(rows: SheetRow[], clients = [{ id: CLIENT, trainerId: TRAINER, de
   const store = new Map(rows.map((row) => [row.id, row]));
   const tx = {
     client: {
-      findUnique: vi.fn(
+      // `findClientRefOrThrow`: the visible clients only (`deletedAt: null` in the query).
+      findFirst: vi.fn(
         async ({ where }: { where: { id: string } }) =>
-          clients.find((c) => c.id === where.id) ?? null,
+          clients.find((c) => c.id === where.id && c.deletedAt === null) ?? null,
       ),
     },
     exercise: { findMany: vi.fn(async () => []) },

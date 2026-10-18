@@ -28,6 +28,7 @@ import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { TokenService } from '../auth/token.service';
+import { findClientOrThrow } from '../clients/client-lookup';
 import { createAnamnesisLink } from './anamnesis-link';
 import type { CreateAnamnesisLinkInput, CreatedLink } from './anamnesis-link';
 import { hashLinkToken, linkUrl, newLinkToken } from './link-token';
@@ -68,7 +69,7 @@ export class MagicLinksService {
   async createClientLink(user: UserPrincipal, clientId: string): Promise<LinkCreated> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
     const { token, tokenHash } = newLinkToken();
     const now = this.clock.now();
@@ -127,7 +128,7 @@ export class MagicLinksService {
   async setPin(user: UserPrincipal, clientId: string, pin: string): Promise<void> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
     const pinHash = await this.passwords.hash(pin);
     await db.$transaction(async (tx) => {
@@ -469,12 +470,6 @@ export class MagicLinksService {
   private requireTenant(user: UserPrincipal): string {
     if (!user.tenantId) throw new ForbiddenError('No active tenant');
     return user.tenantId;
-  }
-
-  private async requireClient(db: TenantTx, clientId: string): Promise<Client> {
-    const client = await db.client.findUnique({ where: { id: clientId } });
-    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
-    return client;
   }
 
   private assertLinkUsable(link: MagicLink, client: Client, now: Date): void {

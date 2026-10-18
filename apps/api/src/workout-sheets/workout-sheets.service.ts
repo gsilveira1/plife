@@ -10,12 +10,13 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
 import type { UserPrincipal } from '../authz/principal';
+import { findClientRefOrThrow } from '../clients/client-lookup';
+import type { ClientRef } from '../clients/client-lookup';
 import { Clock } from '../common/clock';
 import { ConflictError, ForbiddenError, NotFoundError } from '../common/errors/domain-error';
 import { ExerciseMediaReader } from '../exercise-media/exercise-media.reader';
 import { ExercisesService } from '../exercises/exercises.service';
 import { Prisma } from '../generated/prisma/client';
-import type { Client } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
@@ -31,8 +32,6 @@ import {
 import type { SheetRow } from './sheet.mapper';
 import { WorkoutSheetsRepository } from './workout-sheets.repository';
 import type { SheetHeader } from './workout-sheets.repository';
-
-type ClientRef = Pick<Client, 'id' | 'trainerId' | 'deletedAt'>;
 
 function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
@@ -67,7 +66,7 @@ export class WorkoutSheetsService {
     query: { status?: SheetDto['status']; cursor?: string; limit: number },
   ): Promise<SheetPage> {
     const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientRefOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const page = await this.repository.list(db, { ...query, clientId });
     return { items: page.rows.map(toSheetSummaryDto), nextCursor: page.nextCursor };
@@ -112,7 +111,7 @@ export class WorkoutSheetsService {
   ): Promise<SheetDto> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientRefOrThrow(db, clientId);
     this.requireClientWrite(user, client);
     const workouts = normalizeWorkoutOrders(input.workouts);
     await this.exercises.assertVisible(db, exerciseIdsOfInput(workouts));
@@ -269,7 +268,7 @@ export class WorkoutSheetsService {
     const { sheet, client } = await this.requireReadable(db, user, sheetId);
     const target =
       targetClientId && targetClientId !== client.id
-        ? await this.requireClient(db, targetClientId)
+        ? await findClientRefOrThrow(db, targetClientId)
         : client;
     this.requireClientWrite(user, target);
     const workouts: WorkoutInput[] = sheet.workouts.map((w) => ({
@@ -331,15 +330,6 @@ export class WorkoutSheetsService {
     return user.tenantId;
   }
 
-  private async requireClient(db: TenantTx, clientId: string): Promise<ClientRef> {
-    const client = await db.client.findUnique({
-      where: { id: clientId },
-      select: { id: true, trainerId: true, deletedAt: true },
-    });
-    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
-    return client;
-  }
-
   private requireClientWrite(user: UserPrincipal, client: ClientRef): void {
     if (!this.policies.canManageOwned(user, client, 'client:read:tenant'))
       throw new ForbiddenError('Client is not under your responsibility');
@@ -357,7 +347,7 @@ export class WorkoutSheetsService {
     sheetId: string,
   ): Promise<{ sheet: SheetRow; client: ClientRef }> {
     const sheet = await this.requireRow(db, sheetId);
-    const client = await this.requireClient(db, sheet.clientId);
+    const client = await findClientRefOrThrow(db, sheet.clientId);
     this.policies.requireClientRead(user, client);
     return { sheet, client };
   }
@@ -368,7 +358,7 @@ export class WorkoutSheetsService {
     sheetId: string,
   ): Promise<{ sheet: SheetRow; client: ClientRef }> {
     const sheet = await this.requireRow(db, sheetId);
-    const client = await this.requireClient(db, sheet.clientId);
+    const client = await findClientRefOrThrow(db, sheet.clientId);
     this.requireClientWrite(user, client);
     return { sheet, client };
   }

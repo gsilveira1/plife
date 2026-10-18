@@ -12,6 +12,7 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
+import { findClientOrThrow } from '../clients/client-lookup';
 import { Clock } from '../common/clock';
 import {
   ConflictError,
@@ -21,7 +22,7 @@ import {
   ValidationError,
 } from '../common/errors/domain-error';
 import { TenantKeyService } from '../crypto/tenant-key.service';
-import type { Anamnesis, Client } from '../generated/prisma/client';
+import type { Anamnesis } from '../generated/prisma/client';
 import { MagicLinksService } from '../magic-links/magic-links.service';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
@@ -74,7 +75,7 @@ export class AnamnesisService {
   ): Promise<AnamnesisRequestCreated> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + ANAMNESIS_TTL_MS);
@@ -137,7 +138,7 @@ export class AnamnesisService {
   ): Promise<AnamnesisPage> {
     const tenantId = this.requireTenant(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     await this.expiry.expirePending(tenantId, this.clock.now());
     const rows = await db.anamnesis.findMany({
@@ -346,11 +347,5 @@ export class AnamnesisService {
   private requireTenant(user: UserPrincipal): string {
     if (!user.tenantId) throw new ForbiddenError('No active tenant');
     return user.tenantId;
-  }
-
-  private async requireClient(db: TenantTx, clientId: string): Promise<Client> {
-    const client = await db.client.findUnique({ where: { id: clientId } });
-    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
-    return client;
   }
 }

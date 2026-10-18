@@ -64,6 +64,8 @@ export const exerciseMediaTrainer = {
     dropzone: 'Arraste uma imagem ou um vídeo para cá',
     dropzoneHint: 'Imagem até {imageMb} MB. Vídeo até {videoMb} MB e {videoSeconds} segundos.',
     chooseFile: 'Escolher arquivo',
+    videoTextHint:
+      'Os vídeos não têm som. Escreva uma legenda ou preencha o passo a passo do exercício.',
     caption: 'Legenda (opcional)',
     captionHint: 'Por exemplo: Posição inicial',
     rights: 'Declaro que tenho o direito de usar esta mídia (termo de uso).',

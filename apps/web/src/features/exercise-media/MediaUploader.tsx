@@ -217,6 +217,8 @@ export function MediaUploader({
             videoSeconds: MEDIA_LIMITS.video.maxDurationSec,
           })}
         </p>
+        {/* R-W13 (WCAG 1.2.1): a video has no sound; the caption or the steps are its text alternative. */}
+        <p className="text-xs text-text-muted">{t('media.videoTextHint')}</p>
         <input
           id={fileId}
           type="file"

@@ -256,6 +256,16 @@ describe('MediaManager: upload', () => {
     expect(input).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('asks for a caption or the steps for a video, the text alternative of a video without sound (R-W13)', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    expect(
+      screen.getByText(
+        'Os vídeos não têm som. Escreva uma legenda ou preencha o passo a passo do exercício.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('checks the type, the size, and the duration of the file before the upload (RN40)', async () => {
     renderManager({ uploadDeps: { probeDuration: async () => 75 } });
     await screen.findByText('Nenhuma mídia ainda.');

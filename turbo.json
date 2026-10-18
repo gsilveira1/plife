@@ -25,6 +25,9 @@
       "cache": false,
       "persistent": true
     },
+    "@personallife/tests-infra#test": {
+      "dependsOn": ["^build", "@personallife/web#build"]
+    },
     "@personallife/prisma#generate": {
       "cache": false,
       "outputs": []

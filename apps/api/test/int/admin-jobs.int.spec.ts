@@ -275,12 +275,14 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
     await list({ cursor: 'bm90LWEtY3Vyc29y' }).expect(400);
     await list({ queue: 'other.queue' }).expect(404);
     await list({ state: 'unknown' }).expect(400);
-    // A filter value is a bind parameter, never SQL text.
+    // A filter value is a bind parameter, never SQL text. The test setup also sends other jobs (for
+    // example `auth.mail` of the trainer sign-up), so compare the count before and after the request.
+    const jobCount = async () =>
+      (await db.ownerPool.query('SELECT count(*)::int AS n FROM pgboss.job')).rows[0].n as number;
+    const before = await jobCount();
     const injection = await list({ queue: "a'; DROP TABLE pgboss.job; --" });
     expect(injection.status).toBe(400);
-    expect((await db.ownerPool.query('SELECT count(*)::int AS n FROM pgboss.job')).rows[0].n).toBe(
-      7,
-    );
+    expect(await jobCount()).toBe(before);
   });
 
   it('gives the detail with the redaction at all depths and the size limit', async () => {

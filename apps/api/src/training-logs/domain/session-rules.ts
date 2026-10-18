@@ -5,7 +5,7 @@ import type {
   SessionRecorder,
   SheetStatus,
 } from '@personallife/contracts';
-import { ConflictError } from '../../common/errors/domain-error';
+import { ConflictError, ValidationError } from '../../common/errors/domain-error';
 
 /** RN21: the next workout of a sheet after the last finished one. Null when the sheet has no workouts. */
 export function nextWorkoutIdOf(
@@ -71,4 +71,29 @@ export function modalityAt(
   const first = sorted[0];
   if (first?.from) return first.from;
   return current;
+}
+
+/** The workout of a new session. Throws 400 `VALIDATION_FAILED` when the sheet has no such workout. */
+export function workoutOfSheet<W extends { id: string }>(
+  sheet: { workouts: readonly W[] },
+  workoutId: string,
+): W {
+  const workout = sheet.workouts.find((w) => w.id === workoutId);
+  if (!workout) {
+    throw new ValidationError('Workout does not belong to the sheet', [
+      { path: 'workoutId', message: 'Unknown workout for this sheet' },
+    ]);
+  }
+  return workout;
+}
+
+/** The end of a new session, or null. Throws 400 `VALIDATION_FAILED` when it is before the start. */
+export function sessionFinishedAt(finishedAt: string | undefined, startedAt: Date): Date | null {
+  const end = finishedAt ? new Date(finishedAt) : null;
+  if (end && end.getTime() < startedAt.getTime()) {
+    throw new ValidationError('finishedAt is before startedAt', [
+      { path: 'finishedAt', message: 'Must be after startedAt' },
+    ]);
+  }
+  return end;
 }

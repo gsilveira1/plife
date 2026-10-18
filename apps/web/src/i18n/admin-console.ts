@@ -91,7 +91,6 @@ export const adminConsole = {
     exercisePrimary: 'Músculos principais',
     exerciseSecondary: 'Músculos secundários',
     exerciseInstructions: 'Instruções (uma por linha)',
-    exerciseMediaUrl: 'URL da mídia',
     exerciseActive: 'Ativo',
     exerciseInactive: 'Inativo',
     exerciseSaved: 'Exercício salvo.',

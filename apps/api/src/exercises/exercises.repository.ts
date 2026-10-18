@@ -3,7 +3,7 @@ import type { ListExercisesQuery, SaveExerciseRequest } from '@personallife/cont
 import type { Exercise, Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { NAME_ID_CURSOR, keysetPage } from '../common/pagination/keyset-cursor';
-import { optionalExerciseFields } from './exercise.mapper';
+import { savedExerciseFields } from './exercise.mapper';
 import { exerciseSearchWhere } from './exercise-search';
 
 export interface ExerciseListPage {
@@ -81,18 +81,5 @@ export class ExercisesRepository {
 }
 
 function toData(input: SaveExerciseRequest): Prisma.ExerciseUncheckedCreateInput {
-  return {
-    name: input.name,
-    category: input.category ?? null,
-    level: input.level ?? null,
-    force: input.force ?? null,
-    mechanic: input.mechanic ?? null,
-    equipment: input.equipment ?? null,
-    primaryMuscles: input.primaryMuscles,
-    secondaryMuscles: input.secondaryMuscles,
-    instructions: input.instructions,
-    mediaUrl: input.mediaUrl ?? null,
-    ...optionalExerciseFields(input),
-    active: input.active ?? true,
-  };
+  return { ...savedExerciseFields(input), active: input.active ?? true };
 }

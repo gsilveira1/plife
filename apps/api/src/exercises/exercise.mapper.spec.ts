@@ -2,7 +2,12 @@ import { Exercise as ExerciseDto, SaveExerciseRequest } from '@personallife/cont
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '../generated/prisma/client';
 import type { Exercise } from '../generated/prisma/client';
-import { optionalExerciseFields, toExerciseDto, toSheetExerciseDto } from './exercise.mapper';
+import {
+  optionalExerciseFields,
+  savedExerciseFields,
+  toExerciseDto,
+  toSheetExerciseDto,
+} from './exercise.mapper';
 
 const NOW = new Date('2026-10-18T10:00:00.000Z');
 
@@ -87,5 +92,22 @@ describe('exercise mapper (patch 1 fields)', () => {
     expect(save({ bodyPart: 'BACK' })).toEqual({ bodyPart: 'BACK' });
     expect(save({ bodyPart: null })).toEqual({ bodyPart: null });
     expect(SaveExerciseRequest.safeParse({ name: 'Remada', bodyPart: 'NECK' }).success).toBe(false);
+  });
+});
+
+describe('savedExerciseFields (finding R-A12)', () => {
+  it('maps the absent optional enums to null and leaves out the fields that the request does not send', () => {
+    const fields = savedExerciseFields(SaveExerciseRequest.parse({ name: 'Remada' }));
+    expect(fields).toMatchObject({
+      name: 'Remada',
+      category: null,
+      level: null,
+      force: null,
+      mechanic: null,
+      equipment: null,
+      mediaUrl: null,
+    });
+    expect(fields).not.toHaveProperty('active');
+    expect(fields).not.toHaveProperty('description');
   });
 });

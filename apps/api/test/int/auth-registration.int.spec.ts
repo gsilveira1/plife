@@ -13,25 +13,7 @@ import {
   withInlineAuthMail,
 } from './harness';
 import type { TestApp, TestDatabase } from './harness';
-
-const HOUR_MS = 3600 * 1000;
-let counter = 0;
-
-function newEmail(prefix: string): string {
-  counter += 1;
-  return `${prefix}-${Date.now()}-${counter}@test.local`;
-}
-
-function signUp(email: string, name = 'Treinadora Nova') {
-  return { name, email, password: 'StrongPassword123!', acceptedTermsVersion: '2026-10' };
-}
-
-function tokenOf(message: MailMessage | undefined): string {
-  if (!message) throw new Error('no e-mail');
-  const token = new URL(message.data.url).searchParams.get('token');
-  if (!token) throw new Error('the e-mail has no token');
-  return token;
-}
+import { HOUR_MS, newEmail, signUp, tokenOf } from './auth-mail-helpers';
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 

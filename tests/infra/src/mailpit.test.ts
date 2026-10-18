@@ -20,9 +20,9 @@ const README = readFileSync(join(FLY, 'README.md'), 'utf8');
 const DEPLOY = readFileSync(join(ROOT, '.github', 'workflows', 'deploy.yml'), 'utf8');
 const CHECK = join(FLY, 'mailpit', 'require-auth.sh');
 
-/** The `[env]` values of a Fly config. */
+/** The `[env]` values of a Fly config (the section line, not a comment that names it). */
 function flyEnv(toml: string): Record<string, string> {
-  const section = /\[env\]([\s\S]*?)(?:\n\[|$)/.exec(toml)?.[1] ?? '';
+  const section = /^\[env\][ \t]*\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(toml)?.[1] ?? '';
   const out: Record<string, string> = {};
   for (const match of section.matchAll(/^\s*([A-Z0-9_]+)\s*=\s*"([^"]*)"/gm)) {
     out[match[1]!] = match[2]!;

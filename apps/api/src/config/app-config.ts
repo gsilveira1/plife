@@ -150,8 +150,13 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
+/** `KEY=` in an env file gives an empty string. Remove it, so that the variable counts as not set. */
+function withoutEmptyValues(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const result = EnvSchema.safeParse(env);
+  const result = EnvSchema.safeParse(withoutEmptyValues(env));
   if (!result.success) {
     const problems = result.error.issues
       .map((issue) => `${issue.path.join('.')}: ${issue.message}`)

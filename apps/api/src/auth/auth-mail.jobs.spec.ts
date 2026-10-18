@@ -57,7 +57,16 @@ function setup(
   const clock = { now: () => NOW } as Clock;
   const eventJobs = new EventJobs();
   const jobs = new AuthMailJobs(eventJobs, prisma, pending, limits, clock, mail, config);
-  return { jobs, eventJobs, sent, rotateToken, restoreToken, allowGlobal, createToken, deleteTokens };
+  return {
+    jobs,
+    eventJobs,
+    sent,
+    rotateToken,
+    restoreToken,
+    allowGlobal,
+    createToken,
+    deleteTokens,
+  };
 }
 
 /** P2-S2: the token is in the fragment of the link. */

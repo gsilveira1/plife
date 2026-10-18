@@ -104,7 +104,11 @@ describe('SmtpMailAdapter', () => {
     server = await fakeSmtp('451 4.7.1 ana@example.com is busy, try later');
     const adapter = new SmtpMailAdapter({ url: server.url, from: 'a@personallife.com.br' });
     const error = await adapter
-      .send({ to: 'ana@example.com', template: 'password-reset', data: { url: RESET_URL, validForMinutes: 60 } })
+      .send({
+        to: 'ana@example.com',
+        template: 'password-reset',
+        data: { url: RESET_URL, validForMinutes: 60 },
+      })
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(TransientJobError);
     expect(classifyError(error)).toBe('transient');
@@ -119,7 +123,11 @@ describe('SmtpMailAdapter', () => {
     server = await fakeSmtp('550 5.1.1 ana@example.com: unknown user');
     const adapter = new SmtpMailAdapter({ url: server.url, from: 'a@personallife.com.br' });
     const error = await adapter
-      .send({ to: 'ana@example.com', template: 'register-notice', data: { url: RESET_URL, validForMinutes: 60 } })
+      .send({
+        to: 'ana@example.com',
+        template: 'register-notice',
+        data: { url: RESET_URL, validForMinutes: 60 },
+      })
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(MailDeliveryError);
     expect(classifyError(error)).toBe('permanent');
@@ -134,7 +142,11 @@ describe('SmtpMailAdapter', () => {
     server = undefined;
     const adapter = new SmtpMailAdapter({ url, from: 'a@personallife.com.br', timeoutMs: 2000 });
     const error = await adapter
-      .send({ to: 'ana@example.com', template: 'register-confirm', data: { url: RESET_URL, validForMinutes: 60 } })
+      .send({
+        to: 'ana@example.com',
+        template: 'register-confirm',
+        data: { url: RESET_URL, validForMinutes: 60 },
+      })
       .catch((caught: unknown) => caught);
     expect(classifyError(error)).toBe('transient');
   });

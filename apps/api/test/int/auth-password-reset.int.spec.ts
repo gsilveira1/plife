@@ -3,12 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAIL_PORT } from '../../src/auth/mail.port';
 import type { MailMessage } from '../../src/auth/mail.port';
-import {
-  createTestApp,
-  createTestDatabase,
-  registerTrainer,
-  withInlineAuthMail,
-} from './harness';
+import { createTestApp, createTestDatabase, registerTrainer, withInlineAuthMail } from './harness';
 import type { TestApp, TestDatabase } from './harness';
 import { HOUR_MS, tokenOf } from './auth-mail-helpers';
 
@@ -40,7 +35,9 @@ describe('password reset tokens', () => {
 
   const lastResetToken = (email: string): string =>
     tokenOf(
-      sent.filter((message) => message.to === email && message.template === 'password-reset').at(-1),
+      sent
+        .filter((message) => message.to === email && message.template === 'password-reset')
+        .at(-1),
     );
 
   const forgot = (email: string) =>

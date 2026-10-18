@@ -39,9 +39,9 @@ describe('sign-up contracts (wave C)', () => {
 
   it('P2-S4: the confirmation needs the token and a password of 10 to 128 characters', () => {
     expect(ConfirmRegistrationRequest.safeParse({ token: TOKEN }).success).toBe(false);
-    expect(
-      ConfirmRegistrationRequest.safeParse({ token: TOKEN, password: 'short' }).success,
-    ).toBe(false);
+    expect(ConfirmRegistrationRequest.safeParse({ token: TOKEN, password: 'short' }).success).toBe(
+      false,
+    );
     expect(
       ConfirmRegistrationRequest.safeParse({ token: TOKEN, password: 'x'.repeat(129) }).success,
     ).toBe(false);

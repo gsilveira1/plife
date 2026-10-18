@@ -54,7 +54,11 @@ export class PendingRegistrationsRepository {
    *   removed, so that an old link does not become valid again.
    * Each step is one atomic statement, so two concurrent sign-ups of one e-mail make one row.
    */
-  async record(input: PendingRegistrationInput, now: Date, expiresAt: Date): Promise<string | null> {
+  async record(
+    input: PendingRegistrationInput,
+    now: Date,
+    expiresAt: Date,
+  ): Promise<string | null> {
     await this.prisma.base.pendingRegistration.createMany({
       data: [{ ...input, expiresAt }],
       skipDuplicates: true,

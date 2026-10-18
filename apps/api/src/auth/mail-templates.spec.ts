@@ -31,7 +31,9 @@ function pwaTokens(): Record<string, string> {
   const hues: Record<string, string> = {};
   for (const match of root.matchAll(/--(hue-[a-z]+):\s*(\d+);/g)) hues[match[1]!] = match[2]!;
   const out: Record<string, string> = {};
-  for (const match of root.matchAll(/--([a-z-]+):\s*hsl\(var\(--(hue-[a-z]+)\) (\d+)% (\d+)%\);/g)) {
+  for (const match of root.matchAll(
+    /--([a-z-]+):\s*hsl\(var\(--(hue-[a-z]+)\) (\d+)% (\d+)%\);/g,
+  )) {
     out[match[1]!] = `hsl(${hues[match[2]!]}, ${match[3]}%, ${match[4]}%)`;
   }
   return out;
@@ -111,7 +113,9 @@ describe('renderMail (section 16.4, CLAUDE.md 1.A)', () => {
   });
 
   it('refuses a confirmation or a reset e-mail without its expiry', () => {
-    expect(() => renderMail('register-confirm', { url: URL_WITH_TOKEN })).toThrow(/validForMinutes/);
+    expect(() => renderMail('register-confirm', { url: URL_WITH_TOKEN })).toThrow(
+      /validForMinutes/,
+    );
     expect(() => renderMail('password-reset', { url: URL_WITH_TOKEN })).toThrow(/validForMinutes/);
   });
 

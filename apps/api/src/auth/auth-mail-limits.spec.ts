@@ -9,7 +9,10 @@ import {
   ipHashOf,
 } from './auth-mail-limits';
 
-const DATA = { kind: 'REGISTER_CONFIRM' as const, subjectId: '0f5d2a4e-1c3b-4d5e-8f60-718293a4b5c6' };
+const DATA = {
+  kind: 'REGISTER_CONFIRM' as const,
+  subjectId: '0f5d2a4e-1c3b-4d5e-8f60-718293a4b5c6',
+};
 
 function setup(ipDaily: number, globalHourly: number) {
   const warn = vi.fn();

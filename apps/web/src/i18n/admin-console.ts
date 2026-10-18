@@ -219,7 +219,7 @@ export const adminConsole = {
     configLimitHint: 'Deixe em branco para não limitar.',
     configLimitInvalid: 'Informe um número inteiro maior ou igual a zero.',
     configPrices: 'Preço mensal por plano',
-    configPriceLabel: 'Preço do {plan} (R$)',
+    configPriceLabel: 'Preço do plano {plan} (R$)',
     configPriceHint: 'Exemplo: 49,90. Deixe em branco para "a definir".',
     configPriceInvalid: 'Informe um valor em reais, por exemplo 49,90 ou 1.234,56.',
     configPriceNegative: 'O preço não pode ser negativo.',

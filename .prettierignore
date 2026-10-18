@@ -7,3 +7,6 @@ pnpm-lock.yaml
 apps/api/src/generated
 packages/api-client/src/generated
 docs/arquitetura-crm-personal.md
+# RepDB data and license: keep the bytes of the source (the license check compares a hash).
+prisma/seeds/data
+prisma/seeds/licenses

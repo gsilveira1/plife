@@ -14,7 +14,7 @@ import {
   useClientServicePlan,
   useEndClientServicePlan,
 } from '../../service-plans/queries.ts';
-import type { FieldErrors } from '../validation.ts';
+import { validateAssignment } from '../../service-plans/validation.ts';
 import { useFormSubmit } from '../useFormSubmit.ts';
 import { useHydrated } from '../useHydrated.ts';
 
@@ -155,7 +155,6 @@ function CurrentPlan({
       </section>
     );
   }
-  const scheduled = current.startsOn > todayInPlanZone();
   return (
     <section
       aria-labelledby="client-plan-current-title"
@@ -167,9 +166,7 @@ function CurrentPlan({
       <p className="text-lg font-semibold text-text">{current.planName}</p>
       <p className="text-base text-text">{priceLabel(current.priceCents, current.period)}</p>
       <p className="text-sm text-text-muted">
-        {scheduled
-          ? t('servicePlans.client.startsOn', { date: formatPlanDate(current.startsOn) })
-          : t('servicePlans.client.since', { date: formatPlanDate(current.startsOn) })}
+        {t('servicePlans.client.since', { date: formatPlanDate(current.startsOn) })}
       </p>
       {canWrite && (
         <div>
@@ -183,8 +180,13 @@ function CurrentPlan({
   );
 }
 
-/** The state and the submit of the plan change: the local checks first, then the API (RN46). */
-function useAssignPlan(container: Container, clientId: string) {
+/** The state and the submit of the plan change: the local checks first, then the API (RN45, RN46). */
+function useAssignPlan(
+  container: Container,
+  clientId: string,
+  current: ClientServicePlan | null,
+  options: readonly ServicePlan[],
+) {
   const assign = useAssignClientServicePlan(container, clientId);
   const submit = useFormSubmit(container.telemetry, 'ServicePlanTab.assign');
   const formRef = useFocusFirstInvalid(submit.fieldErrors);
@@ -193,9 +195,7 @@ function useAssignPlan(container: Container, clientId: string) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const local: FieldErrors = {};
-    if (!planId) local.planId = t('servicePlans.client.planRequired');
-    if (!startsOn) local.startsOn = t('servicePlans.client.startRequired');
+    const local = validateAssignment({ planId, startsOn }, current, options, todayInPlanZone());
     const ok = await submit.run(
       () => assign.mutateAsync({ planId, startsOn }).then(() => undefined),
       local,
@@ -255,6 +255,8 @@ function StartField({ assign, hasCurrent }: { assign: AssignPlan; hasCurrent: bo
       <input
         id="client-plan-start"
         type="date"
+        required
+        max={todayInPlanZone()}
         value={startsOn}
         onChange={(e) => setStartsOn(e.target.value)}
         aria-invalid={error ? true : undefined}
@@ -324,11 +326,11 @@ function AssignForm({
 }) {
   const hydrated = useHydrated();
   const plans = useActiveServicePlans(container);
-  const assign = useAssignPlan(container, clientId);
+  const options: ServicePlan[] = plans.data ?? [];
+  const assign = useAssignPlan(container, clientId, current, options);
   const titleKey = current ? 'servicePlans.client.changeTitle' : 'servicePlans.client.assignTitle';
 
   if (plans.isPending) return <Skeleton lines={2} />;
-  const options: ServicePlan[] = plans.data ?? [];
   return (
     <section aria-labelledby="client-plan-assign-title" className="flex flex-col gap-3">
       <h3 id="client-plan-assign-title" className="text-base font-semibold text-text">

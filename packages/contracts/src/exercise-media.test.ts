@@ -318,6 +318,7 @@ describe('read DTOs', () => {
     };
     expect(Exercise.parse(old)).toMatchObject({
       nameEn: null,
+      description: null,
       tips: [],
       tags: [],
       met: null,
@@ -380,5 +381,24 @@ describe('SaveExerciseRequest (patch 1 fields)', () => {
     expect(save({ tags: ['x'.repeat(41)] }).success).toBe(false);
     expect(save({ tips: Array.from({ length: 21 }, () => 'dica') }).success).toBe(false);
     expect(save({ tips: [''] }).success).toBe(false);
+  });
+});
+
+describe('SaveExerciseRequest (description, section 8.3)', () => {
+  it('keeps the description undefined when the request does not send it', () => {
+    expect(SaveExerciseRequest.parse({ name: 'Remada' }).description).toBeUndefined();
+  });
+
+  it('trims the description, accepts null, and refuses more than 2000 characters', () => {
+    const save = (description: unknown) =>
+      SaveExerciseRequest.safeParse({ name: 'Remada', description });
+    expect(save('  Exercício de costas.  ')).toMatchObject({
+      success: true,
+      data: { description: 'Exercício de costas.' },
+    });
+    expect(save(null)).toMatchObject({ success: true, data: { description: null } });
+    expect(save('x'.repeat(2000)).success).toBe(true);
+    expect(save('x'.repeat(2001)).success).toBe(false);
+    expect(save(42).success).toBe(false);
   });
 });

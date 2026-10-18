@@ -87,6 +87,8 @@ export interface MappedRepdbExercise {
   /** The pt-BR name, or the English name when the row has no translation. */
   name: string;
   nameEn: string;
+  /** The pt-BR description, else the English description, else null. */
+  description: string | null;
   category: ExerciseCategoryType | null;
   level: ExerciseLevelType | null;
   force: ExerciseForceType | null;
@@ -325,7 +327,8 @@ function text(value: unknown): string {
 /**
  * Maps one RepDB row. `translation` is the pt-BR overlay of the row: its name, instructions, and tips
  * replace the English text. Without a translation, the English text stays and `untranslated` is true.
- * `description_en`, `body_part`, `goals`, and `variation_group` have no column in `Exercise` (open point).
+ * The description follows the same rule, with the English description as a fallback for each row.
+ * `body_part`, `goals`, and `variation_group` have no column in `Exercise`.
  */
 export function mapRepdbExercise(
   raw: RawRepdbExercise,
@@ -351,6 +354,7 @@ export function mapRepdbExercise(
       sourceId,
       name,
       nameEn,
+      description: text(translation?.description) || text(raw.description_en) || null,
       category: mapOne('category', raw.category, CATEGORY, ExerciseCategory, unmapped),
       level: mapOne('difficulty', raw.difficulty, LEVEL, ExerciseLevel, unmapped),
       force: mapOne('force_type', raw.force_type, FORCE, ExerciseForce, unmapped),

@@ -63,6 +63,7 @@ describe('exercise library (section 8.3)', () => {
       active: true,
     });
     expect(Number(wheel.met)).toBe(6);
+    expect(wheel.description).toMatch(/^Exercício de core/);
     expect(wheel.instructions).toHaveLength(5);
     expect(wheel.instructions[0]).toMatch(/^Ajoelhe-se/);
     expect(wheel.tips.length).toBeGreaterThan(0);
@@ -231,6 +232,38 @@ describe('exercise library (section 8.3)', () => {
       .set(auth(other.accessToken))
       .send({ name: 'Hack' })
       .expect(404);
+  });
+
+  it('stores the description on create and keeps it when an update does not send it', async () => {
+    const created = await request(app.http)
+      .post('/v1/exercises')
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Remada com elástico', description: '  Remada sentada com elástico.  ' })
+      .expect(201);
+    expect(created.body.description).toBe('Remada sentada com elástico.');
+    const kept = await request(app.http)
+      .put(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Remada com elástico (leve)' })
+      .expect(200);
+    expect(kept.body.description).toBe('Remada sentada com elástico.');
+    const cleared = await request(app.http)
+      .put(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Remada com elástico (leve)', description: null })
+      .expect(200);
+    expect(cleared.body.description).toBeNull();
+    const tooLong = await request(app.http)
+      .post('/v1/exercises')
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Remada', description: 'x'.repeat(2001) })
+      .expect(400);
+    expect(tooLong.body.code).toBe('VALIDATION_FAILED');
+    const platform = await request(app.http)
+      .get('/v1/exercises?q=Abdominal%20com%20roda&scope=platform')
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(platform.body.items[0].description).toMatch(/^Exercício de core/);
   });
 
   it('platform rows are read only for the tenant (403 points to the admin console)', async () => {

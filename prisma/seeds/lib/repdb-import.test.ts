@@ -127,6 +127,7 @@ describe('planRepdbImport', () => {
       source: REPDB_SOURCE,
       name: 'Abdominal com roda',
       nameEn: 'Ab Wheel Rollout',
+      description: expect.stringMatching(/^Exercício de core/),
       equipment: 'OTHER',
       tags: ['core_focus'],
       met: 6,

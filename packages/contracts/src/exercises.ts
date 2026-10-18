@@ -26,6 +26,8 @@ export const Exercise = z.object({
   mediaUrl: z.string().nullable(),
   /** Additive (patch 1, section 8.3): the original English name. The search reads it too. */
   nameEn: z.string().nullable().default(null),
+  /** Additive (patch 1, section 8.3): a short description (pt-BR for the RepDB library). */
+  description: z.string().nullable().default(null),
   /** Additive (patch 1): execution tips. */
   tips: z.array(z.string()).default([]),
   /** Additive (patch 1): RepDB tags, for example `knee_safe` or `no_axial_load`. */
@@ -69,6 +71,8 @@ export const SaveExerciseRequest = z.object({
    * the stored value. Thus, an old PWA does not erase the tips and tags of the RepDB import.
    */
   tips: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
+  /** Additive (patch 1, section 8.3). Null clears the stored description. */
+  description: z.string().trim().max(2000).nullable().optional(),
   tags: z.array(ExerciseTag).max(20).optional(),
   isUnilateral: z.boolean().optional(),
 });

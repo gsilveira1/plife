@@ -96,7 +96,12 @@ describe('loadExerciseTranslations', () => {
 
 describe('importExerciseRows', () => {
   const translations: Record<string, RepdbTranslation> = {
-    a: { name: 'Exercício A', instructions: ['Passo 1'], tips: ['Dica'] },
+    a: {
+      name: 'Exercício A',
+      description: 'Descrição A',
+      instructions: ['Passo 1'],
+      tips: ['Dica'],
+    },
   };
 
   it('upserts the pt-BR row by (source, sourceId) and counts a rejected row', async () => {
@@ -117,7 +122,12 @@ describe('importExerciseRows', () => {
     expect(upsert.mock.calls[0]![0]).toMatchObject({
       where: { source_sourceId: { source: REPDB_SOURCE, sourceId: 'a' } },
       create: { tenantId: null, name: 'Exercício A', nameEn: 'A', equipment: 'CABLE' },
-      update: { name: 'Exercício A', instructions: ['Passo 1'], tips: ['Dica'] },
+      update: {
+        name: 'Exercício A',
+        description: 'Descrição A',
+        instructions: ['Passo 1'],
+        tips: ['Dica'],
+      },
     });
     expect(upsert.mock.calls[0]![0].update).not.toHaveProperty('active');
   });

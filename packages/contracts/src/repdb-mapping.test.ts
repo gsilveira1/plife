@@ -71,6 +71,7 @@ describe('mapRepdbExercise', () => {
       sourceId: 'ab-wheel-rollout',
       name: 'Abdominal com roda',
       nameEn: 'Ab Wheel Rollout',
+      description: 'Exercício de core.',
       category: 'STRENGTH',
       level: 'INTERMEDIATE',
       force: 'PULL',
@@ -93,9 +94,21 @@ describe('mapRepdbExercise', () => {
     expect(result.exercise).toMatchObject({
       name: 'Ab Wheel Rollout',
       nameEn: 'Ab Wheel Rollout',
+      description: 'A core exercise rolling a wheel forward and back.',
       instructions: ['Kneel on the floor.', 'Roll the wheel forward.'],
       tips: ['Brace the core.'],
     });
+  });
+
+  it('uses the English description when the translation has no description', () => {
+    const { description: _unused, ...withoutDescription } = translation;
+    expect(mapRepdbExercise(row(), withoutDescription).exercise?.description).toBe(
+      'A core exercise rolling a wheel forward and back.',
+    );
+    expect(
+      mapRepdbExercise(row({ description_en: '  ' }), { ...translation, description: ' ' }).exercise
+        ?.description,
+    ).toBeNull();
   });
 
   it.each([
@@ -113,6 +126,7 @@ describe('mapRepdbExercise', () => {
   it('accepts a row that is almost empty', () => {
     const result = mapRepdbExercise({ id: 'x', name_en: 'X' });
     expect(result.exercise).toMatchObject({
+      description: null,
       category: null,
       level: null,
       force: null,

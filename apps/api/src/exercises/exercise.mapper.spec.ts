@@ -20,6 +20,7 @@ const row: Exercise = {
   instructions: ['Apoie o joelho no banco.'],
   mediaUrl: null,
   nameEn: 'One-arm dumbbell row',
+  description: 'Exercício unilateral de costas.',
   tips: ['Mantenha as costas retas.'],
   tags: ['knee_safe'],
   met: new Prisma.Decimal('3.50'),
@@ -36,6 +37,7 @@ describe('exercise mapper (patch 1 fields)', () => {
     const dto = toExerciseDto(row);
     expect(dto).toMatchObject({
       nameEn: 'One-arm dumbbell row',
+      description: 'Exercício unilateral de costas.',
       tips: ['Mantenha as costas retas.'],
       tags: ['knee_safe'],
       met: 3.5,
@@ -65,5 +67,14 @@ describe('exercise mapper (patch 1 fields)', () => {
         SaveExerciseRequest.parse({ name: 'Remada', tips: [], tags: ['a'], isUnilateral: false }),
       ),
     ).toEqual({ tips: [], tags: ['a'], isUnilateral: false });
+  });
+
+  it('writes the description only when the request sends it, and stores an empty text as null', () => {
+    const save = (body: object) =>
+      optionalExerciseFields(SaveExerciseRequest.parse({ name: 'Remada', ...body }));
+    expect(save({ description: ' Costas. ' })).toEqual({ description: 'Costas.' });
+    expect(save({ description: null })).toEqual({ description: null });
+    expect(save({ description: '   ' })).toEqual({ description: null });
+    expect(toExerciseDto({ ...row, description: null }).description).toBeNull();
   });
 });

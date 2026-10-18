@@ -564,6 +564,8 @@ model Exercise {
   mediaUrl         String?
   /// Patch 1 (section 8.3): the original English name. The search reads it too.
   nameEn           String?
+  /// Patch 1 (section 8.3): a short description. The RepDB import writes the pt-BR translation.
+  description      String?
   /// Patch 1: execution tips.
   tips             String[]          @default([])
   /// Patch 1: RepDB tags, for example `knee_safe`.

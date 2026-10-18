@@ -442,6 +442,8 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
       .send({ name: 'Abdominal com roda (editado)', primaryMuscles: ['ABDOMINALS'], active: false })
       .expect(200);
     expect(edited.body).toMatchObject({ name: 'Abdominal com roda (editado)', active: false });
+    // The save does not send a description, so the stored pt-BR description stays.
+    expect(edited.body.description).toMatch(/^Exercício de core/);
     const hidden = await request(app.http)
       .get('/v1/admin/exercise-library')
       .query({ q: 'editado' })

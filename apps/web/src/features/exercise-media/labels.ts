@@ -19,6 +19,17 @@ export function formatBytes(bytes: number): string {
   return `${format(bytes / MIB)} MB`;
 }
 
+/**
+ * Patch 2: the API answers 503 `MEDIA_DISABLED` when the media is off in this environment (preview apps).
+ * It is not a failure of the user: the media screens show a notice in place of an error.
+ */
+export function isMediaDisabled(error: unknown): boolean {
+  return isHttpError(error, 'MEDIA_DISABLED');
+}
+
+/** The pt-BR notice of `MEDIA_DISABLED`. */
+export const mediaDisabledText = () => tError('MEDIA_DISABLED');
+
 /** The pt-BR text of a failed upload or a failed API call. Null for an unknown error (report it). */
 export function mediaErrorText(error: unknown): string | null {
   if (isHttpError(error)) {

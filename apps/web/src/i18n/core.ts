@@ -66,6 +66,7 @@ export const core = {
     MEDIA_LIMIT_REACHED: 'Este exercício já tem 6 mídias. Remova uma para enviar outra.',
     STORAGE_QUOTA_EXCEEDED:
       'O armazenamento do seu plano está cheio. Remova mídias ou mude de plano para enviar mais.',
+    MEDIA_DISABLED: 'A mídia está desativada neste ambiente.',
     SHEET_NOT_ACTIVE: 'Esta ficha não está ativa.',
     SHEET_READ_ONLY: 'Esta ficha é somente leitura.',
     NO_ACTIVE_SHEET: 'Nenhuma ficha ativa.',

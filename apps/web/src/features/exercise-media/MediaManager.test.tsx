@@ -411,6 +411,60 @@ describe('MediaManager: upload', () => {
   });
 });
 
+describe('MediaManager: media off in this environment (patch 2, MEDIA_DISABLED)', () => {
+  const disabled = () =>
+    new HttpError({
+      type: 'about:blank',
+      title: 'Service Unavailable',
+      status: 503,
+      code: 'MEDIA_DISABLED',
+    });
+  const NOTICE = 'A mídia está desativada neste ambiente.';
+
+  it('shows the pt-BR notice in place of the load error when the list answers 503 MEDIA_DISABLED', async () => {
+    http.get.mockImplementation(async () => {
+      throw disabled();
+    });
+    const trackError = vi.spyOn(container.telemetry, 'trackError');
+    const { container: dom } = renderManager();
+    expect(await screen.findByText(NOTICE)).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('heading', { name: 'Mídia' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tentar novamente' })).toBeNull();
+    expect(screen.queryByLabelText('Escolher arquivo')).toBeNull();
+    expect(trackError).not.toHaveBeenCalled();
+    await expectNoA11yViolations(dom);
+  });
+
+  it('shows the notice and no error when an upload answers 503 MEDIA_DISABLED, and locks the uploader', async () => {
+    const trackError = vi.spyOn(container.telemetry, 'trackError');
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    http.post.mockRejectedValueOnce(disabled());
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
+    const notice = await screen.findByText(NOTICE);
+    expect(notice).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('alert')).toBeNull();
+    const toasts = container.uiStore.getState().toasts;
+    expect(toasts.filter((toast) => toast.kind === 'error')).toEqual([]);
+    expect(trackError).not.toHaveBeenCalled();
+    expect(fileInput()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Adicionar vídeo' })).toBeDisabled();
+  });
+
+  it('shows the notice when a YouTube link answers 503 MEDIA_DISABLED', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    http.post.mockRejectedValueOnce(disabled());
+    await userEvent.type(screen.getByLabelText('Link do YouTube'), 'https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
+    expect(await screen.findByText(NOTICE)).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('MediaManager: failed upload and poll limit (R-A3)', () => {
   const failingXhr = () => {
     const xhr = fakeXhr(500);

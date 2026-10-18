@@ -17,6 +17,8 @@ import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
 import { t } from '../../i18n/index.ts';
 import { cn } from '../../utils/cn.ts';
+import { isMediaDisabled } from './labels.ts';
+import { MediaDisabledNotice } from './MediaDisabledNotice.tsx';
 import { checkMediaFile, readVideoDuration } from './upload.ts';
 
 const MIB = 1024 * 1024;
@@ -65,10 +67,13 @@ export function MediaUploader({
   const [youtube, setYoutube] = useState('');
   const [youtubeError, setYoutubeError] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  /** Patch 2: the API answered 503 MEDIA_DISABLED (the media is off in this environment). */
+  const [mediaOff, setMediaOff] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const full = count >= MAX_MEDIA_PER_EXERCISE;
+  const locked = busy || full || mediaOff;
 
   useEffect(() => {
     if (focusRequest.n === 0) return;
@@ -77,6 +82,12 @@ export function MediaUploader({
 
   const focusAfterRender = (target: 'rights' | 'youtube') =>
     setFocusRequest((current) => ({ target, n: current.n + 1 }));
+
+  /** Patch 2: MEDIA_DISABLED is not an error of the user. The uploader shows a notice and locks itself. */
+  const fail = (failure: unknown) => {
+    if (isMediaDisabled(failure)) setMediaOff(true);
+    else setError(errorText(failure));
+  };
 
   /** RN42: nothing goes out before the rights checkbox. */
   const rightsConfirmed = (confirmed: boolean): boolean => {
@@ -104,7 +115,7 @@ export function MediaUploader({
       await onUpload(file, caption, (percent) => setProgress({ name: file.name, percent }));
       setCaption('');
     } catch (failure) {
-      setError(errorText(failure));
+      fail(failure);
     } finally {
       setBusy(false);
       setProgress(null);
@@ -121,7 +132,7 @@ export function MediaUploader({
     event.preventDefault();
     setDragging(false);
     const file = event.dataTransfer?.files?.[0];
-    if (file && !busy && !full) void send(file);
+    if (file && !locked) void send(file);
   };
 
   const addYoutube = async (event: FormEvent) => {
@@ -144,7 +155,7 @@ export function MediaUploader({
       setYoutube('');
       setCaption('');
     } catch (failure) {
-      setError(errorText(failure));
+      fail(failure);
     } finally {
       setBusy(false);
     }
@@ -152,6 +163,7 @@ export function MediaUploader({
 
   return (
     <div className="flex flex-col gap-3">
+      {mediaOff && <MediaDisabledNotice />}
       {error && (
         <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
           {error}
@@ -170,7 +182,7 @@ export function MediaUploader({
               setRights(event.target.checked);
               if (!event.target.checked) return;
               setRightsError(false);
-              if (waitingFile && !busy && !full) void send(waitingFile, true);
+              if (waitingFile && !locked) void send(waitingFile, true);
             }}
             className="mt-0.5 size-5 shrink-0 accent-primary"
           />
@@ -223,7 +235,7 @@ export function MediaUploader({
           id={fileId}
           type="file"
           accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime"
-          disabled={busy || full}
+          disabled={locked}
           onChange={onPick}
           className="peer sr-only"
         />
@@ -232,7 +244,7 @@ export function MediaUploader({
           className={cn(
             'inline-flex min-h-11 cursor-pointer items-center rounded-card bg-primary px-4 font-semibold text-primary-fg',
             'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus',
-            (busy || full) && 'cursor-not-allowed opacity-60',
+            locked && 'cursor-not-allowed opacity-60',
           )}
         >
           {t('media.chooseFile')}
@@ -267,7 +279,7 @@ export function MediaUploader({
           error={youtubeError}
           onChange={(event) => setYoutube(event.target.value)}
         />
-        <Button type="submit" variant="secondary" disabled={busy}>
+        <Button type="submit" variant="secondary" disabled={busy || mediaOff}>
           {t('media.youtubeAdd')}
         </Button>
       </form>

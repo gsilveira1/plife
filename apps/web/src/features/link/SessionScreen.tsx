@@ -344,6 +344,7 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
         {workout.items.map((item, itemIndex) => {
           const exercise = exerciseById.get(item.exerciseId);
           const exerciseName = exercise?.name ?? t('training.exerciseUnknown');
+          const muscles = exercise?.primaryMuscles;
           const logged = sets
             .filter((s) => s.sheetExerciseId === item.id)
             .sort((a, b) => a.setNumber - b.setNumber);
@@ -371,7 +372,7 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
                   <ExerciseMediaThumb
                     media={[]}
                     exerciseName={exerciseName}
-                    primaryMuscles={exercise?.primaryMuscles}
+                    primaryMuscles={muscles}
                   />
                 )}
                 <div className="min-w-0 flex-1">

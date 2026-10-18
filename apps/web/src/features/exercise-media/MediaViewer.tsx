@@ -135,7 +135,7 @@ function MediaSlide({ item, exerciseName }: { item: DisplayMedia; exerciseName: 
 }
 
 /** Two poses that alternate every second. A button pauses the motion (WCAG 2.2.2). */
-function AlternatingPair({ items, exerciseName }: MediaViewerProps) {
+function AlternatingPair({ items, exerciseName }: { items: DisplayMedia[]; exerciseName: string }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 

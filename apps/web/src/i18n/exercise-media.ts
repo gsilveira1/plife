@@ -30,7 +30,13 @@ export const exerciseMediaClient = {
     // Offline pre-download (section 15.5)
     offlineProgress: 'Baixando mídia para usar offline: {done} de {total}',
     offlineReady: 'Mídia pronta para usar offline',
-    offlinePartial: 'Parte da mídia baixa só em uma conexão rápida.',
+    offlinePartialOptional:
+      'Os vídeos dos outros treinos baixam só numa conexão rápida e sem limite de dados.',
+    offlinePartialFailed: 'Alguns arquivos não baixaram. Tente de novo com internet.',
+    offlinePartialQuota:
+      'O aparelho está sem espaço para guardar a mídia. Libere espaço e tente de novo.',
+    offlinePartialBudget:
+      'A mídia da ficha passa do limite de 300 MB do modo offline. Uma parte fica só online.',
     offlineDownloadAll: 'Baixar tudo agora',
     // Footer of the client page
     about: 'Sobre',

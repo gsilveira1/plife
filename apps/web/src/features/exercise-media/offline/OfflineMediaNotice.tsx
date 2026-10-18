@@ -1,5 +1,12 @@
-import { t } from '../../../i18n/index.ts';
-import type { PredownloadState } from './useMediaPredownload.ts';
+import { t, type TranslationKey } from '../../../i18n/index.ts';
+import type { PartialReason, PredownloadState } from './useMediaPredownload.ts';
+
+const REASON_TEXT: Record<PartialReason, TranslationKey> = {
+  optional: 'media.offlinePartialOptional',
+  failed: 'media.offlinePartialFailed',
+  quota: 'media.offlinePartialQuota',
+  budget: 'media.offlinePartialBudget',
+};
 
 export interface OfflineMediaNoticeProps {
   state: PredownloadState;
@@ -17,13 +24,17 @@ export function OfflineMediaNotice({ state, onDownloadAll }: OfflineMediaNoticeP
     state.status === 'running'
       ? t('media.offlineProgress', { done: state.done, total: state.total })
       : t('media.offlineReady');
+  // A press cannot help when the only cause is the 300 MB limit.
+  const canRetry =
+    state.status === 'partial' && state.reasons.some((reason) => reason !== 'budget');
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-raised px-3 py-2 text-xs text-text-muted">
       <p role="status" className="flex flex-col">
         <span>{text}</span>
-        {state.status === 'partial' && <span>{t('media.offlinePartial')}</span>}
+        {state.status === 'partial' &&
+          state.reasons.map((reason) => <span key={reason}>{t(REASON_TEXT[reason])}</span>)}
       </p>
-      {state.status === 'partial' && (
+      {canRetry && (
         <button
           type="button"
           onClick={onDownloadAll}

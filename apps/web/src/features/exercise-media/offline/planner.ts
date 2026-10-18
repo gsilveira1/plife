@@ -62,6 +62,8 @@ export interface PredownloadPlan {
   assets: PlannedAsset[];
   /** The files of the sheet that the plan does not take now (optional videos, or over the budget). */
   skipped: PlannedAsset[];
+  /** The part of `skipped` over the budget (300 MB). "Baixar tudo agora" cannot take these files. */
+  overBudget: PlannedAsset[];
   /** Every media URL of the active sheet. The cache keeps these and removes the others. */
   sheetUrls: Set<string>;
   /** The bytes of all the files of the sheet. */
@@ -185,14 +187,16 @@ export function planPredownload(sheet: PlannerSheet, options: PlanOptions): Pred
 
   const budget = options.budgetBytes ?? MEDIA_CACHE_MAX_BYTES;
   const assets: PlannedAsset[] = [];
+  const overBudget: PlannedAsset[] = [];
   let used = 0;
   for (const asset of ranked) {
     if (used + asset.bytes > budget) {
       skipped.push(asset);
+      overBudget.push(asset);
       continue;
     }
     used += asset.bytes;
     assets.push(asset);
   }
-  return { assets, skipped, sheetUrls: new Set(all.map((a) => a.url)), totalBytes };
+  return { assets, skipped, overBudget, sheetUrls: new Set(all.map((a) => a.url)), totalBytes };
 }

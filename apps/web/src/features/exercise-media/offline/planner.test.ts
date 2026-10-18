@@ -104,6 +104,7 @@ describe('planPredownload', () => {
       variantUrl('d', 'poster'),
     ]);
     expect(plan.skipped.map((a) => a.url)).toEqual([variantUrl('d', 'video')]);
+    expect(plan.overBudget).toEqual([]);
   });
 
   it('takes the other videos on a fast connection that is not metered', () => {
@@ -172,6 +173,8 @@ describe('planPredownload', () => {
     expect(used).toBeLessThanOrEqual(5 * MB);
     expect(urls(plan)).toContain(variantUrl('c', 'video'));
     expect(plan.skipped.map((a) => a.url)).toEqual([variantUrl('d', 'video')]);
+    // R-W6: the plan tells the files over the budget from the optional videos.
+    expect(plan.overBudget.map((a) => a.url)).toEqual([variantUrl('d', 'video')]);
     // The skipped files still belong to the sheet: the cache cleanup keeps them.
     expect(plan.sheetUrls.has(variantUrl('d', 'video'))).toBe(true);
   });
@@ -181,7 +184,13 @@ describe('planPredownload', () => {
       { workouts: [{ id: W_A, order: 0, items: [] }], exercises: [] },
       { workoutOfDayId: W_A, connection: WIFI },
     );
-    expect(plan).toEqual({ assets: [], skipped: [], sheetUrls: new Set(), totalBytes: 0 });
+    expect(plan).toEqual({
+      assets: [],
+      skipped: [],
+      overBudget: [],
+      sheetUrls: new Set(),
+      totalBytes: 0,
+    });
   });
 });
 

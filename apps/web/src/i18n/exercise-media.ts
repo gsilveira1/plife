@@ -84,6 +84,7 @@ export const exerciseMediaTrainer = {
     errorVideoLength: 'O vídeo passa de {seconds} segundos.',
     errorEmpty: 'O arquivo está vazio.',
     errorLimit: 'Este exercício já tem {max} mídias. Remova uma para enviar outra.',
+    errorInFlight: 'Aguarde o processamento das mídias enviadas antes de enviar outras.',
     errorUploadNetwork: 'O envio falhou por falta de conexão. Tente novamente.',
     errorUploadRejected: 'O armazenamento recusou o arquivo. Tente novamente.',
     // Items

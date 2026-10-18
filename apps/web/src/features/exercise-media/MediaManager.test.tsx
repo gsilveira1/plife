@@ -313,6 +313,27 @@ describe('MediaManager: upload', () => {
     await waitFor(() => expect(region).toBeEmptyDOMElement());
   });
 
+  it('shows a distinct text for MEDIA_LIMIT_REACHED with reason IN_FLIGHT (too many items in processing)', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    http.post.mockRejectedValueOnce(
+      new HttpError({
+        type: 'about:blank',
+        title: 'x',
+        status: 409,
+        code: 'MEDIA_LIMIT_REACHED',
+        reason: 'IN_FLIGHT',
+      }),
+    );
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Aguarde o processamento das mídias enviadas antes de enviar outras.',
+    );
+    expect(alert).not.toHaveTextContent('Este exercício já tem 6 mídias.');
+  });
+
   it('shows the pt-BR text of STORAGE_QUOTA_EXCEEDED and MEDIA_LIMIT_REACHED', async () => {
     renderManager();
     await screen.findByText('Nenhuma mídia ainda.');

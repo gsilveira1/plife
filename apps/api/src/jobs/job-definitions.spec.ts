@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   AUTH_MAIL_JOB,
   AUTH_MAIL_QUEUES,
+  AUTH_MAIL_WINDOW,
   authMailJobKeys,
-  authMailWindowOf,
   parseAuthMailData,
   JOB_TYPES,
   JOB_WINDOW,
@@ -159,10 +159,28 @@ describe('auth.mail (patch 2, review S8)', () => {
   });
 
   it('uses 15-minute UTC windows', () => {
-    expect(authMailWindowOf(new Date('2026-10-18T09:00:00Z'))).toBe('20261018T0900');
-    expect(authMailWindowOf(new Date('2026-10-18T09:14:59Z'))).toBe('20261018T0900');
-    expect(authMailWindowOf(new Date('2026-10-18T09:15:00Z'))).toBe('20261018T0915');
-    expect(authMailWindowOf(new Date('2026-10-18T23:59:59Z'))).toBe('20261018T2345');
+    const label = (iso: string) => windowOf(AUTH_MAIL_WINDOW, new Date(iso));
+    expect(label('2026-10-18T09:00:00Z')).toBe('20261018T0900');
+    expect(label('2026-10-18T09:14:59Z')).toBe('20261018T0900');
+    expect(label('2026-10-18T09:15:00Z')).toBe('20261018T0915');
+    expect(label('2026-10-18T23:59:59Z')).toBe('20261018T2345');
+  });
+
+  it('keeps the singleton keys of the old `authMailWindowOf` for every minute of a day', () => {
+    // The removed copy of the 15-minute window (finding A10). The keys of the jobs in the queue must not change.
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const legacyWindowOf = (now: Date) =>
+      `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}` +
+      `T${pad(now.getUTCHours())}${pad(Math.floor(now.getUTCMinutes() / 15) * 15)}`;
+    const data = { kind: 'REGISTER_CONFIRM' as const, subjectId };
+    for (let minute = 0; minute < 24 * 60; minute += 1) {
+      for (const offsetMs of [0, 59_999]) {
+        const now = new Date(Date.UTC(2026, 9, 18, 0, minute) + offsetMs);
+        expect(authMailJobKeys(data, now).singletonKey).toBe(
+          `auth.mail:REGISTER_CONFIRM:${subjectId}:${legacyWindowOf(now)}`,
+        );
+      }
+    }
   });
 
   it('gives the same keys to the same kind and subject in one window, and new keys in the next window', () => {

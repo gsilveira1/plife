@@ -237,15 +237,11 @@ export interface AuthMailJobData {
   subjectId: string;
 }
 
-/** The window of `auth.mail`: at most one e-mail of each kind for each subject in 15 minutes. */
-export const AUTH_MAIL_WINDOW_MINUTES = 15;
-
-/** `YYYYMMDDTHHMM` of the start of the 15-minute window of `now` (UTC). */
-export function authMailWindowOf(now: Date): string {
-  const minutes =
-    Math.floor(now.getUTCMinutes() / AUTH_MAIL_WINDOW_MINUTES) * AUTH_MAIL_WINDOW_MINUTES;
-  return `${windowOf('hour', now)}${pad(minutes)}`;
-}
+/**
+ * The window of `auth.mail`: at most one e-mail of each kind for each subject in 15 minutes. The label is
+ * `YYYYMMDDTHHMM` of the start of the window (UTC), the same as the `quarter-hour` window of the jobs.
+ */
+export const AUTH_MAIL_WINDOW: WindowPeriod = 'quarter-hour';
 
 /**
  * The job id and the singleton key of one auth e-mail. The same kind for the same subject in the same window
@@ -255,7 +251,7 @@ export function authMailJobKeys(
   data: AuthMailJobData,
   now: Date,
 ): { id: string; singletonKey: string } {
-  const singletonKey = `${AUTH_MAIL_JOB}:${data.kind}:${data.subjectId}:${authMailWindowOf(now)}`;
+  const singletonKey = `${AUTH_MAIL_JOB}:${data.kind}:${data.subjectId}:${windowOf(AUTH_MAIL_WINDOW, now)}`;
   return { id: jobIdOf(singletonKey), singletonKey };
 }
 

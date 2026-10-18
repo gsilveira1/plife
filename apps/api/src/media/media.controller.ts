@@ -8,16 +8,12 @@ import {
 } from '@nestjs/swagger';
 import type { UploadTarget } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import { CreateUploadDto, UploadTargetDto } from './dto';
 import { MediaFeature } from './media-feature.guard';
 import { MediaService } from './media.service';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 @ApiTags('media')
 @ApiBearerAuth()

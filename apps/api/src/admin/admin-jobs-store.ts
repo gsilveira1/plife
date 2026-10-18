@@ -6,7 +6,8 @@ import type {
   AdminJobState,
   ListAdminJobsQuery,
 } from '@personallife/contracts';
-import { DomainError, ValidationError } from '../common/errors/domain-error';
+import { DomainError } from '../common/errors/domain-error';
+import { cursorField, keysetPage, pipeCursor } from '../common/pagination/keyset-cursor';
 import { Prisma } from '../generated/prisma/client';
 import { JOBS_SCHEMA } from '../jobs/job-definitions';
 import { errorSummary } from '../jobs/job-errors';
@@ -83,27 +84,14 @@ export const EMPTY_COUNTS: AdminJobCounts = {
   failed: 0,
 };
 
-interface Cursor {
-  time: string;
-  id: string;
-}
-
-/** The keyset cursor of the job list: `created_on` (microseconds) and `id` of the last row. */
-export function encodeJobCursor(cursor: Cursor): string {
-  return Buffer.from(`${cursor.time}|${cursor.id}`, 'utf8').toString('base64url');
-}
-
-/** Decodes a job list cursor. A cursor that is not valid gives 400 (it is never ignored). */
-export function decodeJobCursor(raw: string | undefined): Cursor | undefined {
-  if (raw === undefined) return undefined;
-  const [time, id, ...rest] = Buffer.from(raw, 'base64url').toString('utf8').split('|');
-  if (rest.length > 0 || !time || !id || !CURSOR_TIME.test(time) || !UUID.test(id)) {
-    throw new ValidationError('The cursor is not valid', [
-      { path: 'cursor', message: 'Invalid cursor' },
-    ]);
-  }
-  return { time, id };
-}
+/**
+ * The keyset cursor of the job list: `created_on` (microseconds) and `id` of the last row. A cursor that is
+ * not valid gives 400 (it is never ignored).
+ */
+const JOB_CURSOR = pipeCursor({
+  time: cursorField.matching(CURSOR_TIME),
+  id: cursorField.uuid,
+});
 
 const JOB_TABLE = Prisma.raw(`${JOBS_SCHEMA}.job`);
 
@@ -202,7 +190,7 @@ export class AdminJobsStore {
     query: ListAdminJobsQuery,
   ): Promise<{ items: JobRow[]; nextCursor: string | null }> {
     await this.requireSchema();
-    const cursor = decodeJobCursor(query.cursor);
+    const cursor = query.cursor === undefined ? undefined : JOB_CURSOR.decode(query.cursor);
     if (queues.length === 0) return { items: [], nextCursor: null };
     const filters: Prisma.Sql[] = [Prisma.sql`name IN (${Prisma.join([...queues])})`];
     if (query.state)
@@ -225,13 +213,10 @@ export class AdminJobsStore {
         ORDER BY created_on DESC, id DESC
         LIMIT ${query.limit + 1}`,
     );
-    const page = rows.slice(0, query.limit);
-    const last = page[page.length - 1];
-    const nextCursor =
-      rows.length > query.limit && last
-        ? encodeJobCursor({ time: last.cursor_time, id: last.id })
-        : null;
-    return { items: page.map(toJobRow), nextCursor };
+    const page = keysetPage(rows, query.limit, (last) =>
+      JOB_CURSOR.encode({ time: last.cursor_time, id: last.id }),
+    );
+    return { items: page.items.map(toJobRow), nextCursor: page.nextCursor };
   }
 
   /** One job with its payload and its output, or null. */

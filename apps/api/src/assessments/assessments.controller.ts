@@ -25,7 +25,8 @@ import type {
   SkinfoldResult,
 } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import { RequireEntitlement } from '../entitlements/decorators';
 import { AssessmentsService } from './assessments.service';
@@ -39,11 +40,6 @@ import {
   SkinfoldPreviewDto,
   SkinfoldResultDto,
 } from './dto';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 /** Trainer routes of the assessments (section 7.4). */
 @ApiTags('assessments')

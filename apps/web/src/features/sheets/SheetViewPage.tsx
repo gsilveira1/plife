@@ -9,6 +9,7 @@ import { Skeleton } from '../../components/Skeleton.tsx';
 import { t, tError } from '../../i18n/index.ts';
 import { isHttpError } from '../../services/http.ts';
 import { useAuth, useUi } from '../../app/hooks.ts';
+import * as dates from '../../utils/dates.ts';
 import { Select } from '../exercises/Select.tsx';
 import {
   useActivateSheet,
@@ -23,9 +24,7 @@ import { SheetStatusBadge } from './SheetStatusBadge.tsx';
 type Dialog = 'activate' | 'archive' | 'duplicate' | 'delete' | null;
 
 function formatDate(value: string | null): string {
-  if (!value) return '—';
-  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
-  return date.toLocaleDateString('pt-BR');
+  return value ? dates.formatDate(value) : '—';
 }
 
 /** `/sheets/:id`: read-only view with the state transitions (activate, archive, duplicate, delete). */

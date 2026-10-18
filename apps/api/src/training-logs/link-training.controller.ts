@@ -23,7 +23,8 @@ import {
 import type { LinkSheetResponse, SessionPage, TrainingSession } from '@personallife/contracts';
 import type { Response } from 'express';
 import { RequireLinkScope } from '../authz/decorators';
-import type { LinkPrincipal, RequestWithPrincipal } from '../authz/principal';
+import { linkOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import {
   AppendSetsDto,
@@ -35,11 +36,6 @@ import {
   TrainingSessionDto,
 } from './dto';
 import { TrainingLogsService } from './training-logs.service';
-
-function linkOf(request: RequestWithPrincipal): LinkPrincipal {
-  if (request.principal?.kind !== 'link') throw new Error('Link principal expected');
-  return request.principal;
-}
 
 /**
  * Client page routes of the training logs (section 7.4). The global `IdempotencyInterceptor` replays

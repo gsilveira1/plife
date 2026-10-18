@@ -5,13 +5,30 @@ import type {
   Workout as WorkoutDto,
   WorkoutExercise as WorkoutExerciseDto,
 } from '@personallife/contracts';
-import type { Exercise, Workout, WorkoutExercise, WorkoutSheet } from '../generated/prisma/client';
+import type {
+  Exercise,
+  Prisma,
+  Workout,
+  WorkoutExercise,
+  WorkoutSheet,
+} from '../generated/prisma/client';
 import { toSheetExerciseDto } from '../exercises/exercise.mapper';
 import type { SheetExerciseDto } from '../exercises/exercise.mapper';
 
 export type WorkoutRow = Workout & { items: WorkoutExercise[] };
 export type SheetRow = WorkoutSheet & { workouts: WorkoutRow[] };
 export type SheetSummaryRow = WorkoutSheet & { _count: { workouts: number } };
+
+/**
+ * Workouts and items ordered by `order`, as the mapper expects. The sheet routes and the read-only sheet
+ * access of the training logs (`SheetReadRepository`) load a `SheetRow` with it (finding A10: one mapper).
+ */
+export const SHEET_INCLUDE = {
+  workouts: {
+    orderBy: { order: 'asc' },
+    include: { items: { orderBy: { order: 'asc' } } },
+  },
+} satisfies Prisma.WorkoutSheetInclude;
 
 function isoDate(value: Date | null): string | null {
   return value ? value.toISOString().slice(0, 10) : null;

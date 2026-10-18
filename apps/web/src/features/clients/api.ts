@@ -17,6 +17,7 @@ import {
   type UpdateEntitlementsRequest,
 } from '@personallife/contracts';
 import { rereadById, type HttpClient } from '../../services/http.ts';
+import { queryString } from '../../services/query-string.ts';
 
 export interface ClientListFilters {
   q?: string | undefined;
@@ -28,27 +29,22 @@ export interface ClientListFilters {
 export const PAGE_SIZE = 20;
 
 function listPath(filters: ClientListFilters, cursor: string | undefined): string {
-  const params = new URLSearchParams();
-  params.set('limit', String(PAGE_SIZE));
-  if (cursor) params.set('cursor', cursor);
-  if (filters.q) params.set('q', filters.q);
-  if (filters.status) params.set('status', filters.status);
-  if (filters.modality) params.set('modality', filters.modality);
-  if (filters.trainerId) params.set('trainerId', filters.trainerId);
-  return `/v1/clients?${params.toString()}`;
+  const { q, status, modality, trainerId } = filters;
+  return `/v1/clients${queryString({ limit: PAGE_SIZE, cursor, q, status, modality, trainerId })}`;
 }
 
 export function clientsApi(http: HttpClient) {
+  const get = (id: string) => http.get(`/v1/clients/${id}`, { schema: Client });
   return {
     list: (filters: ClientListFilters, cursor?: string) =>
       http.get(listPath(filters, cursor), { schema: ClientPage }),
-    get: (id: string) => http.get(`/v1/clients/${id}`, { schema: Client }),
+    get,
     create: (body: CreateClientRequest, idempotencyKey: string) =>
       http.post('/v1/clients', body, {
         schema: Client,
         idempotencyKey,
         // A replay has only the id: read the client again.
-        reread: rereadById((id) => http.get(`/v1/clients/${id}`, { schema: Client })),
+        reread: rereadById(get),
       }),
     update: (id: string, body: UpdateClientRequest) =>
       http.put(`/v1/clients/${id}`, body, { schema: Client }),

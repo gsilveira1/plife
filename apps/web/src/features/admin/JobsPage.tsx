@@ -8,7 +8,7 @@ import { useAuth } from '../../app/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { getContainer } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
-import { formatDateTime } from './api.ts';
+import { formatDateTime } from '../../utils/dates.ts';
 import { LoadError } from './fields.tsx';
 import { JOBS_KEY, jobsApi, type JobFilters } from './jobs/api.ts';
 import { JobActionDialog, type ActionRequest } from './jobs/JobActionDialog.tsx';

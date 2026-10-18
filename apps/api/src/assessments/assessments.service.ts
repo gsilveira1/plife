@@ -18,8 +18,11 @@ import type {
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
-import { ForbiddenError, NotFoundError, ValidationError } from '../common/errors/domain-error';
+import { findClientOrThrow } from '../clients/client-lookup';
+import { NotFoundError, ValidationError } from '../common/errors/domain-error';
+import { keysetPage } from '../common/pagination/keyset-cursor';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import type { Prisma } from '../generated/prisma/client';
 import { keyBelongsTo } from '../media/media-keys';
@@ -29,7 +32,7 @@ import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { toAssessmentDto, toEvolutionPoint } from './assessment.mapper';
 import type { AssessmentRow } from './assessment.mapper';
-import { decodeCursor, encodeCursor } from './cursor';
+import { ASSESSMENT_CURSOR } from './cursor';
 import { assertPostureFindings } from './posture-validation';
 
 const DETAIL = { skinfold: true, posture: true } as const;
@@ -57,9 +60,9 @@ export class AssessmentsService {
     clientId: string,
     input: CreateSkinfoldAssessmentRequest,
   ): Promise<AssessmentDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
     if (!client.sex) {
       throw new ValidationError(
@@ -140,9 +143,9 @@ export class AssessmentsService {
     clientId: string,
     input: CreatePostureAssessmentRequest,
   ): Promise<AssessmentDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
     assertPostureFindings(input.findings);
     const badKeys = input.photoKeys
@@ -193,11 +196,11 @@ export class AssessmentsService {
     clientId: string,
     query: ListAssessmentsQuery,
   ): Promise<AssessmentPage> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
-    const cursor = query.cursor ? decodeCursor(query.cursor) : null;
+    const cursor = query.cursor ? ASSESSMENT_CURSOR.decode(query.cursor) : null;
     const rows = await db.assessment.findMany({
       where: {
         clientId,
@@ -215,13 +218,11 @@ export class AssessmentsService {
       take: query.limit + 1,
       include: DETAIL,
     });
-    const pageRows = rows.slice(0, query.limit);
-    const last = rows.length > query.limit ? pageRows[pageRows.length - 1] : undefined;
-    const items = await Promise.all(pageRows.map((row) => this.withPhotos(row)));
-    return {
-      items,
-      nextCursor: last ? encodeCursor({ performedAt: last.performedAt, id: last.id }) : null,
-    };
+    const page = keysetPage(rows, query.limit, (last) =>
+      ASSESSMENT_CURSOR.encode({ performedAt: last.performedAt, id: last.id }),
+    );
+    const items = await Promise.all(page.items.map((row) => this.withPhotos(row)));
+    return { items, nextCursor: page.nextCursor };
   }
 
   async get(user: UserPrincipal, assessmentId: string): Promise<AssessmentDto> {
@@ -232,7 +233,7 @@ export class AssessmentsService {
 
   /** Hard delete with the audit row `assessment.delete`. The stored photos are removed best-effort after the commit. */
   async remove(user: UserPrincipal, assessmentId: string): Promise<void> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const { row, client } = await this.requireAssessment(user, assessmentId);
     this.policies.requireClientWrite(user, client);
     const db = this.prisma.forTenant(tenantId);
@@ -246,9 +247,9 @@ export class AssessmentsService {
   }
 
   async evolution(user: UserPrincipal, clientId: string): Promise<SkinfoldEvolution> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     return { points: await this.evolutionPoints(db, clientId) };
   }
@@ -304,19 +305,8 @@ export class AssessmentsService {
     );
   }
 
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
-  }
-
-  private async requireClient(db: TenantTx, clientId: string) {
-    const client = await db.client.findUnique({ where: { id: clientId } });
-    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
-    return client;
-  }
-
   private async requireAssessment(user: UserPrincipal, assessmentId: string) {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const row = await db.assessment.findUnique({
       where: { id: assessmentId },
       include: { ...DETAIL, client: { select: { trainerId: true, deletedAt: true } } },

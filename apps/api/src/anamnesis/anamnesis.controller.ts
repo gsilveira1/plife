@@ -24,7 +24,8 @@ import type {
 } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
 import { SkipIdempotency } from '../common/decorators/skip-idempotency.decorator';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import {
   AnamnesisDetailDto,
   AnamnesisPageDto,
@@ -33,11 +34,6 @@ import {
 } from '../common/response-dtos';
 import { AnamnesisService } from './anamnesis.service';
 import { ListAnamnesesQueryDto, RequestAnamnesisDto } from './dto';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 /** Anamnesis routes of the trainer area (section 7.4). */
 @ApiTags('anamnesis')

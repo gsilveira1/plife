@@ -1,63 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import type { Sheet, SheetWithExercises, Workout } from '@personallife/contracts';
-import type {
-  Exercise,
-  Prisma,
-  Workout as WorkoutRow,
-  WorkoutExercise,
-  WorkoutSheet,
-} from '../generated/prisma/client';
+import type { SheetWithExercises } from '@personallife/contracts';
+import type { Exercise } from '../generated/prisma/client';
 import { ExerciseMediaReader } from '../exercise-media/exercise-media.reader';
-import { toSheetExerciseDto } from '../exercises/exercise.mapper';
 import type { TenantTx } from '../tenancy/prisma.service';
-
-/** Sheet row with its workouts and items, as the session rules need it. */
-export type SheetRow = WorkoutSheet & { workouts: (WorkoutRow & { items: WorkoutExercise[] })[] };
-
-const SHEET_INCLUDE = {
-  workouts: { orderBy: { order: 'asc' }, include: { items: { orderBy: { order: 'asc' } } } },
-} satisfies Prisma.WorkoutSheetInclude;
-
-export function toWorkoutDto(row: WorkoutRow & { items: WorkoutExercise[] }): Workout {
-  return {
-    id: row.id,
-    name: row.name,
-    order: row.order,
-    items: row.items.map((item) => ({
-      id: item.id,
-      exerciseId: item.exerciseId,
-      order: item.order,
-      sets: item.sets,
-      reps: item.reps,
-      load: item.load,
-      restSeconds: item.restSeconds,
-      notes: item.notes,
-    })),
-  };
-}
-
-export function toSheetDto(row: SheetRow): Sheet {
-  return {
-    id: row.id,
-    clientId: row.clientId,
-    trainerId: row.trainerId,
-    name: row.name,
-    goal: row.goal,
-    status: row.status,
-    activatedAt: row.activatedAt?.toISOString() ?? null,
-    archivedAt: row.archivedAt?.toISOString() ?? null,
-    validUntil: row.validUntil?.toISOString().slice(0, 10) ?? null,
-    copiedFromId: row.copiedFromId,
-    workouts: row.workouts.map(toWorkoutDto),
-    version: row.version,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
+import {
+  SHEET_INCLUDE,
+  exerciseIdsOf,
+  toSheetWithExercisesDto,
+} from '../workout-sheets/sheet.mapper';
+import type { SheetRow } from '../workout-sheets/sheet.mapper';
 
 /**
  * Read-only access to the sheets (owned by the `workout-sheets` module). The training logs need the
  * active sheet with its exercises (`GET /link/sheet`) and the window of a sheet for the session rules.
+ * The rows and the DTOs come from the sheet mapper of `workout-sheets` (finding A10: one mapper).
  */
 @Injectable()
 export class SheetReadRepository {
@@ -86,13 +42,10 @@ export class SheetReadRepository {
    * and one query for the media of all of them, in the tenant transaction of the link session.
    */
   private async withExercises(db: TenantTx, row: SheetRow): Promise<SheetWithExercises> {
-    const ids = [...new Set(row.workouts.flatMap((w) => w.items.map((i) => i.exerciseId)))];
+    const ids = exerciseIdsOf(row);
     const exercises: Exercise[] =
       ids.length === 0 ? [] : await db.exercise.findMany({ where: { id: { in: ids } } });
     const media = await this.media.resolvedByExercise(db, ids);
-    return {
-      ...toSheetDto(row),
-      exercises: exercises.map((exercise) => toSheetExerciseDto(exercise, media.get(exercise.id))),
-    };
+    return toSheetWithExercisesDto(row, exercises, media);
   }
 }

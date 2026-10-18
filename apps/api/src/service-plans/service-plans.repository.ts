@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ServicePlanPeriod } from '@personallife/contracts';
-import type { ClientCursor } from '../clients/cursor';
+import type { NameIdCursor } from '../common/pagination/keyset-cursor';
 import type { Prisma, ServicePlan } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { CLIENT_PLAN_INCLUDE } from './service-plans.mapper';
@@ -10,7 +10,7 @@ export interface ListServicePlansFilter {
   q?: string | undefined;
   includeInactive: boolean;
   /** The keyset of the list: `name, id` (the same shape as the cursor of the clients list). */
-  after?: ClientCursor | undefined;
+  after?: NameIdCursor | undefined;
   limit: number;
 }
 

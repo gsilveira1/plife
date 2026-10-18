@@ -15,6 +15,7 @@ import type {
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { UserPrincipal } from '../authz/principal';
 import { Clock } from '../common/clock';
 import { PlatformConfigService } from '../common/platform-config.service';
@@ -25,6 +26,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../common/errors/domain-error';
+import { NAME_ID_CURSOR, keysetPage } from '../common/pagination/keyset-cursor';
 import { PasswordService } from '../crypto/password.service';
 import type { Prisma } from '../generated/prisma/client';
 import { MagicLinksService } from '../magic-links/magic-links.service';
@@ -43,7 +45,6 @@ import {
 } from './clients.mapper';
 import type { ClientRow } from './clients.mapper';
 import { ClientsRepository } from './clients.repository';
-import { decodeClientCursor, encodeClientCursor } from './cursor';
 import { canActivateClient } from './plan-limit';
 import { listScope } from './visibility';
 
@@ -99,7 +100,7 @@ export class ClientsService {
 
   /** RN23, RN24, RN29, RN36: creates the client, the first modality row, and the two disabled entitlements. */
   async create(user: UserPrincipal, input: CreateClientRequest): Promise<ClientDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const trainerId = input.trainerId ?? user.userId;
     if (trainerId !== user.userId) await this.assertCanAssignTrainer(user, db, trainerId);
@@ -156,7 +157,7 @@ export class ClientsService {
   }
 
   async list(user: UserPrincipal, query: ListClientsQuery): Promise<ClientPage> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const scope = listScope(user, query.trainerId);
     if (scope.empty) return { items: [], nextCursor: null };
     const rows = await this.repository.list(db, {
@@ -164,22 +165,17 @@ export class ClientsService {
       status: query.status,
       modality: query.modality,
       trainerId: scope.trainerId,
-      after: query.cursor ? decodeClientCursor(query.cursor) : undefined,
+      after: query.cursor ? NAME_ID_CURSOR.decode(query.cursor) : undefined,
       limit: query.limit,
     });
-    const page = rows.slice(0, query.limit);
-    const last = page[page.length - 1];
-    return {
-      items: page.map(toClientSummary),
-      nextCursor:
-        rows.length > query.limit && last
-          ? encodeClientCursor({ name: last.name, id: last.id })
-          : null,
-    };
+    const page = keysetPage(rows, query.limit, (last) =>
+      NAME_ID_CURSOR.encode({ name: last.name, id: last.id }),
+    );
+    return { items: page.items.map(toClientSummary), nextCursor: page.nextCursor };
   }
 
   async get(user: UserPrincipal, id: string): Promise<ClientDto> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const row = await this.repository.findByIdOrThrow(db, id);
     this.policies.requireClientRead(user, row);
     return toClientDto(row);
@@ -187,7 +183,7 @@ export class ClientsService {
 
   /** Optimistic concurrency on `version`; a reactivation applies RN36 inside the transaction. */
   async update(user: UserPrincipal, id: string, input: UpdateClientRequest): Promise<ClientDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const existing = await this.repository.findByIdOrThrow(db, id);
     this.policies.requireClientWrite(user, existing);
@@ -236,7 +232,7 @@ export class ClientsService {
     id: string,
     input: ChangeModalityRequest,
   ): Promise<ClientDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const existing = await this.repository.findByIdOrThrow(db, id);
     this.policies.requireClientWrite(user, existing);
@@ -274,7 +270,7 @@ export class ClientsService {
   }
 
   async modalityHistory(user: UserPrincipal, id: string): Promise<ModalityChange[]> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const existing = await this.repository.findByIdOrThrow(db, id);
     this.policies.requireClientRead(user, existing);
     const rows = await db.clientModalityChange.findMany({
@@ -294,7 +290,7 @@ export class ClientsService {
     id: string,
     input: UpdateEntitlementsRequest,
   ): Promise<ClientDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const existing = await this.repository.findByIdOrThrow(db, id);
     this.policies.requireClientWrite(user, existing);
@@ -340,7 +336,7 @@ export class ClientsService {
 
   /** Export of all data of one client. The other modules fill their sections through `ClientExportRegistry`. */
   async export(user: UserPrincipal, id: string): Promise<ClientExport> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const existing = await this.repository.findByIdOrThrow(db, id);
     this.policies.requireClientRead(user, existing);
@@ -389,7 +385,7 @@ export class ClientsService {
    * window; `anonymizeClient` removes the personal data later. A deleted client is 404 everywhere.
    */
   async softDelete(user: UserPrincipal, id: string): Promise<void> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const existing = await this.repository.findByIdOrThrow(db, id);
     this.policies.requireClientWrite(user, existing);
@@ -559,11 +555,6 @@ export class ClientsService {
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
-  }
 
   /** Only a user with tenant-wide read (TENANT_OWNER) assigns another trainer, and only a member of the tenant. */
   private async assertCanAssignTrainer(

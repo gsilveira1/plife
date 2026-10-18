@@ -2,15 +2,11 @@ import { Controller, Get, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { PlatformPlanCatalog } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import { PlatformPlanCatalogDto } from './dto';
 import { PlatformPlansService } from './platform-plans.service';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 @ApiTags('platform')
 @ApiBearerAuth()

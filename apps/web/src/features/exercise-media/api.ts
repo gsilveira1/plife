@@ -2,7 +2,17 @@
  * Calls of the exercise media routes (section 15.6), as thin typed functions over `container.http`.
  * One adapter interface has two implementations: the trainer area (tenant media) and the admin console
  * (platform media). The media manager takes the adapter as a prop, so the two areas share one component
- * (review finding A10). When `@personallife/api-client` has the generated routes, only this file changes.
+ * (review finding A10).
+ *
+ * Finding R-A12: the paths are the same as `api.exerciseMedia` and `api.admin.libraryMedia*` of
+ * `@personallife/api-client`, but the PWA does not use that package yet:
+ * - the PWA transport (`services/http.ts`) has the token refresh, `reread` for idempotency replays, and
+ *   `signal`, and the transport of the package does not;
+ * - `createApi` builds all the routes with all their schemas, and the PWA does not import the package
+ *   (the size budget of the client page is 188.0 KB);
+ * - the package validates `complete` and `addYoutube` against `ExerciseMedia`, and the PWA does not read
+ *   these bodies. A change to the package schema would be a behavior change.
+ * When the PWA moves to the package (one transport for both), only this file changes.
  */
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';

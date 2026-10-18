@@ -2,11 +2,11 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Put, Req } from '@
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { ClientServicePlanHistory } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
+import { userOf } from '../authz/principal';
 import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import { ClientServicePlansService } from './client-service-plans.service';
 import { AssignClientServicePlanDto, ClientServicePlanHistoryDto } from './dto';
-import { userOf } from './support';
 
 /**
  * The plan of one client (section 16.1). The guard checks the service plan permission; the service applies

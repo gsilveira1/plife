@@ -1,30 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { metrics } from '@opentelemetry/api';
-import type { Job } from 'pg-boss';
 import { Clock } from '../common/clock';
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { getLogger } from '../telemetry/logger';
-import { PgBoss, createBoss, ensureQueues } from './boss';
+import { PgBoss, createBoss } from './boss';
 import { sendPrimary } from './enqueue';
 import { EventJobs } from './event-jobs';
 import type { EventJobDefinition } from './event-jobs';
 import { configureEventQueues } from './event-queues';
-import { fanOut } from './fan-out';
-import type { JobInserter } from './fan-out';
 import type { JobType, ScheduledJobType } from './job-definitions';
-import {
-  JOB_WINDOW,
-  SCHEDULED_JOB_TYPES,
-  parsePrimaryData,
-  parseTenantData,
-  queueNames,
-  windowOf,
-} from './job-definitions';
-import { errorSummary } from './job-errors';
-import { JOB_METRICS, jobMetricsProvider, runJob } from './job-runner';
-import type { JobKind, JobMetrics, JobSettlement, RunnableJobType } from './job-runner';
+import { SCHEDULED_JOB_TYPES } from './job-definitions';
+import { JOB_METRICS, jobMetricsProvider } from './job-runner';
+import type { JobMetrics } from './job-runner';
+import { ScheduledJobRunner, logRuntimeError } from './scheduled-job-runner';
 import { TenantJobs } from './tenant-jobs';
 
 // The token and the provider live in `job-runner.ts`, so the media worker does not import this file.
@@ -51,6 +41,7 @@ const runtimeErrors = meter.createCounter('personallife.jobs.runtime_errors', {
 @Injectable()
 export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = getLogger('jobs');
+  private readonly runner: ScheduledJobRunner;
   private boss: PgBoss | undefined;
   private currentState: JobsState = 'stopped';
 
@@ -58,9 +49,20 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly tenantJobs: TenantJobs,
     private readonly clock: Clock,
-    @Inject(JOB_METRICS) private readonly jobMetrics: JobMetrics,
+    @Inject(JOB_METRICS) jobMetrics: JobMetrics,
     private readonly eventJobs: EventJobs,
-  ) {}
+  ) {
+    this.runner = new ScheduledJobRunner(
+      {
+        retryLimit: config.JOBS_RETRY_LIMIT,
+        retryDelaySeconds: config.JOBS_RETRY_DELAY_SECONDS,
+        pollIntervalSeconds: config.JOBS_POLL_INTERVAL_SECONDS,
+      },
+      this.logger,
+      jobMetrics,
+      () => clock.now(),
+    );
+  }
 
   get state(): JobsState {
     return this.currentState;
@@ -132,28 +134,13 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     return sendPrimary(this.boss, type, window);
   }
 
-  private retryPolicy(): { retryLimit: number; retryDelaySeconds: number } {
-    return {
-      retryLimit: this.config.JOBS_RETRY_LIMIT,
-      retryDelaySeconds: this.config.JOBS_RETRY_DELAY_SECONDS,
-    };
-  }
-
+  /** A scheduled tenant job: the primary job lists the tenants, a child job runs one tenant. */
   private async registerType(boss: PgBoss, type: ScheduledJobType): Promise<void> {
-    const names = queueNames(type);
-    await ensureQueues(boss, type, this.retryPolicy());
-    const options = {
-      batchSize: 1,
-      perJobResults: true,
-      pollingIntervalSeconds: this.config.JOBS_POLL_INTERVAL_SECONDS,
-    } as const;
-    await boss.work(names.primary, options, (jobs) =>
-      this.settle(jobs, type, 'primary', (data) => this.runPrimary(boss, type, data)),
-    );
-    await boss.work(names.tenant, options, (jobs) =>
-      this.settle(jobs, type, 'tenant', (data) => this.runTenant(type, data)),
-    );
-    await boss.schedule(names.primary, this.cronOf(type), {}, { tz: 'UTC' });
+    await this.runner.registerScheduled(boss, type, {
+      cron: this.cronOf(type),
+      listTargets: () => this.tenantJobs.handler(type).listTargets(),
+      runTarget: (data) => this.tenantJobs.handler(type).run(data.tenantId, this.clock.now()),
+    });
   }
 
   /** Patch 2: an event job of a feature module. The queue owner applies the retry options of this process. */
@@ -161,62 +148,12 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     await configureEventQueues(
       boss,
       definition.queues,
-      this.retryPolicy(),
+      this.runner.retryPolicy,
       definition.expireInSeconds,
     );
-    await boss.work(
-      definition.queues.queue,
-      {
-        batchSize: 1,
-        perJobResults: true,
-        pollingIntervalSeconds: this.config.JOBS_POLL_INTERVAL_SECONDS,
-      },
-      (jobs) => this.settle(jobs, definition.type, 'event', (data) => definition.handle(data)),
+    await boss.work(definition.queues.queue, this.runner.workOptions(), (jobs) =>
+      this.runner.settle(jobs, definition.type, 'event', (job) => definition.handle(job.data)),
     );
-  }
-
-  private settle(
-    jobs: Job<unknown>[],
-    type: RunnableJobType,
-    kind: JobKind,
-    work: (data: unknown) => Promise<Record<string, unknown>>,
-  ): Promise<JobSettlement[]> {
-    const options = {
-      type,
-      kind,
-      retryLimit: this.config.JOBS_RETRY_LIMIT,
-      logger: this.logger,
-      metrics: this.jobMetrics,
-    };
-    return Promise.all(
-      jobs.map((job) =>
-        runJob({ id: job.id, data: job.data, retryCount: job.retryCount }, options, () =>
-          work(job.data),
-        ),
-      ),
-    );
-  }
-
-  /** The primary job: lists the targets and sends one child job for each target in the window. */
-  private async runPrimary(
-    inserter: JobInserter,
-    type: ScheduledJobType,
-    data: unknown,
-  ): Promise<Record<string, unknown>> {
-    const parsed = parsePrimaryData(data);
-    if (!parsed) throw new Error('The payload of the primary job is not valid');
-    const window = parsed.window ?? windowOf(JOB_WINDOW[type], this.clock.now());
-    const targets = await this.tenantJobs.handler(type).listTargets();
-    const result = await fanOut(inserter, type, targets, window);
-    return { window, ...result };
-  }
-
-  /** The child job: the work of one tenant (or of the platform rows). */
-  private async runTenant(type: ScheduledJobType, data: unknown): Promise<Record<string, unknown>> {
-    const parsed = parseTenantData(data);
-    if (!parsed) throw new Error('The payload of the tenant job is not valid');
-    const counts = await this.tenantJobs.handler(type).run(parsed.tenantId, this.clock.now());
-    return { tenantId: parsed.tenantId, window: parsed.window, ...counts };
   }
 
   private cronOf(type: ScheduledJobType): string {
@@ -234,8 +171,6 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private onRuntimeError(phase: 'start' | 'stop' | 'background', error: unknown): void {
     runtimeErrors.add(1, { 'jobs.phase': phase });
-    // pg-boss messages carry no personal data (the payloads hold only ids and windows).
-    const message = error instanceof Error ? error.message : String(error);
-    this.logger.error({ phase, ...errorSummary(error), message }, 'job runner error');
+    logRuntimeError(this.logger, 'job runner error', phase, error);
   }
 }

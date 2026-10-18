@@ -10,6 +10,7 @@ import {
   type SaveExerciseRequest,
 } from '@personallife/contracts';
 import { getContainer } from '../../services/container.ts';
+import { queryString } from '../../services/query-string.ts';
 
 export type ExerciseFilters = Partial<
   Pick<
@@ -27,13 +28,7 @@ export const exerciseKeys = {
 };
 
 export function exercisesPath(filters: ExerciseFilters, cursor: string | null): string {
-  const params = new URLSearchParams();
-  params.set('limit', String(PAGE_SIZE));
-  for (const [key, value] of Object.entries(filters)) {
-    if (value) params.set(key, String(value));
-  }
-  if (cursor) params.set('cursor', cursor);
-  return `/v1/exercises?${params.toString()}`;
+  return `/v1/exercises${queryString({ limit: PAGE_SIZE, ...filters, cursor })}`;
 }
 
 export function useExercisesInfinite(filters: ExerciseFilters, enabled = true) {

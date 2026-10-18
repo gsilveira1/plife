@@ -7,9 +7,10 @@ import type {
   UpdateServicePlanRequest,
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
+import { tenantOf } from '../authz/principal';
 import type { UserPrincipal } from '../authz/principal';
-import { encodeClientCursor } from '../clients/cursor';
 import { ConflictError, NotFoundError } from '../common/errors/domain-error';
+import { NAME_ID_CURSOR, keysetPage } from '../common/pagination/keyset-cursor';
 import type { ServicePlan } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
@@ -17,13 +18,7 @@ import { getLogger } from '../telemetry/logger';
 import { toServicePlanDto } from './service-plans.mapper';
 import { ServicePlansRepository } from './service-plans.repository';
 import type { ServicePlanChanges } from './service-plans.repository';
-import {
-  countDbConflict,
-  decodePlanCursor,
-  isForeignKeyViolation,
-  isUniqueViolation,
-  tenantOf,
-} from './support';
+import { countDbConflict, isForeignKeyViolation, isUniqueViolation } from './support';
 
 const NAME_TAKEN = 'A service plan with this name exists in the tenant';
 const IN_USE = 'A client plan uses this service plan. Deactivate the plan instead.';
@@ -45,7 +40,7 @@ export class ServicePlansService {
   /** Ordered by `name, id` with a keyset cursor. `activeClients` comes from one grouped query. */
   async list(user: UserPrincipal, query: ListServicePlansQuery): Promise<ServicePlanPage> {
     const db = this.prisma.forTenant(tenantOf(user));
-    const after = query.cursor ? decodePlanCursor(query.cursor) : undefined;
+    const after = query.cursor ? NAME_ID_CURSOR.decode(query.cursor) : undefined;
     const { rows, counts } = await db.$transaction(async (tx) => {
       const found = await this.repository.list(tx, {
         q: query.q,
@@ -56,14 +51,12 @@ export class ServicePlansService {
       const ids = found.slice(0, query.limit).map((row) => row.id);
       return { rows: found, counts: await this.repository.activeClientCounts(tx, ids) };
     });
-    const page = rows.slice(0, query.limit);
-    const last = page[page.length - 1];
+    const page = keysetPage(rows, query.limit, (last) =>
+      NAME_ID_CURSOR.encode({ name: last.name, id: last.id }),
+    );
     return {
-      items: page.map((row) => toServicePlanDto(row, counts.get(row.id) ?? 0)),
-      nextCursor:
-        rows.length > query.limit && last
-          ? encodeClientCursor({ name: last.name, id: last.id })
-          : null,
+      items: page.items.map((row) => toServicePlanDto(row, counts.get(row.id) ?? 0)),
+      nextCursor: page.nextCursor,
     };
   }
 

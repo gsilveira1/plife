@@ -8,7 +8,7 @@ import { Skeleton } from '../../../components/Skeleton.tsx';
 import { useFocusFirstInvalid } from '../../../components/focus.ts';
 import { t } from '../../../i18n/index.ts';
 import type { FieldErrors } from '../../auth/validation.ts';
-import { formatDateTime } from '../api.ts';
+import { formatDateTime } from '../../../utils/dates.ts';
 import { LoadError, Select } from '../fields.tsx';
 import { JOBS_KEY, type JobFilters, type JobsApi } from './api.ts';
 import { JOB_STATES, JobStateBadge, stateLabel } from './JobStateBadge.tsx';

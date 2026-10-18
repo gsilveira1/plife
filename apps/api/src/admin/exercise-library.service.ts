@@ -9,7 +9,7 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
 import { NotFoundError } from '../common/errors/domain-error';
-import { optionalExerciseFields } from '../exercises/exercise.mapper';
+import { savedExerciseFields } from '../exercises/exercise.mapper';
 import { exerciseSearchWhere } from '../exercises/exercise-search';
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
@@ -57,17 +57,7 @@ export class ExerciseLibraryService {
 
   private toData(input: SaveExerciseRequest): Prisma.ExerciseUncheckedUpdateInput {
     return {
-      name: input.name,
-      category: input.category ?? null,
-      level: input.level ?? null,
-      force: input.force ?? null,
-      mechanic: input.mechanic ?? null,
-      equipment: input.equipment ?? null,
-      primaryMuscles: input.primaryMuscles,
-      secondaryMuscles: input.secondaryMuscles,
-      instructions: input.instructions,
-      mediaUrl: input.mediaUrl ?? null,
-      ...optionalExerciseFields(input),
+      ...savedExerciseFields(input),
       ...(input.active === undefined ? {} : { active: input.active }),
     };
   }

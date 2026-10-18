@@ -1,6 +1,6 @@
 import type { AdminQueueSummary } from '@personallife/contracts';
 import { t } from '../../../i18n/index.ts';
-import { formatDateTime } from '../api.ts';
+import { formatDateTime } from '../../../utils/dates.ts';
 import { JOB_STATES, JobStateBadge, kindLabel, stateLabel } from './JobStateBadge.tsx';
 
 export interface QueueOverviewProps {

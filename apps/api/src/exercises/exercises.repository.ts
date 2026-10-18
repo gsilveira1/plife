@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import type { ListExercisesQuery, SaveExerciseRequest } from '@personallife/contracts';
 import type { Exercise, Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
-import { decodeCursor, encodeCursor } from './cursor';
-import { optionalExerciseFields } from './exercise.mapper';
+import { NAME_ID_CURSOR, keysetPage } from '../common/pagination/keyset-cursor';
+import { savedExerciseFields } from './exercise.mapper';
 import { exerciseSearchWhere } from './exercise-search';
 
 export interface ExerciseListPage {
@@ -38,19 +38,18 @@ export class ExercisesRepository {
         ],
       });
     if (query.cursor) {
-      const { n, i } = decodeCursor(query.cursor, ['n', 'i'] as const);
-      and.push({ OR: [{ name: { gt: n } }, { name: n, id: { gt: i } }] });
+      const after = NAME_ID_CURSOR.decode(query.cursor);
+      and.push({ OR: [{ name: { gt: after.name } }, { name: after.name, id: { gt: after.id } }] });
     }
     const rows = await db.exercise.findMany({
       where: { AND: and },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       take: query.limit + 1,
     });
-    const page = rows.slice(0, query.limit);
-    const last = page[page.length - 1];
-    const nextCursor =
-      rows.length > query.limit && last ? encodeCursor({ n: last.name, i: last.id }) : null;
-    return { rows: page, nextCursor };
+    const page = keysetPage(rows, query.limit, (last) =>
+      NAME_ID_CURSOR.encode({ name: last.name, id: last.id }),
+    );
+    return { rows: page.items, nextCursor: page.nextCursor };
   }
 
   findById(db: TenantTx, id: string): Promise<Exercise | null> {
@@ -82,18 +81,5 @@ export class ExercisesRepository {
 }
 
 function toData(input: SaveExerciseRequest): Prisma.ExerciseUncheckedCreateInput {
-  return {
-    name: input.name,
-    category: input.category ?? null,
-    level: input.level ?? null,
-    force: input.force ?? null,
-    mechanic: input.mechanic ?? null,
-    equipment: input.equipment ?? null,
-    primaryMuscles: input.primaryMuscles,
-    secondaryMuscles: input.secondaryMuscles,
-    instructions: input.instructions,
-    mediaUrl: input.mediaUrl ?? null,
-    ...optionalExerciseFields(input),
-    active: input.active ?? true,
-  };
+  return { ...savedExerciseFields(input), active: input.active ?? true };
 }

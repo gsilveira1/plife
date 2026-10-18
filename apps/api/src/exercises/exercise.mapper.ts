@@ -71,3 +71,23 @@ export function optionalExerciseFields(
     ...(input.bodyPart === undefined ? {} : { bodyPart: input.bodyPart }),
   };
 }
+
+/**
+ * The fields of a save request that every exercise write stores: the tenant rows (`ExercisesRepository`) and
+ * the platform rows of the admin console (finding R-A12: one copy). The caller adds its `active` rule.
+ */
+export function savedExerciseFields(input: SaveExerciseRequest) {
+  return {
+    name: input.name,
+    category: input.category ?? null,
+    level: input.level ?? null,
+    force: input.force ?? null,
+    mechanic: input.mechanic ?? null,
+    equipment: input.equipment ?? null,
+    primaryMuscles: input.primaryMuscles,
+    secondaryMuscles: input.secondaryMuscles,
+    instructions: input.instructions,
+    mediaUrl: input.mediaUrl ?? null,
+    ...optionalExerciseFields(input),
+  };
+}

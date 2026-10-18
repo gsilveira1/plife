@@ -22,6 +22,7 @@ import {
 } from '@nestjs/swagger';
 import type { ServicePlan, ServicePlanPage } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
+import { userOf } from '../authz/principal';
 import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import {
@@ -32,7 +33,6 @@ import {
   UpdateServicePlanDto,
 } from './dto';
 import { ServicePlansService } from './service-plans.service';
-import { userOf } from './support';
 
 /** The service plans of the trainer (section 16.1). The plans belong to the tenant. */
 @ApiTags('service-plans')

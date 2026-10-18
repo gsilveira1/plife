@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { formatPrice, formatPriceInput, parsePriceInput } from './money.ts';
+import {
+  formatPlainPriceInput,
+  formatPrice,
+  formatPriceInput,
+  parsePrice,
+  parsePriceInput,
+} from './money.ts';
+
+const NBSP = '\u00a0';
 
 describe('parsePriceInput (pt-BR, centavos)', () => {
   it.each([
@@ -64,5 +72,46 @@ describe('formatPriceInput and formatPrice', () => {
     expect(formatPrice(0).replace(/\s/g, ' ')).toBe('R$ 0,00');
     expect(formatPrice(123_456).replace(/\s/g, ' ')).toBe('R$ 1.234,56');
     expect(formatPrice(null)).toBe('a definir');
+  });
+});
+
+describe('service plan prices: formatPrice, formatPlainPriceInput, and parsePrice', () => {
+  it('formats centavos as BRL', () => {
+    expect(formatPrice(30_000)).toBe(`R$${NBSP}300,00`);
+    expect(formatPrice(123_456)).toBe(`R$${NBSP}1.234,56`);
+    expect(formatPrice(0)).toBe(`R$${NBSP}0,00`);
+  });
+
+  it('gives the value of the price input', () => {
+    expect(formatPlainPriceInput(30_000)).toBe('300,00');
+    expect(formatPlainPriceInput(5)).toBe('0,05');
+    expect(formatPlainPriceInput(123_450)).toBe('1234,50');
+  });
+
+  it.each([
+    ['300', 30_000],
+    ['300,5', 30_050],
+    ['300,00', 30_000],
+    ['1.234,56', 123_456],
+    ['1234,56', 123_456],
+    ['R$ 300,00', 30_000],
+    [`R$${NBSP}1.000,00`, 100_000],
+    ['0', 0],
+    ['100.000,00', 10_000_000],
+  ])('reads "%s" as %i centavos', (text, cents) => {
+    expect(parsePrice(text)).toBe(cents);
+  });
+
+  it.each(['', 'abc', '300.00', '300,001', '1.23,00', '-5', '100.000,01', '12,3,4'])(
+    'refuses "%s"',
+    (text) => {
+      expect(parsePrice(text)).toBeNull();
+    },
+  );
+
+  it('round-trips the input value', () => {
+    for (const cents of [0, 1, 99, 30_000, 123_456, 10_000_000]) {
+      expect(parsePrice(formatPlainPriceInput(cents))).toBe(cents);
+    }
   });
 });

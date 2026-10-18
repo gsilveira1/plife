@@ -11,7 +11,8 @@ import { t } from '../../i18n/index.ts';
 import type { Telemetry } from '../../services/telemetry.ts';
 import { useFormSubmit } from '../clients/useFormSubmit.ts';
 import { useHydrated } from '../clients/useHydrated.ts';
-import { PERIODS, centsToInput, periodLabel } from './format.ts';
+import { formatPlainPriceInput } from '../../utils/money.ts';
+import { PERIODS, periodLabel } from './format.ts';
 import { readPlanForm, validateCreate, validateUpdate } from './validation.ts';
 
 export type ServicePlanFormProps =
@@ -108,7 +109,7 @@ export function ServicePlanForm(props: ServicePlanFormProps) {
         autoComplete="off"
         required
         hint={plan ? t('servicePlans.form.priceChangeNote') : t('servicePlans.form.priceHint')}
-        defaultValue={plan ? centsToInput(plan.priceCents) : ''}
+        defaultValue={plan ? formatPlainPriceInput(plan.priceCents) : ''}
         error={errors.priceCents}
       />
       <div className="flex flex-col gap-1">

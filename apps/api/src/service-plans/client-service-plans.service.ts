@@ -4,6 +4,7 @@ import type {
   ClientServicePlanHistory,
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
+import { tenantOf } from '../authz/principal';
 import type { UserPrincipal } from '../authz/principal';
 import { ClientsRepository } from '../clients/clients.repository';
 import type { ClientRef } from '../clients/clients.repository';
@@ -19,7 +20,7 @@ import { ServicePlanPolicy } from './service-plan.policy';
 import { toClientServicePlanHistory } from './service-plans.mapper';
 import type { ClientPlanRow } from './service-plans.mapper';
 import { ServicePlansRepository } from './service-plans.repository';
-import { countDbConflict, isUniqueViolation, tenantOf } from './support';
+import { countDbConflict, isUniqueViolation } from './support';
 
 const PARALLEL_CHANGE =
   'The plan of the client changed in a parallel request. Reload and try again.';

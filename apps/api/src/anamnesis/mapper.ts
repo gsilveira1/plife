@@ -4,6 +4,7 @@ import type {
   AnamnesisTemplate as AnamnesisTemplateDto,
 } from '@personallife/contracts';
 import type { Anamnesis, AnamnesisTemplate } from '../generated/prisma/client';
+import { cursorField, pipeCursor } from '../common/pagination/keyset-cursor';
 
 /** Parses the stored JSON. A row that does not match the contract is a data error, not a user error. */
 export function parseTemplateSchema(row: { id: string; schema: unknown }): TemplateSchema {
@@ -41,10 +42,4 @@ export function toAnamnesisDto(row: Anamnesis): AnamnesisDto {
 }
 
 /** Opaque cursor of the anamnesis list: the id of the last row, base64url. */
-export function encodeCursor(id: string): string {
-  return Buffer.from(id, 'utf8').toString('base64url');
-}
-
-export function decodeCursor(cursor: string): string {
-  return Buffer.from(cursor, 'base64url').toString('utf8');
-}
+export const ANAMNESIS_CURSOR = pipeCursor({ id: cursorField.uuid });

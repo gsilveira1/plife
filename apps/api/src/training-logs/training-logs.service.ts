@@ -16,21 +16,19 @@ import type {
   TrainingSession,
 } from '@personallife/contracts';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
+import { findClientOrThrow } from '../clients/client-lookup';
 import { Clock } from '../common/clock';
 import { PlatformConfigService } from '../common/platform-config.service';
-import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  ValidationError,
-} from '../common/errors/domain-error';
+import { ConflictError, NotFoundError, ValidationError } from '../common/errors/domain-error';
+import { keysetPage } from '../common/pagination/keyset-cursor';
 import { Prisma } from '../generated/prisma/client';
-import type { Client } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
-import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
+import type { TenantPrisma } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
-import { decodeSessionCursor, encodeSessionCursor } from './domain/cursor';
+import type { SheetRow } from '../workout-sheets/sheet.mapper';
+import { SESSION_CURSOR } from './domain/cursor';
 import {
   daysBefore,
   INACTIVE_AFTER_DAYS,
@@ -47,7 +45,6 @@ import {
   sheetAcceptsSessionAt,
 } from './domain/session-rules';
 import { SheetReadRepository } from './sheet-read.repository';
-import type { SheetRow } from './sheet-read.repository';
 import {
   SESSION_INCLUDE,
   SESSION_SUMMARY_INCLUDE,
@@ -194,8 +191,8 @@ export class TrainingLogsService {
     clientId: string,
     input: StartSessionRequest,
   ): Promise<StartResult> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const db = this.prisma.forTenant(tenantOf(user));
+    const client = await findClientOrThrow(db, clientId);
     // S8: a new session is a write on the client. Thus the write policy applies.
     this.policies.requireClientWrite(user, client);
     return this.startSession(db, {
@@ -212,8 +209,8 @@ export class TrainingLogsService {
     clientId: string,
     query: ListSessionsQuery,
   ): Promise<SessionPage> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const db = this.prisma.forTenant(tenantOf(user));
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const where: Prisma.TrainingSessionWhereInput = { clientId };
     if (query.sheetId) where.sheetId = query.sheetId;
@@ -232,8 +229,8 @@ export class TrainingLogsService {
     clientId: string,
     query: ProgressQuery,
   ): Promise<ProgressResponse> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const db = this.prisma.forTenant(tenantOf(user));
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const from = query.from ? new Date(query.from) : null;
     const to = query.to ? new Date(query.to) : null;
@@ -261,7 +258,7 @@ export class TrainingLogsService {
    * relation filters instead of `IN` lists, and a database limit on the list of inactive clients.
    */
   async dashboard(user: UserPrincipal): Promise<TrainerDashboard> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const now = this.clock.now();
     const trainerId = this.policies.has(user, 'client:read:tenant') ? null : user.userId;
@@ -361,7 +358,7 @@ export class TrainingLogsService {
       ]);
     }
     const mode = input.mode ?? command.defaultMode;
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     const history = await db.clientModalityChange.findMany({
       where: { clientId },
       select: { from: true, to: true, changedAt: true },
@@ -497,7 +494,7 @@ export class TrainingLogsService {
     where: Prisma.TrainingSessionWhereInput,
     query: CursorQuery,
   ): Promise<SessionPage> {
-    const cursor = query.cursor ? decodeSessionCursor(query.cursor) : null;
+    const cursor = query.cursor ? SESSION_CURSOR.decode(query.cursor) : null;
     const rows = await db.trainingSession.findMany({
       where: cursor
         ? {
@@ -516,15 +513,10 @@ export class TrainingLogsService {
       take: query.limit + 1,
       include: SESSION_INCLUDE,
     });
-    const items = rows.slice(0, query.limit);
-    const last = items[items.length - 1];
-    return {
-      items: items.map(toSessionDto),
-      nextCursor:
-        rows.length > query.limit && last
-          ? encodeSessionCursor({ startedAt: last.startedAt, id: last.id })
-          : null,
-    };
+    const page = keysetPage(rows, query.limit, (last) =>
+      SESSION_CURSOR.encode({ startedAt: last.startedAt, id: last.id }),
+    );
+    return { items: page.items.map(toSessionDto), nextCursor: page.nextCursor };
   }
 
   private sessionOfClient(row: SessionWithSets, clientId: string): TrainingSession {
@@ -565,16 +557,5 @@ export class TrainingLogsService {
       done: set.done,
       loggedAt: new Date(set.loggedAt),
     };
-  }
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
-  }
-
-  private async requireClient(db: TenantTx, clientId: string): Promise<Client> {
-    const client = await db.client.findUnique({ where: { id: clientId } });
-    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
-    return client;
   }
 }

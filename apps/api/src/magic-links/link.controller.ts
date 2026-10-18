@@ -10,17 +10,13 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { LinkManifest, UnlockResponse } from '@personallife/contracts';
 import { RequireLinkScope } from '../authz/decorators';
-import type { LinkPrincipal, RequestWithPrincipal } from '../authz/principal';
+import { linkOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { Public } from '../common/decorators/public.decorator';
 import { LinkManifestDto, ProblemDetailsDto, UnlockResponseDto } from '../common/response-dtos';
 import { AUTH_THROTTLE } from '../common/throttle';
 import { ConsentDto, UnlockDto } from './dto';
 import { MagicLinksService } from './magic-links.service';
-
-function linkOf(request: RequestWithPrincipal): LinkPrincipal {
-  if (request.principal?.kind !== 'link') throw new Error('Link principal expected');
-  return request.principal;
-}
 
 /** Client page routes (magic link + PIN, section 7.4). */
 @ApiTags('link')

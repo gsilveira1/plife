@@ -15,6 +15,8 @@ import {
   registerTrainer,
 } from './harness';
 import type { TestApp, TestDatabase } from './harness';
+import { loginPlatform } from './platform-session';
+import type { PlatformSession } from './platform-session';
 
 const SAMPLE_EXERCISES = path.resolve(
   __dirname,
@@ -61,50 +63,8 @@ function adminRoutes(app: TestApp['app']): AdminRoute[] {
   return routes;
 }
 
-interface PlatformSession {
-  accessToken: string;
-  userId: string;
-  secret: string;
-}
-
-/** Logs a platform user in. The first login runs the MFA setup (403 MFA_REQUIRED), the next ones verify the code. */
-/** The API refuses a second use of one TOTP step (review S4). The second login moves to the next step. */
+/** The API refuses a second use of one TOTP step (review S4). `loginPlatform` moves to the next step. */
 const clock = new OffsetClock();
-
-async function loginPlatform(
-  http: TestApp['http'],
-  email: string,
-  password: string,
-  secret?: string,
-): Promise<PlatformSession> {
-  const login = await request(http).post('/v1/auth/login').send({ email, password });
-  if (login.status === 403) {
-    expect(login.body.code).toBe('MFA_REQUIRED');
-    const setup = await request(http)
-      .post('/v1/auth/mfa/setup')
-      .set('Authorization', `Bearer ${login.body.mfaToken}`)
-      .expect(200);
-    const enabled = await request(http)
-      .post('/v1/auth/mfa/enable')
-      .set('Authorization', `Bearer ${login.body.mfaToken}`)
-      .send({ code: await clock.totp(setup.body.secret) })
-      .expect(200);
-    return {
-      accessToken: enabled.body.accessToken,
-      userId: enabled.body.user.id,
-      secret: setup.body.secret,
-    };
-  }
-  expect(login.status).toBe(200);
-  expect(login.body.mfaRequired).toBe(true);
-  if (!secret) throw new Error('secret is required for a second login');
-  clock.nextTotpStep();
-  const verified = await request(http)
-    .post('/v1/auth/mfa/verify')
-    .send({ mfaToken: login.body.mfaToken, code: await clock.totp(secret) })
-    .expect(200);
-  return { accessToken: verified.body.accessToken, userId: verified.body.user.id, secret };
-}
 
 describe('admin console (section 7.4, RN05, RN37)', () => {
   let db: TestDatabase;
@@ -121,7 +81,7 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
       override: (builder) => builder.overrideProvider(Clock).useValue(clock),
     });
     const ctx = inject('pgTest');
-    admin = await loginPlatform(app.http, ctx.adminEmail, ctx.adminPassword);
+    admin = await loginPlatform(app.http, clock, ctx.adminEmail, ctx.adminPassword);
     const trainer = await registerTrainer(app.http, 'admin-console');
     trainerToken = trainer.accessToken;
     trainerUserId = trainer.userId;
@@ -294,7 +254,12 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
       .expect(201);
     expect(created.body.roleKeys).toEqual(['PLATFORM_SUPPORT']);
     expect(created.body.mfaEnabled).toBe(false);
-    const support = await loginPlatform(app.http, 'support-1@test.local', 'SupportPassword123!');
+    const support = await loginPlatform(
+      app.http,
+      clock,
+      'support-1@test.local',
+      'SupportPassword123!',
+    );
     await request(app.http).get('/v1/admin/tenants').set(asAdmin(support.accessToken)).expect(200);
     await request(app.http)
       .post(`/v1/admin/tenants/${tenantId}/access`)
@@ -322,6 +287,7 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
     // The support user logs in again with the code only (MFA is now enabled).
     const again = await loginPlatform(
       app.http,
+      clock,
       'support-1@test.local',
       'SupportPassword123!',
       support.secret,

@@ -1,6 +1,6 @@
 /**
  * Client-side validation of the plan form with the contracts schemas, mapped to pt-BR field messages.
- * The price input is pt-BR text ("300,00"); `parseBRL` turns it into centavos before the schema runs.
+ * The price input is pt-BR text ("300,00"); `parsePrice` turns it into centavos before the schema runs.
  */
 import {
   CreateServicePlanRequest,
@@ -10,7 +10,7 @@ import {
 import type { ZodError } from 'zod';
 import { t, type TranslationKey } from '../../i18n/index.ts';
 import type { FieldErrors } from '../clients/validation.ts';
-import { parseBRL } from './format.ts';
+import { parsePrice } from '../../utils/money.ts';
 
 const FIELD_MESSAGES: Record<string, TranslationKey> = {
   name: 'servicePlans.form.nameMin',
@@ -57,7 +57,7 @@ function toRequestInput(values: PlanFormValues) {
   return {
     name: values.name,
     description: description === '' ? null : description,
-    priceCents: parseBRL(values.price) ?? Number.NaN,
+    priceCents: parsePrice(values.price) ?? Number.NaN,
     period: values.period === '' ? undefined : values.period,
   };
 }

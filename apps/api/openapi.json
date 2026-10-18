@@ -40,12 +40,12 @@
           }
         },
         "responses": {
-          "201": {
+          "202": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenResponseDto"
+                  "$ref": "#/components/schemas/RegisterAcceptedDto"
                 }
               }
             }
@@ -61,7 +61,57 @@
             }
           }
         },
-        "summary": "Creates the trainer account and the tenant (RN04)",
+        "summary": "Always 202 after a fixed floor (S8). A new e-mail gets a confirmation link; a known e-mail gets a notice. The account exists after POST /v1/auth/register/confirm (RN04).",
+        "tags": ["auth"]
+      }
+    },
+    "/v1/auth/register/confirm": {
+      "post": {
+        "operationId": "AuthController_confirmRegistration",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRegistrationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "REGISTRATION_TOKEN_INVALID: the token is used, expired, or unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Creates the trainer account and the tenant with the e-mailed token, and opens the session (RN04, S8)",
         "tags": ["auth"]
       }
     },
@@ -3728,6 +3778,25 @@
             }
           },
           {
+            "name": "bodyPart",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CORE",
+                "FULL_BODY",
+                "BACK",
+                "CHEST",
+                "SHOULDERS",
+                "UPPER_ARMS",
+                "LOWER_ARMS",
+                "UPPER_LEGS",
+                "LOWER_LEGS"
+              ]
+            }
+          },
+          {
             "name": "scope",
             "required": false,
             "in": "query",
@@ -5108,6 +5177,27 @@
           }
         },
         "required": ["name", "email", "password", "acceptedTermsVersion"]
+      },
+      "RegisterAcceptedDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["CONFIRMATION_SENT"]
+          }
+        },
+        "required": ["status"]
+      },
+      "ConfirmRegistrationDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 256
+          }
+        },
+        "required": ["token"]
       },
       "TokenResponseDto": {
         "type": "object",
@@ -6782,6 +6872,42 @@
           "termsVersion": {
             "type": "string",
             "minLength": 1
+          },
+          "planPrices": {
+            "default": {
+              "FREE": 0,
+              "START": null,
+              "PRO": null,
+              "STUDIO": null
+            },
+            "type": "object",
+            "properties": {
+              "FREE": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000,
+                "nullable": true
+              },
+              "START": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000,
+                "nullable": true
+              },
+              "PRO": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000,
+                "nullable": true
+              },
+              "STUDIO": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000,
+                "nullable": true
+              }
+            },
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           }
         },
         "required": ["planLimits", "termsVersion"]
@@ -6948,6 +7074,23 @@
                 "isUnilateral": {
                   "default": false,
                   "type": "boolean"
+                },
+                "bodyPart": {
+                  "type": "string",
+                  "enum": [
+                    "CORE",
+                    "FULL_BODY",
+                    "BACK",
+                    "CHEST",
+                    "SHOULDERS",
+                    "UPPER_ARMS",
+                    "LOWER_ARMS",
+                    "UPPER_LEGS",
+                    "LOWER_LEGS",
+                    null
+                  ],
+                  "default": null,
+                  "nullable": true
                 },
                 "source": {
                   "type": "string",
@@ -7144,6 +7287,22 @@
           },
           "isUnilateral": {
             "type": "boolean"
+          },
+          "bodyPart": {
+            "type": "string",
+            "enum": [
+              "CORE",
+              "FULL_BODY",
+              "BACK",
+              "CHEST",
+              "SHOULDERS",
+              "UPPER_ARMS",
+              "LOWER_ARMS",
+              "UPPER_LEGS",
+              "LOWER_LEGS",
+              null
+            ],
+            "nullable": true
           }
         },
         "required": ["name"]
@@ -7305,6 +7464,23 @@
           "isUnilateral": {
             "default": false,
             "type": "boolean"
+          },
+          "bodyPart": {
+            "type": "string",
+            "enum": [
+              "CORE",
+              "FULL_BODY",
+              "BACK",
+              "CHEST",
+              "SHOULDERS",
+              "UPPER_ARMS",
+              "LOWER_ARMS",
+              "UPPER_LEGS",
+              "LOWER_LEGS",
+              null
+            ],
+            "default": null,
+            "nullable": true
           },
           "source": {
             "type": "string",

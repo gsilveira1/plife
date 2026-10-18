@@ -10,6 +10,7 @@ import {
   createTestApp,
   createTestDatabase,
   registerTrainer,
+  withInlineAuthMail,
 } from './harness';
 import type { TestApp, TestDatabase } from './harness';
 
@@ -24,7 +25,7 @@ describe('auth flows', () => {
     db = await createTestDatabase();
     app = await createTestApp(db, {
       override: (builder) =>
-        builder
+        withInlineAuthMail(builder)
           .overrideProvider(Clock)
           .useValue(clock)
           .overrideProvider(MAIL_PORT)
@@ -267,8 +268,11 @@ describe('auth flows', () => {
       .post('/v1/auth/password-reset')
       .send({ email: session.email })
       .expect(202);
-    const mail = sent.find((message) => message.to === session.email);
-    expect(mail?.template).toBe('password-reset');
+    // Patch 2: the sign-up also sent a confirmation e-mail to this address.
+    const mail = sent.find(
+      (message) => message.to === session.email && message.template === 'password-reset',
+    );
+    expect(mail?.data.url).toMatch(/^http:\/\/localhost:4321\/reset-password\?token=/);
     const token = new URL(mail!.data['url']!).searchParams.get('token')!;
 
     await request(app.http)

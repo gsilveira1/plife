@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { INestApplication, Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -9,6 +9,9 @@ import type { DatabaseError } from 'pg';
 import request from 'supertest';
 import { inject } from 'vitest';
 import { generate } from 'otplib';
+import { AuthMailJobs } from '../../src/auth/auth-mail.jobs';
+import { AuthMailQueue } from '../../src/auth/auth-mail.queue';
+import type { AuthMailJobData } from '../../src/jobs/job-definitions';
 import { Clock } from '../../src/common/clock';
 import { PrismaClient } from '../../src/generated/prisma/client';
 import type { PgTestContext } from './global-setup';
@@ -203,8 +206,13 @@ export async function createTestApp(
   });
   configureApp(app);
   await app.init();
-  return { app, http: app.getHttpServer(), close: () => app.close() };
+  const http = app.getHttpServer();
+  databases.set(http as object, db);
+  return { app, http, close: () => app.close() };
 }
+
+/** The database of each test app, so that `registerTrainer(http)` can plant the registration token. */
+const databases = new WeakMap<object, TestDatabase>();
 
 export interface TrainerSession {
   accessToken: string;
@@ -242,7 +250,69 @@ export class OffsetClock extends Clock {
 
 let counter = 0;
 
-/** Registers a trainer through the API (RN04) and returns the session. */
+/**
+ * Patch 2: an `auth.mail` queue that runs the job handler at once, in the request. The tests that read the
+ * e-mails through a `MAIL_PORT` fake use it, so that they do not need pg-boss.
+ */
+export class InlineAuthMailQueue extends AuthMailQueue {
+  constructor(private readonly jobs: AuthMailJobs) {
+    super();
+  }
+
+  async enqueue(data: AuthMailJobData): Promise<boolean> {
+    await this.jobs.handle(data);
+    return true;
+  }
+}
+
+/** Replaces the pg-boss queue of `auth.mail` with `InlineAuthMailQueue`. */
+export function withInlineAuthMail(builder: TestingModuleBuilder): TestingModuleBuilder {
+  return builder.overrideProvider(AuthMailQueue).useFactory({
+    factory: (jobs: AuthMailJobs) => new InlineAuthMailQueue(jobs),
+    inject: [AuthMailJobs],
+  });
+}
+
+/** The open states of a pg-boss job. */
+const OPEN_JOB_STATES = ['created', 'retry', 'active'];
+
+/**
+ * Patch 2 (S8, section 8.3): plants a known confirmation token on the pending registration of `email`,
+ * through the owner connection, and returns the token. When the job runner of the app runs, the
+ * `auth.mail` job writes its own token first; the helper waits until that job settles, so that the job does
+ * not replace the planted hash.
+ */
+export async function plantRegistrationToken(db: TestDatabase, email: string): Promise<string> {
+  const pending = await db.owner.pendingRegistration.findUniqueOrThrow({
+    where: { email },
+    select: { id: true },
+  });
+  const [table] = await db.owner.$queryRaw<{ present: boolean }[]>`
+    SELECT to_regclass('pgboss.job') IS NOT NULL AS present`;
+  if (table?.present) {
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const [row] = await db.owner.$queryRaw<{ open: number }[]>`
+        SELECT count(*)::int AS open FROM pgboss.job
+        WHERE name = 'auth.mail' AND data->>'subjectId' = ${pending.id}
+          AND state::text = ANY(${OPEN_JOB_STATES})`;
+      if ((row?.open ?? 0) === 0) break;
+      if (Date.now() > deadline) throw new Error('Timeout: the auth.mail job did not settle');
+      await sleep(100);
+    }
+  }
+  const token = randomBytes(32).toString('base64url');
+  await db.owner.pendingRegistration.update({
+    where: { id: pending.id },
+    data: { tokenHash: createHash('sha256').update(token).digest('hex') },
+  });
+  return token;
+}
+
+/**
+ * Registers a trainer through the API (RN04, patch 2): `POST /v1/auth/register` (202), a planted token on
+ * the pending row, then `POST /v1/auth/register/confirm`. Returns the session of the confirmation.
+ */
 export async function registerTrainer(
   http: TestApp['http'],
   prefix = 'trainer',
@@ -250,10 +320,17 @@ export async function registerTrainer(
   counter += 1;
   const email = `${prefix}-${Date.now()}-${counter}@test.local`;
   const password = 'StrongPassword123!';
-  const response = await request(http)
+  const db = databases.get(http as object);
+  if (!db) throw new Error('registerTrainer needs an app of createTestApp');
+  await request(http)
     .post('/v1/auth/register')
     .send({ name: `Trainer ${counter}`, email, password, acceptedTermsVersion: '2026-10' })
-    .expect(201);
+    .expect(202, { status: 'CONFIRMATION_SENT' });
+  const token = await plantRegistrationToken(db, email);
+  const response = await request(http)
+    .post('/v1/auth/register/confirm')
+    .send({ token })
+    .expect(200);
   const body = response.body as { accessToken: string; user: { id: string; tenantId: string } };
   return {
     accessToken: body.accessToken,

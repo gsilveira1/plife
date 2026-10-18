@@ -21,7 +21,13 @@ export function formatBytes(bytes: number): string {
 
 /** The pt-BR text of a failed upload or a failed API call. Null for an unknown error (report it). */
 export function mediaErrorText(error: unknown): string | null {
-  if (isHttpError(error)) return tError(error.code);
+  if (isHttpError(error)) {
+    // `reason: "IN_FLIGHT"`: the tenant has too many items in PENDING or PROCESSING. It is not RN36.
+    if (error.code === 'MEDIA_LIMIT_REACHED' && error.problem.reason === 'IN_FLIGHT') {
+      return t('media.errorInFlight');
+    }
+    return tError(error.code);
+  }
   if (error instanceof UploadError) {
     return error.reason === 'network'
       ? t('media.errorUploadNetwork')

@@ -1,4 +1,4 @@
-import { resolveExerciseMedia, type ResolvedExerciseMedia } from '@personallife/contracts';
+import { resolveUsableExerciseMedia, type ResolvedExerciseMedia } from '@personallife/contracts';
 import { useMemo } from 'react';
 import { getContainer } from '../../services/container.ts';
 import { tenantMediaApi, useExerciseMediaList } from '../exercise-media/api.ts';
@@ -19,8 +19,12 @@ interface ThumbProps {
 /** An exercise that the sheet does not have yet (just picked): reads its media list once (RN38). */
 function FetchedThumb({ exerciseId, exerciseName, known }: ThumbProps) {
   const api = useMemo(() => tenantMediaApi(getContainer().http), []);
-  const query = useExerciseMediaList(api, exerciseId);
-  const media = query.data ? resolveExerciseMedia(query.data.tenant, query.data.platform) : [];
+  const { query } = useExerciseMediaList(api, exerciseId);
+  // R-A11: the same RN38 rule as the API, with the "usable" filter (a READY item with broken variants
+  // does not hide the other list).
+  const media = query.data
+    ? resolveUsableExerciseMedia(query.data.tenant, query.data.platform).items
+    : [];
   return (
     <ExerciseMediaThumb
       media={media}

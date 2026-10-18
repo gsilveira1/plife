@@ -1,14 +1,40 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setContainer, type Container } from '../../services/container.ts';
+import { noopTelemetry } from '../../services/telemetry.ts';
 import { expectNoA11yViolations } from '../../test/axe.ts';
 import { ExerciseMediaThumb } from './ExerciseMediaThumb.tsx';
 import { imageMedia, variantUrl, videoMedia, youtubeMedia } from './fixtures.ts';
+import { resetMediaFailureReports } from './mediaTelemetry.ts';
 
 function thumb(container: HTMLElement): HTMLElement {
   return container.querySelector('[data-media-thumb]')!;
 }
 
+afterEach(() => {
+  setContainer(null);
+  resetMediaFailureReports();
+});
+
 describe('ExerciseMediaThumb', () => {
+  it('reports a thumbnail that does not load to the telemetry one time for each URL (R-A15)', () => {
+    const telemetry = noopTelemetry();
+    setContainer({ telemetry } as unknown as Container);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const media = [imageMedia('a')];
+    const first = render(<ExerciseMediaThumb exerciseName="Agachamento" media={media} />);
+    fireEvent.error(screen.getByRole('img'));
+    first.unmount();
+    render(<ExerciseMediaThumb exerciseName="Agachamento" media={media} />);
+    fireEvent.error(screen.getByRole('img'));
+    const events = telemetry.buffer.filter((event) => event.name === 'media.load_failed');
+    expect(events).toHaveLength(1);
+    expect(events[0]?.attributes).toEqual(
+      expect.objectContaining({ 'media.kind': 'IMAGE', 'media.role': 'thumb' }),
+    );
+    warn.mockRestore();
+  });
+
   it('shows the thumbnail of the first media in display order, with the name and caption as alt', async () => {
     const { container } = render(
       <ExerciseMediaThumb

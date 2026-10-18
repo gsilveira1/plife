@@ -83,6 +83,26 @@ export interface UploadMediaOptions {
   onProgress?: (percent: number) => void;
   /** Test seam: the XHR constructor of the PUT. */
   xhr?: () => XMLHttpRequest;
+  /** Called when the PENDING item of a failed PUT cannot be deleted (the caller reports it). */
+  onDiscardError?: (error: unknown) => void;
+}
+
+/**
+ * R-A3: a failed PUT leaves a PENDING item that holds quota and an RN36 slot until the sweep. Delete it.
+ * A failed delete does not hide the upload error: it goes to the log and to `onDiscardError`.
+ */
+async function discardPending(
+  api: ExerciseMediaApi,
+  exerciseId: string,
+  mediaId: string,
+  onDiscardError: ((error: unknown) => void) | undefined,
+): Promise<void> {
+  try {
+    await api.remove(exerciseId, mediaId);
+  } catch (error) {
+    console.warn('[media] cannot delete the PENDING item of a failed upload', { mediaId });
+    onDiscardError?.(error);
+  }
 }
 
 /** presign -> PUT -> complete. Returns the id of the new item (PENDING, then PROCESSING). */
@@ -100,7 +120,12 @@ export async function uploadExerciseMedia(
     ...(caption ? { caption } : {}),
     rightsConfirmed: true,
   });
-  await putToSignedUrl(target, file, options.onProgress, options.xhr);
+  try {
+    await putToSignedUrl(target, file, options.onProgress, options.xhr);
+  } catch (error) {
+    await discardPending(api, exerciseId, target.mediaId, options.onDiscardError);
+    throw error;
+  }
   await api.complete(exerciseId, target.mediaId);
   return target.mediaId;
 }

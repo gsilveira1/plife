@@ -5,6 +5,7 @@
  * (review finding A10). When `@personallife/api-client` has the generated routes, only this file changes.
  */
 import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import {
   CreateExerciseMediaUploadResponse,
   ExerciseMediaListResponse,
@@ -85,27 +86,66 @@ export const mediaKeys = {
   storage: ['tenant', 'storage'] as const,
 };
 
+/** The ids of the items that are not processed yet (PENDING or PROCESSING), sorted, as one key. */
+export function pendingKeyOf(data: ExerciseMediaListResponse | undefined): string {
+  if (!data) return '';
+  return [...data.tenant, ...data.platform]
+    .filter((item) => item.status === 'PENDING' || item.status === 'PROCESSING')
+    .map((item) => item.id)
+    .sort()
+    .join(',');
+}
+
 /** True while an item of the lists is not processed yet. */
 export function hasPendingItems(data: ExerciseMediaListResponse | undefined): boolean {
-  if (!data) return false;
-  return [...data.tenant, ...data.platform].some(
-    (item) => item.status === 'PENDING' || item.status === 'PROCESSING',
-  );
+  return pendingKeyOf(data) !== '';
 }
 
 /** Default interval of the status poll while an item is PENDING or PROCESSING. */
 export const MEDIA_POLL_MS = 3000;
 
+/**
+ * R-A3: the poll stops after this time for one set of unprocessed items. A video takes a few minutes;
+ * after a failed upload, the sweep fails a PENDING item only after about one hour.
+ */
+export const MEDIA_POLL_MAX_MS = 10 * 60 * 1000;
+
+/**
+ * The media list of one exercise. It polls only while an item is PENDING or PROCESSING, and stops when
+ * all items are READY or FAILED or after `pollMaxMs` (`pollTimedOut`; `retryPoll` starts it again).
+ */
 export function useExerciseMediaList(
   api: ExerciseMediaApi,
   exerciseId: string,
   pollMs = MEDIA_POLL_MS,
+  pollMaxMs = MEDIA_POLL_MAX_MS,
 ) {
-  return useQuery({
+  /** The set of unprocessed items for which the poll stopped. A new set (a new upload) polls again. */
+  const [timedOutFor, setTimedOutFor] = useState<string | null>(null);
+  const query = useQuery({
     queryKey: mediaKeys.list(api, exerciseId),
     queryFn: () => api.list(exerciseId),
-    refetchInterval: (query) => (hasPendingItems(query.state.data) ? pollMs : false),
+    refetchInterval: (current) => {
+      const key = pendingKeyOf(current.state.data);
+      return key !== '' && key !== timedOutFor ? pollMs : false;
+    },
   });
+  const pendingKey = pendingKeyOf(query.data);
+  const pollTimedOut = pendingKey !== '' && pendingKey === timedOutFor;
+
+  useEffect(() => {
+    if (pendingKey === '' || pollTimedOut) return;
+    const handle = setTimeout(() => setTimedOutFor(pendingKey), pollMaxMs);
+    return () => clearTimeout(handle);
+  }, [pendingKey, pollTimedOut, pollMaxMs]);
+
+  const { refetch } = query;
+  const retryPoll = useCallback(() => {
+    setTimedOutFor(null);
+    void refetch();
+  }, [refetch]);
+
+  return { query, pollTimedOut, retryPoll };
 }
 
 export function useStorageUsage(api: ExerciseMediaApi) {

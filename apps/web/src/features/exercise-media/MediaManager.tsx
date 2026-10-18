@@ -1,5 +1,5 @@
 import { MAX_MEDIA_PER_EXERCISE, type ExerciseMedia } from '@personallife/contracts';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { t } from '../../i18n/index.ts';
@@ -9,6 +9,7 @@ import { MediaItemList } from './MediaItemList.tsx';
 import { MediaUploader } from './MediaUploader.tsx';
 import { StorageUsage } from './StorageUsage.tsx';
 import { useMediaActions } from './useMediaActions.ts';
+import { useProcessingAnnouncement } from './useProcessingAnnouncement.ts';
 
 export interface MediaManagerProps {
   /** Tenant media (trainer area) or platform media (admin console). */
@@ -23,6 +24,8 @@ export interface MediaManagerProps {
   headingLevel?: 2 | 3;
   /** Interval of the status poll while an item is processed. */
   pollMs?: number;
+  /** The poll stops after this time (R-A3). */
+  pollMaxMs?: number;
   /** Test seams of the upload. */
   uploadDeps?: {
     xhr?: () => XMLHttpRequest;
@@ -44,12 +47,27 @@ export function MediaManager({
   canWrite,
   headingLevel = 3,
   pollMs,
+  pollMaxMs,
   uploadDeps,
 }: MediaManagerProps) {
   const titleId = useId();
-  const query = useExerciseMediaList(api, exerciseId, pollMs);
+  const { query, pollTimedOut, retryPoll } = useExerciseMediaList(
+    api,
+    exerciseId,
+    pollMs,
+    pollMaxMs,
+  );
   const actions = useMediaActions({ api, exerciseId, xhr: uploadDeps?.xhr });
   const [wantsOwn, setWantsOwn] = useState(false);
+  const listData = query.data;
+  const ownerList = useMemo(
+    () =>
+      listData
+        ? inDisplayOrder(api.owner === 'PLATFORM' ? listData.platform : listData.tenant)
+        : [],
+    [listData, api.owner],
+  );
+  const processingMessage = useProcessingAnnouncement(ownerList);
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   const SubHeading = headingLevel === 2 ? 'h3' : 'h4';
 
@@ -71,7 +89,6 @@ export function MediaManager({
   }
 
   const data = query.data;
-  const ownerList = inDisplayOrder(api.owner === 'PLATFORM' ? data.platform : data.tenant);
   const platformList = inDisplayOrder(data.platform);
   const showPlatform = api.owner === 'TENANT' && isPlatformExercise;
   const editorVisible = !showPlatform || ownerList.length > 0 || wantsOwn;
@@ -86,6 +103,9 @@ export function MediaManager({
       </div>
       <p role="status" className="sr-only">
         {actions.announcement}
+      </p>
+      <p role="status" className="sr-only" data-media-processing-status>
+        {processingMessage}
       </p>
 
       {showPlatform && (
@@ -120,6 +140,14 @@ export function MediaManager({
           <p className="text-xs text-text-muted">
             {t('media.count', { count: ownerList.length, max: MAX_MEDIA_PER_EXERCISE })}
           </p>
+          {pollTimedOut && (
+            <div className="flex flex-wrap items-center gap-2 rounded-card bg-warning p-2 text-sm text-warning-fg">
+              <p>{t('media.pollTimeout')}</p>
+              <Button variant="secondary" onClick={retryPoll}>
+                {t('media.pollRetry')}
+              </Button>
+            </div>
+          )}
           {ownerList.length === 0 ? (
             <p className="text-sm text-text-muted">{t('media.empty')}</p>
           ) : (

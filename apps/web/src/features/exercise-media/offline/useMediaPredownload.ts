@@ -16,22 +16,52 @@ import {
 
 export type PredownloadStatus = 'idle' | 'running' | 'ready' | 'partial';
 
+/**
+ * R-W6: why a run is partial. `optional`: the videos of the other workouts wait for a fast connection
+ * that is not metered. `failed`: some downloads failed. `quota`: the device refused to store more.
+ * `budget`: the sheet media is larger than the 300 MB limit of the cache.
+ */
+export type PartialReason = 'optional' | 'failed' | 'quota' | 'budget';
+
 export interface PredownloadState {
   status: PredownloadStatus;
   done: number;
   total: number;
+  /** Empty unless the status is `partial`. */
+  reasons: PartialReason[];
 }
 
 export interface UseMediaPredownloadOptions {
-  /** The active sheet, or null when there is none. Keep the reference stable between equal reads. */
-  sheet: PlannerSheet | null;
+  /**
+   * The active sheet, null when the server says that there is none, or undefined while the sheet is not
+   * known (loading or error). Keep the reference stable between equal reads.
+   */
+  sheet: PlannerSheet | null | undefined;
   workoutOfDayId: string | null;
   online: boolean;
   telemetry: Telemetry;
   deps?: CacheDeps & { connection?: () => ConnectionInfo };
 }
 
-const IDLE: PredownloadState = { status: 'idle', done: 0, total: 0 };
+const IDLE: PredownloadState = { status: 'idle', done: 0, total: 0, reasons: [] };
+
+function partialReasons(
+  plan: PredownloadPlan,
+  result: Awaited<ReturnType<typeof predownloadAssets>>,
+): PartialReason[] {
+  const reasons: PartialReason[] = [];
+  if (plan.skipped.length > plan.overBudget.length) reasons.push('optional');
+  if (result.failed > 0) reasons.push('failed');
+  if (result.quotaExceeded) reasons.push('quota');
+  if (plan.overBudget.length > 0) reasons.push('budget');
+  return reasons;
+}
+
+/** "Baixar tudo agora": the sheet of the request, and a counter so that each press starts a new run. */
+interface ForceRequest {
+  sheet: PlannerSheet;
+  count: number;
+}
 
 function report(
   telemetry: Telemetry,
@@ -59,9 +89,18 @@ export function useMediaPredownload({
   deps,
 }: UseMediaPredownloadOptions): { state: PredownloadState; downloadAll: () => void } {
   const [state, setState] = useState<PredownloadState>(IDLE);
-  /** The sheet for which the client asked "Baixar tudo agora". A new sheet starts without it. */
-  const [forcedFor, setForcedFor] = useState<PlannerSheet | null>(null);
-  const force = sheet !== null && forcedFor === sheet;
+  /** The last "Baixar tudo agora" request. A new sheet starts without it. */
+  const [forceRequest, setForceRequest] = useState<ForceRequest | null>(null);
+  const force = !!sheet && forceRequest?.sheet === sheet;
+  const forceCount = force ? forceRequest.count : 0;
+
+  // R-A16: no active sheet (the trainer archived it): the media of the old sheet leaves the cache.
+  useEffect(() => {
+    if (sheet !== null || !online || !hasCacheApi(deps)) return;
+    pruneMediaCache(new Set(), deps).catch((error: unknown) => {
+      telemetry.trackError(error, { component: 'media.prune' });
+    });
+  }, [sheet, online, telemetry, deps]);
 
   useEffect(() => {
     if (!sheet || !online || !hasCacheApi(deps)) return;
@@ -76,19 +115,20 @@ export function useMediaPredownload({
         setState(IDLE);
         return;
       }
-      setState({ status: 'running', done: 0, total: plan.assets.length });
+      setState({ status: 'running', done: 0, total: plan.assets.length, reasons: [] });
       const result = await predownloadAssets(plan.assets, {
         ...deps,
         signal: controller.signal,
-        onProgress: ({ done, total }) => setState({ status: 'running', done, total }),
+        onProgress: ({ done, total }) => setState({ status: 'running', done, total, reasons: [] }),
       });
       if (result.aborted) return;
       report(telemetry, plan, removed, result);
-      const complete = result.failed === 0 && !result.quotaExceeded && plan.skipped.length === 0;
+      const reasons = partialReasons(plan, result);
       setState({
-        status: complete ? 'ready' : 'partial',
+        status: reasons.length === 0 ? 'ready' : 'partial',
         done: result.hits + result.downloaded,
         total: plan.assets.length,
+        reasons,
       });
     }
 
@@ -97,8 +137,15 @@ export function useMediaPredownload({
       telemetry.trackError(error, { component: 'media.predownload' });
     });
     return () => controller.abort();
-  }, [sheet, workoutOfDayId, online, force, telemetry, deps]);
+    // `forceCount` is a dependency only: each press of "Baixar tudo agora" starts a new run.
+  }, [sheet, workoutOfDayId, online, force, forceCount, telemetry, deps]);
 
-  const downloadAll = useCallback(() => setForcedFor(sheet), [sheet]);
+  const downloadAll = useCallback(() => {
+    if (!sheet) return;
+    setForceRequest((current) => ({
+      sheet,
+      count: current?.sheet === sheet ? current.count + 1 : 1,
+    }));
+  }, [sheet]);
   return { state, downloadAll };
 }

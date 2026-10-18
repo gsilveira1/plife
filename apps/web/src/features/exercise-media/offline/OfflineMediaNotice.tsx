@@ -1,5 +1,12 @@
-import { t } from '../../../i18n/index.ts';
-import type { PredownloadState } from './useMediaPredownload.ts';
+import { t, type TranslationKey } from '../../../i18n/index.ts';
+import type { PartialReason, PredownloadState } from './useMediaPredownload.ts';
+
+const REASON_TEXT: Record<PartialReason, TranslationKey> = {
+  optional: 'media.offlinePartialOptional',
+  failed: 'media.offlinePartialFailed',
+  quota: 'media.offlinePartialQuota',
+  budget: 'media.offlinePartialBudget',
+};
 
 export interface OfflineMediaNoticeProps {
   state: PredownloadState;
@@ -7,31 +14,55 @@ export interface OfflineMediaNoticeProps {
   onDownloadAll: () => void;
 }
 
+/** The text of the status region: the start and the end of a run only (R-W7). */
+function announcementOf(state: PredownloadState): string {
+  if (state.status === 'running') return t('media.offlineStart');
+  if (state.status === 'idle') return '';
+  const reasons = state.status === 'partial' ? state.reasons.map((r) => t(REASON_TEXT[r])) : [];
+  return [t('media.offlineReady'), ...reasons].join(' ');
+}
+
 /**
- * Discreet notice of the pre-download (section 15.5). A polite status region: the screen reader reads
- * the change from "Baixando" to "pronta" without an interruption.
+ * Discreet notice of the pre-download (section 15.5). R-W7: one polite status region stays mounted
+ * before its first message, and it announces only the start and the end of a run (with the causes of a
+ * partial result). The file counter is visual text with no live role, so the screen reader does not
+ * read each file during the workout.
  */
 export function OfflineMediaNotice({ state, onDownloadAll }: OfflineMediaNoticeProps) {
-  if (state.status === 'idle') return null;
-  const text =
-    state.status === 'running'
-      ? t('media.offlineProgress', { done: state.done, total: state.total })
-      : t('media.offlineReady');
+  const announcement = announcementOf(state);
+  // A press cannot help when the only cause is the 300 MB limit.
+  const canRetry =
+    state.status === 'partial' && state.reasons.some((reason) => reason !== 'budget');
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-raised px-3 py-2 text-xs text-text-muted">
-      <p role="status" className="flex flex-col">
-        <span>{text}</span>
-        {state.status === 'partial' && <span>{t('media.offlinePartial')}</span>}
+    <>
+      <p role="status" className="sr-only">
+        {announcement}
       </p>
-      {state.status === 'partial' && (
-        <button
-          type="button"
-          onClick={onDownloadAll}
-          className="min-h-10 rounded-card border border-border-strong px-3 text-xs font-medium text-text"
+      {state.status !== 'idle' && (
+        <div
+          data-offline-notice
+          className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-raised px-3 py-2 text-xs text-text-muted"
         >
-          {t('media.offlineDownloadAll')}
-        </button>
+          <p className="flex flex-col">
+            {state.status === 'running' ? (
+              <span>{t('media.offlineProgress', { done: state.done, total: state.total })}</span>
+            ) : (
+              <span>{t('media.offlineReady')}</span>
+            )}
+            {state.status === 'partial' &&
+              state.reasons.map((reason) => <span key={reason}>{t(REASON_TEXT[reason])}</span>)}
+          </p>
+          {canRetry && (
+            <button
+              type="button"
+              onClick={onDownloadAll}
+              className="min-h-10 rounded-card border border-border-strong px-3 text-xs font-medium text-text"
+            >
+              {t('media.offlineDownloadAll')}
+            </button>
+          )}
+        </div>
       )}
-    </div>
+    </>
   );
 }

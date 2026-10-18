@@ -20,17 +20,28 @@ export const exerciseMediaClient = {
     pauseAnimation: 'Pausar animação',
     playAnimation: 'Retomar animação',
     playVideo: 'Reproduzir vídeo',
+    pauseVideo: 'Pausar vídeo',
     youtubeOffline: 'Precisa de internet para ver este vídeo',
     steps: 'Passo a passo',
     trainerNote: 'Observação do seu personal',
     credit: 'Crédito da mídia',
+    fallbackOffline: 'Mídia indisponível sem internet.',
+    fallbackFailed: 'Não foi possível carregar a mídia.',
     // Offline pre-download (section 15.5)
+    offlineStart: 'Baixando a mídia para usar offline.',
     offlineProgress: 'Baixando mídia para usar offline: {done} de {total}',
     offlineReady: 'Mídia pronta para usar offline',
-    offlinePartial: 'Parte da mídia baixa só em uma conexão rápida.',
+    offlinePartialOptional:
+      'Os vídeos dos outros treinos baixam só numa conexão rápida e sem limite de dados.',
+    offlinePartialFailed: 'Alguns arquivos não baixaram. Tente de novo com internet.',
+    offlinePartialQuota:
+      'O aparelho está sem espaço para guardar a mídia. Libere espaço e tente de novo.',
+    offlinePartialBudget:
+      'A mídia da ficha passa do limite de 300 MB do modo offline. Uma parte fica só online.',
     offlineDownloadAll: 'Baixar tudo agora',
     // Footer of the client page
     about: 'Sobre',
+    opensNewWindow: '(abre em nova janela)',
   },
 } as const;
 
@@ -48,15 +59,22 @@ export const exerciseMediaTrainer = {
     empty: 'Nenhuma mídia ainda.',
     loadError: 'Não foi possível carregar a mídia.',
     count: '{count} de {max} mídias',
+    pollTimeout: 'O processamento está demorando mais que o normal. Verifique de novo mais tarde.',
+    pollRetry: 'Verificar de novo',
     // Upload
     dropzone: 'Arraste uma imagem ou um vídeo para cá',
     dropzoneHint: 'Imagem até {imageMb} MB. Vídeo até {videoMb} MB e {videoSeconds} segundos.',
     chooseFile: 'Escolher arquivo',
+    videoTextHint:
+      'Os vídeos não têm som. Escreva uma legenda ou preencha o passo a passo do exercício.',
     caption: 'Legenda (opcional)',
     captionHint: 'Por exemplo: Posição inicial',
     rights: 'Declaro que tenho o direito de usar esta mídia (termo de uso).',
     rightsRequired: 'Confirme que você tem o direito de usar a mídia.',
+    fileWaitsForRights: 'O arquivo {name} será enviado quando você confirmar.',
     uploading: 'Enviando {name}: {percent}%',
+    uploadStarted: 'Enviando {name}.',
+    uploadProgressLabel: 'Progresso do envio de {name}',
     uploaded: 'Mídia enviada. O processamento começou.',
     youtubeLabel: 'Link do YouTube',
     youtubePlaceholder: 'https://www.youtube.com/watch?v=…',
@@ -70,6 +88,7 @@ export const exerciseMediaTrainer = {
     errorVideoLength: 'O vídeo passa de {seconds} segundos.',
     errorEmpty: 'O arquivo está vazio.',
     errorLimit: 'Este exercício já tem {max} mídias. Remova uma para enviar outra.',
+    errorInFlight: 'Aguarde o processamento das mídias enviadas antes de enviar outras.',
     errorUploadNetwork: 'O envio falhou por falta de conexão. Tente novamente.',
     errorUploadRejected: 'O armazenamento recusou o arquivo. Tente novamente.',
     // Items
@@ -87,6 +106,8 @@ export const exerciseMediaTrainer = {
     failUPLOAD_MISSING: 'O envio não terminou. Envie o arquivo de novo.',
     failPROCESSING_ERROR: 'Erro no processamento. Envie o arquivo de novo.',
     itemLabel: 'Mídia {position}: {kind}',
+    announceReady: 'Mídia {position} pronta.',
+    announceFailed: 'Mídia {position} falhou: {reason}',
     moveUp: 'Mover mídia {position} para cima',
     moveDown: 'Mover mídia {position} para baixo',
     moved: 'Mídia movida para a posição {position}.',

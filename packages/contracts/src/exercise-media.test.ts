@@ -21,8 +21,10 @@ import {
   maxBytesOfContentType,
   mediaKindOfContentType,
   parseYoutubeId,
+  isUsableExerciseMedia,
   resolveExerciseMedia,
   resolveExerciseMediaWithOwner,
+  resolveUsableExerciseMedia,
   toMediaFailReason,
   toPublicVariants,
   toResolvedExerciseMedia,
@@ -118,6 +120,40 @@ describe('resolveExerciseMedia (RN38)', () => {
     const result = resolveExerciseMedia(tenant, []);
     expect(result.map((m) => m.caption)).toEqual(['a', 'b']);
     expect(tenant).toEqual(copy);
+  });
+});
+
+describe('resolveUsableExerciseMedia (RN38 with the usable filter, review finding R-A11)', () => {
+  const variants = {
+    thumb: { url: 'https://cdn.test/ex/a/thumb.webp', width: 320, height: 320, bytes: 1 },
+  };
+  const media = (
+    n: number,
+    overrides: Partial<Parameters<typeof isUsableExerciseMedia>[0]> = {},
+  ) => ({
+    ...item(n, 'READY', 0),
+    kind: 'IMAGE' as const,
+    variants,
+    youtubeId: null,
+    ...overrides,
+  });
+
+  it('a READY image or video needs variants, and a READY YouTube item needs its id', () => {
+    expect(isUsableExerciseMedia(media(1))).toBe(true);
+    expect(isUsableExerciseMedia(media(1, { variants: null }))).toBe(false);
+    expect(isUsableExerciseMedia(media(1, { status: 'PROCESSING' }))).toBe(false);
+    expect(
+      isUsableExerciseMedia(media(1, { kind: 'YOUTUBE', variants: null, youtubeId: VIDEO_ID })),
+    ).toBe(true);
+    expect(
+      isUsableExerciseMedia(media(1, { kind: 'YOUTUBE', variants: null, youtubeId: null })),
+    ).toBe(false);
+  });
+
+  it('gives the platform list when the READY tenant items are not usable', () => {
+    const result = resolveUsableExerciseMedia([media(1, { variants: null })], [media(10)]);
+    expect(result.owner).toBe('PLATFORM');
+    expect(result.items.map((m) => m.id)).toEqual([ID(10)]);
   });
 });
 

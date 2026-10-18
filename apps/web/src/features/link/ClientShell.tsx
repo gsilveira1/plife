@@ -58,7 +58,8 @@ export function ClientShell({ container, token }: ClientShellProps) {
   const lastSent = useSync((s) => s.lastResult?.sent ?? 0);
   // Section 15.5: the media of the active sheet goes to the offline cache in the background.
   const media = useMediaPredownload({
-    sheet: sheet.data?.sheet ?? null,
+    // Undefined while the sheet loads; null only when the server says that there is no active sheet.
+    sheet: sheet.data ? sheet.data.sheet : undefined,
     workoutOfDayId: sheet.data?.nextWorkoutId ?? null,
     online: sync.online,
     telemetry: container.telemetry,
@@ -165,7 +166,8 @@ export function ClientShell({ container, token }: ClientShellProps) {
         <footer className="mt-auto pt-4 text-center text-xs text-text-muted">
           {/* A new tab: the running workout of this page stays open (section 8.3 credit). */}
           <a href="/sobre" target="_blank" rel="noopener" className="underline">
-            {t('media.about')}
+            {/* R-W16: the link opens a new window. */}
+            {t('media.about')} <span className="sr-only">{t('media.opensNewWindow')}</span>
           </a>
         </footer>
       </main>

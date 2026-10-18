@@ -63,14 +63,28 @@ The entrypoint refuses to start the production database without the WAL-G secret
 | `GRAFANA_OTLP_ENDPOINT` | OTLP gateway of the Grafana Cloud stack. |
 | `GRAFANA_OTLP_AUTH`     | Base64 of `<instance id>:<API token>`.   |
 
+### `personallife-web` (no secrets, `[env]` of `fly.web.toml`)
+
+The web container builds its Content-Security-Policy from these variables. `infra/docker/nginx-require-env.sh` checks them at start. The container does not start when a value is not a list of origins (`https://<host>[:<port>]`, lower case, no path).
+
+| Variable                    | Value                                                                                                                                   |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `CSP_MEDIA_SRC`             | The origin of `MEDIA_PUBLIC_BASE_URL` of the API (the CDN of `media-public`). Goes into `img-src`, `media-src`, and `connect-src`.      |
+| `CSP_UPLOAD_SRC`            | The origin of the signed upload URLs (`S3_ENDPOINT` of the API, for example `https://fly.storage.tigris.dev`). Goes into `connect-src`. |
+| `CSP_REQUIRE_MEDIA_ORIGINS` | `true` in production: an empty `CSP_MEDIA_SRC` or `CSP_UPLOAD_SRC` stops the container.                                                 |
+| `CSP_CONNECT_SRC`           | Optional. Other origins for `connect-src` (for example an OTLP endpoint).                                                               |
+
+The committed values use the example domain `personallife.com.br`. Change them when the domain is decided (architecture section 14). `tests/infra` renders the header and checks the directives.
+
 ### GitHub Actions
 
-| Secret or variable                               | Use                                                                                                        |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `FLY_API_TOKEN` (secret)                         | Deploy token of the Fly organization. When it is absent, the preview and deploy jobs skip with a log line. |
-| `FLY_ORG` (variable)                             | Name of the Fly organization. Default `personal`.                                                          |
-| `STAGING_API_URL`, `STAGING_WEB_URL` (variables) | URLs of the staging apps for the nightly tests.                                                            |
-| `K6_LOGIN_EMAIL`, `K6_LOGIN_PASSWORD` (secrets)  | A trainer account on staging for the load tests.                                                           |
+| Secret or variable                                            | Use                                                                                                           |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `FLY_API_TOKEN` (secret)                                      | Deploy token of the Fly organization. When it is absent, the preview and deploy jobs skip with a log line.    |
+| `FLY_ORG` (variable)                                          | Name of the Fly organization. Default `personal`.                                                             |
+| `STAGING_API_URL`, `STAGING_WEB_URL` (variables)              | URLs of the staging apps for the nightly tests.                                                               |
+| `STAGING_CSP_MEDIA_SRC`, `STAGING_CSP_UPLOAD_SRC` (variables) | Optional. The CSP media origins of staging. When they are not set, staging uses the values of `fly.web.toml`. |
+| `K6_LOGIN_EMAIL`, `K6_LOGIN_PASSWORD` (secrets)               | A trainer account on staging for the load tests.                                                              |
 
 ## 3. First deploy
 
@@ -172,3 +186,78 @@ If the team keeps a second copy of the backups with a provider outside Brazil (s
 1. Record the provider, the country, and the legal base in the privacy policy.
 2. Encrypt the copy with a key that stays in Brazil (`WALG_LIBSODIUM_KEY` or `WALG_PGP_KEY`).
 3. Add the copy to the restore test schedule.
+
+## 8. Exercise media buckets on Tigris (section 15.3, review finding R-S6)
+
+The exercise media uses two buckets. Do these steps one time for each environment (production and staging). Use the S3 API of Tigris with the AWS CLI. Set the credentials of the media buckets in the environment first (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`).
+
+CAUTION: the bucket policy and CORS support of Tigris can change. Read the current Tigris documentation before you do these steps. The smoke checks of step 6 are the proof. Do not skip them.
+
+| Bucket         | Access                                                                       | Read by                     |
+| -------------- | ---------------------------------------------------------------------------- | --------------------------- |
+| `media-raw`    | Private. Only signed URLs (the upload PUT of the trainer, the worker reads). | The worker only.            |
+| `media-public` | Anonymous `s3:GetObject` only. No anonymous `s3:ListBucket`.                 | The CDN and the client PWA. |
+
+Variables of the commands below (examples, change them for each environment):
+
+```
+export S3=https://fly.storage.tigris.dev
+export WEB_ORIGIN=https://app.personallife.com.br   # PUBLIC_WEB_URL of the API (example domain)
+export CDN=https://media.personallife.com.br         # MEDIA_PUBLIC_BASE_URL of the API (example domain)
+```
+
+1. Create the two buckets as private buckets. Do not use the "public" option of `flyctl storage create`, because a public option can also allow the list of the keys.
+
+   ```
+   flyctl storage create --name media-raw
+   flyctl storage create --name media-public
+   ```
+
+2. Give anonymous users only `s3:GetObject` on the objects of `media-public`. The RepDB license (term 3) does not allow a public list of the library. Do not use a canned "public-read" or "download" policy: they can include `s3:ListBucket`.
+
+   ```
+   aws --endpoint-url "$S3" s3api put-bucket-policy --bucket media-public --policy '{
+     "Version": "2012-10-17",
+     "Statement": [{ "Effect": "Allow", "Principal": "*", "Action": ["s3:GetObject"],
+                     "Resource": ["arn:aws:s3:::media-public/*"] }]
+   }'
+   ```
+
+3. Add the CORS rule of `media-public`. The offline pre-download of the PWA is a CORS `fetch`, and Safari reads videos with `Range` requests.
+
+   ```
+   aws --endpoint-url "$S3" s3api put-bucket-cors --bucket media-public --cors-configuration '{
+     "CORSRules": [{ "AllowedOrigins": ["'"$WEB_ORIGIN"'"], "AllowedMethods": ["GET", "HEAD"],
+                     "AllowedHeaders": ["Range"],
+                     "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"],
+                     "MaxAgeSeconds": 3600 }]
+   }'
+   ```
+
+4. Add the CORS rule of `media-raw`. The browser of the trainer sends the file with a PUT to the signed URL. The signed URL has the header `content-type`.
+
+   ```
+   aws --endpoint-url "$S3" s3api put-bucket-cors --bucket media-raw --cors-configuration '{
+     "CORSRules": [{ "AllowedOrigins": ["'"$WEB_ORIGIN"'"], "AllowedMethods": ["PUT"],
+                     "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+   }'
+   ```
+
+5. Put the CDN in front of `media-public` only. Do not put the CDN in front of the bucket list endpoint or in front of `media-raw`. Set the CDN to keep the `Cache-Control` header of the origin. The worker writes each public object with `Cache-Control: public, max-age=31536000, immutable` (the keys contain the SHA-256 of the content, so an object never changes).
+
+6. Do the smoke checks. Do them again after each change of the buckets or of the CDN.
+
+   ```
+   # An anonymous list of the bucket root must give 403 or 404.
+   curl -s -o /dev/null -w '%{http_code}\n' "$S3/media-public/"
+   curl -s -o /dev/null -w '%{http_code}\n' "$S3/media-public?list-type=2"
+   curl -s -o /dev/null -w '%{http_code}\n' "$CDN/"
+   # A media object must give 200, the immutable cache header, and the CORS header for the web origin.
+   curl -sI -H "Origin: $WEB_ORIGIN" "$CDN/ex/<sha256>/thumb.webp" | grep -iE '^(HTTP|cache-control|access-control-allow-origin)'
+   # The raw bucket must refuse an anonymous read.
+   curl -s -o /dev/null -w '%{http_code}\n' "$S3/media-raw/"
+   ```
+
+   If a list check gives 200, remove the anonymous access of the bucket at once. Then do step 2 again.
+
+7. Set the API variables (`MEDIA_STORAGE=s3`, `MEDIA_RAW_BUCKET`, `MEDIA_PUBLIC_BUCKET`, `MEDIA_PUBLIC_BASE_URL=$CDN`, `S3_ENDPOINT=$S3`) and the web variables `CSP_MEDIA_SRC=$CDN` and `CSP_UPLOAD_SRC=$S3` (section 2). The two configs must agree, or the CSP blocks the media.

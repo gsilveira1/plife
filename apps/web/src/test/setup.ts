@@ -27,6 +27,12 @@ afterEach(() => {
   cleanup();
 });
 
+// jsdom does not implement media playback. The video components call `play()` to read the autoplay result.
+if (typeof HTMLMediaElement !== 'undefined') {
+  HTMLMediaElement.prototype.play = () => Promise.resolve();
+  HTMLMediaElement.prototype.pause = () => undefined;
+}
+
 // axe-core probes the canvas; jsdom has none. A silent stub keeps the test output clean.
 if (typeof HTMLCanvasElement !== 'undefined') {
   HTMLCanvasElement.prototype.getContext = (() =>

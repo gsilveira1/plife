@@ -1,5 +1,5 @@
 import type { ExerciseMedia, ExerciseMediaListResponse } from '@personallife/contracts';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders.tsx';
@@ -159,6 +159,36 @@ describe('MediaManager: list and status', () => {
     expect(after).toBe(reads);
   });
 
+  it('announces the change of an item to "Pronta" or "Falhou" one time in a polite region (R-W5)', async () => {
+    const image = trainerMedia(imageMedia('a', { position: 0 }));
+    const video = trainerMedia(videoMedia('v', { position: 1 }));
+    const processing = (item: ExerciseMedia) =>
+      ({ ...item, status: 'PROCESSING', variants: null }) as ExerciseMedia;
+    lists = [
+      listOf([processing(image), processing(video)]),
+      listOf([image, processing(video)]),
+      listOf([
+        image,
+        { ...video, status: 'FAILED', variants: null, failReason: 'TOO_LONG' } as ExerciseMedia,
+      ]),
+    ];
+    scriptGets();
+    renderManager();
+    await screen.findAllByText('Processando…');
+    const region = () =>
+      screen
+        .getAllByRole('status')
+        .find((element) => element.hasAttribute('data-media-processing-status'))!;
+    expect(region()).toHaveTextContent('');
+    await waitFor(() => expect(region()).toHaveTextContent('Mídia 1 pronta.'), { timeout: 2000 });
+    await waitFor(
+      () =>
+        expect(region()).toHaveTextContent('Mídia 2 falhou: O vídeo é mais longo que 60 segundos.'),
+      { timeout: 2000 },
+    );
+    expect(region()).not.toHaveTextContent('Mídia 1 pronta.');
+  });
+
   it('shows the list without write controls for a user without the permission', async () => {
     lists = [listOf([trainerMedia(imageMedia('a'))])];
     scriptGets();
@@ -184,6 +214,56 @@ describe('MediaManager: upload', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
     expect(rights()).toHaveFocus();
     expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('moves the focus to the rights checkbox after its error renders, and keeps the picked file (R-W9)', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    const states: Array<string | null> = [];
+    rights().addEventListener('focus', () => states.push(rights().getAttribute('aria-invalid')));
+    await userEvent.upload(fileInput(), file('agacho.jpg', 'image/jpeg', 2000));
+    // The checkbox got the focus after its error state rendered. (user-event then gives the focus back
+    // to the file input, as for a closed file dialog; a browser closes the dialog before `change`.)
+    await waitFor(() => expect(states).toEqual(['true']));
+    expect(rights()).toHaveAccessibleDescription(
+      'Confirme que você tem o direito de usar a mídia.',
+    );
+    expect(
+      screen.getByText('O arquivo agacho.jpg será enviado quando você confirmar.'),
+    ).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+    // The trainer does not pick the file again: the check of the box sends it.
+    await userEvent.click(rights());
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(
+        `${BASE}/uploads`,
+        expect.objectContaining({ sizeBytes: 2000 }),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('moves the focus to the YouTube input when the link is not valid (R-W9)', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.type(screen.getByLabelText('Link do YouTube'), 'https://vimeo.com/1');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
+    const input = screen.getByLabelText('Link do YouTube');
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('asks for a caption or the steps for a video, the text alternative of a video without sound (R-W13)', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    expect(
+      screen.getByText(
+        'Os vídeos não têm som. Escreva uma legenda ou preencha o passo a passo do exercício.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('checks the type, the size, and the duration of the file before the upload (RN40)', async () => {
@@ -254,6 +334,56 @@ describe('MediaManager: upload', () => {
     await waitFor(() => expect(http.get.mock.calls.length).toBeGreaterThan(before));
   });
 
+  it('announces only the start of an upload and shows the percent in a progress bar (R-W8)', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    const xhr = fakeXhr();
+    xhr.send.mockImplementation(() => undefined);
+    renderManager({
+      uploadDeps: { xhr: () => xhr as unknown as XMLHttpRequest, probeDuration: async () => 20 },
+    });
+    await screen.findByText('Nenhuma mídia ainda.');
+    const region = document.querySelector('[data-upload-status]')!;
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toBeEmptyDOMElement();
+    await userEvent.click(rights());
+    await userEvent.upload(fileInput(), file('agacho.jpg', 'image/jpeg', 2000));
+    await waitFor(() => expect(xhr.send).toHaveBeenCalled());
+    expect(region).toHaveTextContent('Enviando agacho.jpg.');
+    act(() =>
+      xhr.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 } as ProgressEvent),
+    );
+    const bar = screen.getByRole('progressbar', { name: 'Progresso do envio de agacho.jpg' });
+    expect(bar).toHaveAttribute('aria-valuetext', '50%');
+    expect(bar.closest('[role="status"]')).toBeNull();
+    expect(region).toHaveTextContent('Enviando agacho.jpg.');
+    act(() => xhr.onload?.());
+    // The end goes to the toast region (R-W10), so this region is empty again.
+    await waitFor(() => expect(region).toBeEmptyDOMElement());
+  });
+
+  it('shows a distinct text for MEDIA_LIMIT_REACHED with reason IN_FLIGHT (too many items in processing)', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    http.post.mockRejectedValueOnce(
+      new HttpError({
+        type: 'about:blank',
+        title: 'x',
+        status: 409,
+        code: 'MEDIA_LIMIT_REACHED',
+        reason: 'IN_FLIGHT',
+      }),
+    );
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Aguarde o processamento das mídias enviadas antes de enviar outras.',
+    );
+    expect(alert).not.toHaveTextContent('Este exercício já tem 6 mídias.');
+  });
+
   it('shows the pt-BR text of STORAGE_QUOTA_EXCEEDED and MEDIA_LIMIT_REACHED', async () => {
     renderManager();
     await screen.findByText('Nenhuma mídia ainda.');
@@ -278,6 +408,76 @@ describe('MediaManager: upload', () => {
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Este exercício já tem 6 mídias.'),
     );
+  });
+});
+
+describe('MediaManager: failed upload and poll limit (R-A3)', () => {
+  const failingXhr = () => {
+    const xhr = fakeXhr(500);
+    return () => xhr as unknown as XMLHttpRequest;
+  };
+
+  it('deletes the PENDING item when the PUT fails and shows the error', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    http.delete.mockResolvedValue(undefined);
+    renderManager({ uploadDeps: { xhr: failingXhr(), probeDuration: async () => 20 } });
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'O armazenamento recusou o arquivo. Tente novamente.',
+    );
+    expect(http.delete).toHaveBeenCalledWith(`${BASE}/${uploadTarget.mediaId}`);
+    expect(http.post).not.toHaveBeenCalledWith(`${BASE}/${uploadTarget.mediaId}/complete`);
+  });
+
+  it('reports a failed delete to the telemetry and keeps the upload error', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    http.delete.mockRejectedValue(new Error('network down'));
+    const trackError = vi.spyOn(container.telemetry, 'trackError');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    renderManager({ uploadDeps: { xhr: failingXhr(), probeDuration: async () => 20 } });
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'O armazenamento recusou o arquivo. Tente novamente.',
+    );
+    expect(trackError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ component: 'MediaManager.discardPending' }),
+    );
+    warn.mockRestore();
+  });
+
+  it('stops the status poll after the maximum time, shows a message, and polls again on request', async () => {
+    const processing = trainerMedia(imageMedia('a'), { status: 'PROCESSING', variants: null });
+    lists = [listOf([processing])];
+    scriptGets();
+    renderManager({ pollMs: 20, pollMaxMs: 150 });
+    const reads = () =>
+      http.get.mock.calls.filter(([path]) => String(path).endsWith('/media')).length;
+    expect(
+      await screen.findByText(
+        'O processamento está demorando mais que o normal. Verifique de novo mais tarde.',
+        {},
+        { timeout: 2000 },
+      ),
+    ).toBeInTheDocument();
+    const stopped = reads();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(reads()).toBe(stopped);
+    await userEvent.click(screen.getByRole('button', { name: 'Verificar de novo' }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(stopped + 1));
+    expect(
+      screen.queryByText(
+        'O processamento está demorando mais que o normal. Verifique de novo mais tarde.',
+      ),
+    ).toBeNull();
   });
 });
 
@@ -328,6 +528,34 @@ describe('MediaManager: YouTube, reorder, and remove', () => {
     expect(await screen.findByText('Mídia movida para a posição 2.')).toBeInTheDocument();
   });
 
+  it('keeps the focus on the moved item after a keyboard move (R-W4)', async () => {
+    const a = trainerMedia(imageMedia('a', { position: 0 }));
+    const b = trainerMedia(imageMedia('b', { position: 1 }));
+    const c = trainerMedia(imageMedia('c', { position: 2 }));
+    lists = [listOf([a, b, c])];
+    scriptGets();
+    // The server keeps the order of the request.
+    http.put.mockImplementation(async (_path: string, body: { ids: string[] }) => {
+      const byId = new Map([a, b, c].map((item) => [item.id, item]));
+      lists = [listOf(body.ids.map((id, position) => ({ ...byId.get(id)!, position })))];
+    });
+    renderManager();
+    await screen.findByRole('list');
+    const row = (id: string) => document.querySelector(`[data-media-id="${id}"]`)!;
+    // Down from position 1: the item is at position 2, and its down button stays enabled.
+    await userEvent.click(screen.getByRole('button', { name: 'Mover mídia 1 para baixo' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Mover mídia 2 para baixo' })).toHaveFocus(),
+    );
+    expect(row(a.id)).toContainElement(document.activeElement as HTMLElement);
+    // Down again: the item is last, its down button is disabled, so the focus goes to its up button.
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Mover mídia 3 para cima' })).toHaveFocus(),
+    );
+    expect(row(a.id)).toContainElement(document.activeElement as HTMLElement);
+  });
+
   it('reorders with drag and drop', async () => {
     const a = trainerMedia(imageMedia('a', { position: 0 }));
     const b = trainerMedia(imageMedia('b', { position: 1 }));
@@ -358,6 +586,43 @@ describe('MediaManager: YouTube, reorder, and remove', () => {
       expect(container.uiStore.getState().toasts.map((t) => t.message)).toContain(
         'Mídia removida.',
       ),
+    );
+    // R-W10: the toast region announces the result. The status region of the section does not repeat it.
+    for (const region of screen.getAllByRole('status')) {
+      expect(region).not.toHaveTextContent('Mídia removida.');
+    }
+  });
+});
+
+describe('MediaManager: focus of the remove confirmation (R-W11)', () => {
+  it('moves the focus into the confirmation, back to "×" on cancel, and to the next row after a remove', async () => {
+    const a = trainerMedia(imageMedia('a', { position: 0 }));
+    const b = trainerMedia(imageMedia('b', { position: 1 }));
+    lists = [listOf([a, b])];
+    scriptGets();
+    http.delete.mockImplementation(async () => {
+      lists = [listOf([{ ...b, position: 0 }])];
+    });
+    renderManager();
+    const removeFirst = await screen.findByRole('button', { name: 'Remover mídia 1' });
+    await userEvent.click(removeFirst);
+    const group = screen.getByRole('group', { name: 'Remover esta mídia?' });
+    await waitFor(() =>
+      expect(within(group).getByRole('button', { name: 'Cancelar' })).toHaveFocus(),
+    );
+    await userEvent.click(within(group).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Remover mídia 1' })).toHaveFocus(),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Remover mídia 1' }));
+    await userEvent.click(
+      within(screen.getByRole('group', { name: 'Remover esta mídia?' })).getByRole('button', {
+        name: 'Remover',
+      }),
+    );
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    await waitFor(() =>
+      expect(document.activeElement?.closest(`[data-media-id="${b.id}"]`)).not.toBeNull(),
     );
   });
 });

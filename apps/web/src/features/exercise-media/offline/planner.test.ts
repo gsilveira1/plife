@@ -104,6 +104,7 @@ describe('planPredownload', () => {
       variantUrl('d', 'poster'),
     ]);
     expect(plan.skipped.map((a) => a.url)).toEqual([variantUrl('d', 'video')]);
+    expect(plan.overBudget).toEqual([]);
   });
 
   it('takes the other videos on a fast connection that is not metered', () => {
@@ -134,6 +135,27 @@ describe('planPredownload', () => {
     expect(urls(large)).toContain(variantUrl('c', 'video'));
     expect(urls(large)).not.toContain(variantUrl('d', 'video'));
     expect(large.totalBytes).toBeGreaterThanOrEqual(SMALL_TOTAL_BYTES);
+  });
+
+  it('without the API (iPhone), counts only the videos for the 50 MB rule, not the images (R-W14)', () => {
+    const heavyImages: PlannerSheet = {
+      ...sheet(4 * MB),
+      exercises: sheet(4 * MB).exercises.map((exercise) => ({
+        ...exercise,
+        media: exercise.media.map((item) =>
+          item.kind === 'IMAGE'
+            ? imageMedia(
+                exercise.id === 'squat' ? 'a' : 'b',
+                { id: item.id, position: item.position },
+                { thumb: MB, full: 40 * MB },
+              )
+            : item,
+        ),
+      })),
+    };
+    const plan = planPredownload(heavyImages, { workoutOfDayId: W_A, connection: NO_API });
+    expect(plan.totalBytes).toBeGreaterThanOrEqual(SMALL_TOTAL_BYTES);
+    expect(urls(plan)).toContain(variantUrl('d', 'video'));
   });
 
   it('takes all videos with "Baixar tudo agora", whatever the connection', () => {
@@ -172,6 +194,8 @@ describe('planPredownload', () => {
     expect(used).toBeLessThanOrEqual(5 * MB);
     expect(urls(plan)).toContain(variantUrl('c', 'video'));
     expect(plan.skipped.map((a) => a.url)).toEqual([variantUrl('d', 'video')]);
+    // R-W6: the plan tells the files over the budget from the optional videos.
+    expect(plan.overBudget.map((a) => a.url)).toEqual([variantUrl('d', 'video')]);
     // The skipped files still belong to the sheet: the cache cleanup keeps them.
     expect(plan.sheetUrls.has(variantUrl('d', 'video'))).toBe(true);
   });
@@ -181,7 +205,13 @@ describe('planPredownload', () => {
       { workouts: [{ id: W_A, order: 0, items: [] }], exercises: [] },
       { workoutOfDayId: W_A, connection: WIFI },
     );
-    expect(plan).toEqual({ assets: [], skipped: [], sheetUrls: new Set(), totalBytes: 0 });
+    expect(plan).toEqual({
+      assets: [],
+      skipped: [],
+      overBudget: [],
+      sheetUrls: new Set(),
+      totalBytes: 0,
+    });
   });
 });
 

@@ -36,8 +36,11 @@ export function useMediaActions({ api, exerciseId, xhr }: MediaActionsOptions) {
     if (api.storage) void queryClient.invalidateQueries({ queryKey: mediaKeys.storage });
   };
 
+  /**
+   * R-W10: the toast region is a polite live region, so it is the only channel of the result. The status
+   * region of the section announces only the moves, which have no toast.
+   */
   const notify = (message: string, tone: 'success' | 'error') => {
-    setAnnouncement(message);
     getContainer().uiStore.getState().pushToast(message, tone);
   };
 
@@ -85,7 +88,15 @@ export function useMediaActions({ api, exerciseId, xhr }: MediaActionsOptions) {
   /** Rejects on failure: the uploader shows the error next to the drop zone. */
   const upload = async (file: File, caption: string, onProgress: (percent: number) => void) => {
     try {
-      await uploadExerciseMedia(api, exerciseId, file, { caption, onProgress, xhr });
+      await uploadExerciseMedia(api, exerciseId, file, {
+        caption,
+        onProgress,
+        xhr,
+        onDiscardError: (error) =>
+          getContainer().telemetry.trackError(error, {
+            component: 'MediaManager.discardPending',
+          }),
+      });
       notify(t('media.uploaded'), 'success');
     } finally {
       refresh();

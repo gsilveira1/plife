@@ -10,6 +10,8 @@ export interface HowToExercise {
   name: string;
   instructions: readonly string[];
   media: readonly DisplayMedia[];
+  /** The fallback icon of a media file that does not load highlights this region (section 15.5). */
+  primaryMuscles?: readonly string[] | null;
 }
 
 export interface HowToSheetProps {
@@ -22,33 +24,11 @@ export interface HowToSheetProps {
 
 const REPDB_URL = 'https://repdb.co';
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, video[controls], [tabindex]:not([tabindex="-1"])';
-
-/** Keeps the Tab key inside `container`: the last control goes to the first, and back. */
-export function trapTab(
-  event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>,
-  container: HTMLElement,
-): void {
-  if (event.key !== 'Tab') return;
-  const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (element) => !element.closest('[hidden]'),
-  );
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (!first || !last) {
-    event.preventDefault();
-    return;
-  }
-  const active = document.activeElement;
-  if (event.shiftKey && (active === first || !container.contains(active))) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && (active === last || !container.contains(active))) {
-    event.preventDefault();
-    first.focus();
-  }
-}
+/**
+ * R-W2 (WCAG 2.4.11): while the sheet is open, the browser keeps a focused control of the page above the
+ * sheet when it scrolls the control into view. The sheet covers at most 60 % of the screen.
+ */
+const SHEET_SCROLL_PADDING = '60dvh';
 
 function Credit({ text }: { text: string }) {
   if (text !== REPDB_ATTRIBUTION) return <span>{text}</span>;
@@ -59,7 +39,8 @@ function Credit({ text }: { text: string }) {
       rel="noopener noreferrer"
       className="font-medium text-text-muted underline"
     >
-      {text}
+      {/* R-W16: the link opens a new window. The credit text itself stays in English (license term 2). */}
+      {text} <span className="sr-only">{t('media.opensNewWindow')}</span>
     </a>
   );
 }
@@ -68,37 +49,50 @@ function Credit({ text }: { text: string }) {
  * "Como fazer" bottom sheet (section 15.4): the media in focus, the steps, the note of the trainer, and the
  * credit of the platform media. It does not block the session: it has no backdrop, it covers at most 60 %
  * of the screen, and the page behind it stays usable (the rest timer and the set buttons).
- * Keyboard: the focus moves into the sheet, Tab stays inside, Escape closes, and the focus goes back to
- * the control that opened it.
+ * Keyboard (R-W2): the sheet is not modal, so Tab does not stay inside it and the set buttons stay
+ * reachable. The focus moves to the close button on open. Escape closes the sheet when the focus is in
+ * the sheet or on the control that opened it. On close, the focus goes back to that control.
  */
 export function HowToSheet({ exercise, notes, onClose }: HowToSheetProps) {
   const titleId = useId();
   const sheetRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const open = exercise !== null;
 
   useEffect(() => {
     if (!open) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    openerRef.current = opener;
+    const sheet = sheetRef.current;
     closeRef.current?.focus();
+    const root = document.documentElement;
+    const previousPadding = root.style.scrollPaddingBottom;
+    root.style.scrollPaddingBottom = SHEET_SCROLL_PADDING;
     return () => {
-      if (opener?.isConnected) opener.focus();
+      root.style.scrollPaddingBottom = previousPadding;
+      openerRef.current = null;
+      // Give the focus back only when it was in the sheet (now removed, so on body). A user who works
+      // on the page behind the sheet keeps the focus there.
+      const now = document.activeElement;
+      const lost = now === null || now === document.body || sheet?.contains(now);
+      if (lost && opener?.isConnected) opener.focus();
     };
   }, [open]);
 
   useEffect(() => {
-    const sheet = sheetRef.current;
-    if (!open || !sheet) return;
+    if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-      trapTab(event, sheet);
+      if (event.key !== 'Escape') return;
+      const active = document.activeElement;
+      const inSheet = sheetRef.current?.contains(active) ?? false;
+      if (!inSheet && (active === null || active !== openerRef.current)) return;
+      event.stopPropagation();
+      onClose();
     };
-    sheet.addEventListener('keydown', onKeyDown);
-    return () => sheet.removeEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
   if (!exercise) return null;
@@ -129,7 +123,12 @@ export function HowToSheet({ exercise, notes, onClose }: HowToSheetProps) {
         </button>
       </header>
       <div className="flex flex-col gap-4 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <MediaViewer key={exercise.id} media={exercise.media} exerciseName={exercise.name} />
+        <MediaViewer
+          key={exercise.id}
+          media={exercise.media}
+          exerciseName={exercise.name}
+          primaryMuscles={exercise.primaryMuscles}
+        />
         {exercise.instructions.length > 0 && (
           <section aria-labelledby={`${titleId}-steps`}>
             <h3 id={`${titleId}-steps`} className="mb-1 font-semibold">

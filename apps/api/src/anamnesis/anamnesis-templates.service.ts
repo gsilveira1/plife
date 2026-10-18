@@ -5,8 +5,9 @@ import type {
   SaveTemplateRequest,
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
+import { tenantOf } from '../authz/principal';
 import type { UserPrincipal } from '../authz/principal';
-import { ForbiddenError, NotFoundError, ValidationError } from '../common/errors/domain-error';
+import { NotFoundError, ValidationError } from '../common/errors/domain-error';
 import type { AnamnesisTemplate, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
@@ -23,7 +24,7 @@ export class AnamnesisTemplatesService {
 
   /** The latest version of each name: platform names and tenant names are listed apart. */
   async list(user: UserPrincipal): Promise<AnamnesisTemplateList> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const rows = await db.anamnesisTemplate.findMany({
       orderBy: [{ name: 'asc' }, { version: 'desc' }],
     });
@@ -39,7 +40,7 @@ export class AnamnesisTemplatesService {
   }
 
   async get(user: UserPrincipal, id: string): Promise<AnamnesisTemplateDto> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const row = await db.anamnesisTemplate.findUnique({ where: { id } });
     if (!row) throw new NotFoundError('Template not found');
     return toTemplateDto(row);
@@ -51,7 +52,7 @@ export class AnamnesisTemplatesService {
    * under the name of the body.
    */
   async save(user: UserPrincipal, input: SaveTemplateRequest): Promise<AnamnesisTemplateDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const issues = validateTemplateSchema(input.schema);
     if (issues.length > 0)
@@ -119,10 +120,5 @@ export class AnamnesisTemplatesService {
     });
     if (!platformRow) throw new NotFoundError('No anamnesis template is available');
     return platformRow;
-  }
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
   }
 }

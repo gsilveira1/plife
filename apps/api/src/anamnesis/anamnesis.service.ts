@@ -11,6 +11,7 @@ import type {
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { findClientOrThrow } from '../clients/client-lookup';
 import { Clock } from '../common/clock';
@@ -74,7 +75,7 @@ export class AnamnesisService {
     clientId: string,
     input: RequestAnamnesisRequest,
   ): Promise<AnamnesisRequestCreated> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
@@ -137,7 +138,7 @@ export class AnamnesisService {
     clientId: string,
     query: ListAnamnesesQuery,
   ): Promise<AnamnesisPage> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
@@ -154,7 +155,7 @@ export class AnamnesisService {
 
   /** Trainer read with the decrypted answers. Writes the `anamnesis.read` audit row in the same request (section 9). */
   async detail(user: UserPrincipal, anamnesisId: string): Promise<AnamnesisDetail> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const row = await db.anamnesis.findUnique({
       where: { id: anamnesisId },
@@ -339,10 +340,5 @@ export class AnamnesisService {
     // RN16: the link reaches only its own object.
     if (!row || row.clientId !== principal.clientId) throw new NotFoundError('Anamnesis not found');
     return row;
-  }
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
   }
 }

@@ -18,9 +18,10 @@ import type {
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { findClientOrThrow } from '../clients/client-lookup';
-import { ForbiddenError, NotFoundError, ValidationError } from '../common/errors/domain-error';
+import { NotFoundError, ValidationError } from '../common/errors/domain-error';
 import { keysetPage } from '../common/pagination/keyset-cursor';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import type { Prisma } from '../generated/prisma/client';
@@ -59,7 +60,7 @@ export class AssessmentsService {
     clientId: string,
     input: CreateSkinfoldAssessmentRequest,
   ): Promise<AssessmentDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
@@ -142,7 +143,7 @@ export class AssessmentsService {
     clientId: string,
     input: CreatePostureAssessmentRequest,
   ): Promise<AssessmentDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
@@ -195,7 +196,7 @@ export class AssessmentsService {
     clientId: string,
     query: ListAssessmentsQuery,
   ): Promise<AssessmentPage> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
@@ -232,7 +233,7 @@ export class AssessmentsService {
 
   /** Hard delete with the audit row `assessment.delete`. The stored photos are removed best-effort after the commit. */
   async remove(user: UserPrincipal, assessmentId: string): Promise<void> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const { row, client } = await this.requireAssessment(user, assessmentId);
     this.policies.requireClientWrite(user, client);
     const db = this.prisma.forTenant(tenantId);
@@ -246,7 +247,7 @@ export class AssessmentsService {
   }
 
   async evolution(user: UserPrincipal, clientId: string): Promise<SkinfoldEvolution> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
@@ -304,13 +305,8 @@ export class AssessmentsService {
     );
   }
 
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
-  }
-
   private async requireAssessment(user: UserPrincipal, assessmentId: string) {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const row = await db.assessment.findUnique({
       where: { id: assessmentId },
       include: { ...DETAIL, client: { select: { trainerId: true, deletedAt: true } } },

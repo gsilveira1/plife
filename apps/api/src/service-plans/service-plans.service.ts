@@ -7,6 +7,7 @@ import type {
   UpdateServicePlanRequest,
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
+import { tenantOf } from '../authz/principal';
 import type { UserPrincipal } from '../authz/principal';
 import { ConflictError, NotFoundError } from '../common/errors/domain-error';
 import { NAME_ID_CURSOR, keysetPage } from '../common/pagination/keyset-cursor';
@@ -17,7 +18,7 @@ import { getLogger } from '../telemetry/logger';
 import { toServicePlanDto } from './service-plans.mapper';
 import { ServicePlansRepository } from './service-plans.repository';
 import type { ServicePlanChanges } from './service-plans.repository';
-import { countDbConflict, isForeignKeyViolation, isUniqueViolation, tenantOf } from './support';
+import { countDbConflict, isForeignKeyViolation, isUniqueViolation } from './support';
 
 const NAME_TAKEN = 'A service plan with this name exists in the tenant';
 const IN_USE = 'A client plan uses this service plan. Deactivate the plan instead.';

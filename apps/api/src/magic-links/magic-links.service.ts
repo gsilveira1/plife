@@ -9,6 +9,7 @@ import type {
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { PIN_LOCK_POLICY, isLocked, retryAfterSeconds } from '../common/attempt-lock';
 import { Clock } from '../common/clock';
@@ -67,7 +68,7 @@ export class MagicLinksService {
 
   /** Creates or regenerates the CLIENT link (RN17, RN18): the previous valid link is revoked in the same transaction. */
   async createClientLink(user: UserPrincipal, clientId: string): Promise<LinkCreated> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
@@ -97,7 +98,7 @@ export class MagicLinksService {
   }
 
   async revoke(user: UserPrincipal, linkId: string): Promise<void> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const link = await db.magicLink.findUnique({
       where: { id: linkId },
@@ -126,7 +127,7 @@ export class MagicLinksService {
 
   /** Sets the PIN of the client (RN14): argon2id, counters reset, every valid link gets a new version (sessions end). */
   async setPin(user: UserPrincipal, clientId: string, pin: string): Promise<void> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
@@ -466,11 +467,6 @@ export class MagicLinksService {
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
-  }
 
   private assertLinkUsable(link: MagicLink, client: Client, now: Date): void {
     if (link.revokedAt) throw new DomainError('LINK_REVOKED', 410, 'Link was revoked');

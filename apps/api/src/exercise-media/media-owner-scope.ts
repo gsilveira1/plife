@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { MediaOwner } from '@personallife/contracts';
+import { tenantOf } from '../authz/principal';
 import type { UserPrincipal } from '../authz/principal';
-import { ForbiddenError } from '../common/errors/domain-error';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 
@@ -28,8 +28,7 @@ export class TenantMediaScopes {
   constructor(private readonly prisma: PrismaService) {}
 
   forUser(user: UserPrincipal): MediaOwnerScope {
-    const tenantId = user.tenantId;
-    if (!tenantId) throw new ForbiddenError('No active tenant');
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     return {
       owner: 'TENANT',

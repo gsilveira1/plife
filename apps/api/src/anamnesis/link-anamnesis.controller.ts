@@ -2,15 +2,11 @@ import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { LinkAnamnesisView } from '@personallife/contracts';
 import { RequireLinkScope } from '../authz/decorators';
-import type { LinkPrincipal, RequestWithPrincipal } from '../authz/principal';
+import { linkOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { LinkAnamnesisViewDto, ProblemDetailsDto } from '../common/response-dtos';
 import { AnamnesisService } from './anamnesis.service';
 import { SubmitAnamnesisDto } from './dto';
-
-function linkOf(request: RequestWithPrincipal): LinkPrincipal {
-  if (request.principal?.kind !== 'link') throw new Error('Link principal expected');
-  return request.principal;
-}
 
 /** Client page routes of the anamnesis link (RN19). The body limit of 1 MB is set in `bootstrap.ts`. */
 @ApiTags('link')

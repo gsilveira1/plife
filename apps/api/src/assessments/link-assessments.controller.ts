@@ -2,15 +2,11 @@ import { Controller, Get, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { LinkAssessmentsResponse, SkinfoldEvolution } from '@personallife/contracts';
 import { RequireLinkScope } from '../authz/decorators';
-import type { LinkPrincipal, RequestWithPrincipal } from '../authz/principal';
+import { linkOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import { AssessmentsService } from './assessments.service';
 import { LinkAssessmentsResponseDto, SkinfoldEvolutionDto } from './dto';
-
-function linkOf(request: RequestWithPrincipal): LinkPrincipal {
-  if (request.principal?.kind !== 'link') throw new Error('Link principal expected');
-  return request.principal;
-}
 
 /** Client page: the "Avaliações" tab (RN35). The `MagicLinkGuard` authenticates through the global guard. */
 @ApiTags('link')

@@ -16,16 +16,12 @@ import type {
   TrainingSession,
 } from '@personallife/contracts';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { findClientOrThrow } from '../clients/client-lookup';
 import { Clock } from '../common/clock';
 import { PlatformConfigService } from '../common/platform-config.service';
-import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  ValidationError,
-} from '../common/errors/domain-error';
+import { ConflictError, NotFoundError, ValidationError } from '../common/errors/domain-error';
 import { keysetPage } from '../common/pagination/keyset-cursor';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
@@ -195,7 +191,7 @@ export class TrainingLogsService {
     clientId: string,
     input: StartSessionRequest,
   ): Promise<StartResult> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const client = await findClientOrThrow(db, clientId);
     // S8: a new session is a write on the client. Thus the write policy applies.
     this.policies.requireClientWrite(user, client);
@@ -213,7 +209,7 @@ export class TrainingLogsService {
     clientId: string,
     query: ListSessionsQuery,
   ): Promise<SessionPage> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const where: Prisma.TrainingSessionWhereInput = { clientId };
@@ -233,7 +229,7 @@ export class TrainingLogsService {
     clientId: string,
     query: ProgressQuery,
   ): Promise<ProgressResponse> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const from = query.from ? new Date(query.from) : null;
@@ -262,7 +258,7 @@ export class TrainingLogsService {
    * relation filters instead of `IN` lists, and a database limit on the list of inactive clients.
    */
   async dashboard(user: UserPrincipal): Promise<TrainerDashboard> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const now = this.clock.now();
     const trainerId = this.policies.has(user, 'client:read:tenant') ? null : user.userId;
@@ -561,10 +557,5 @@ export class TrainingLogsService {
       done: set.done,
       loggedAt: new Date(set.loggedAt),
     };
-  }
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
   }
 }

@@ -1,5 +1,6 @@
 import type { LinkScope, LinkType } from '@personallife/contracts';
 import type { Request } from 'express';
+import { ForbiddenError } from '../common/errors/domain-error';
 
 /** Authenticated admin or trainer (JWT). */
 export interface UserPrincipal {
@@ -35,6 +36,27 @@ export type Principal = UserPrincipal | LinkPrincipal;
 export interface RequestWithPrincipal extends Request {
   id?: string;
   principal?: Principal;
+}
+
+/**
+ * The user of a `@RequirePermission` route (finding A10: one copy for all the controllers). The global guard
+ * lets only a user principal reach the route, so another principal is a defect of the code (500).
+ */
+export function userOf(request: RequestWithPrincipal): UserPrincipal {
+  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
+  return request.principal;
+}
+
+/** The link session of a `@RequireLinkScope` route. The guard lets only a link principal reach the route. */
+export function linkOf(request: RequestWithPrincipal): LinkPrincipal {
+  if (request.principal?.kind !== 'link') throw new Error('Link principal expected');
+  return request.principal;
+}
+
+/** The active tenant of the user. A platform user outside an impersonation has none (403). */
+export function tenantOf(user: UserPrincipal): string {
+  if (!user.tenantId) throw new ForbiddenError('No active tenant');
+  return user.tenantId;
 }
 
 export function actorOf(principal: Principal | undefined): {

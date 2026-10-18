@@ -9,6 +9,7 @@ import type {
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { UserPrincipal } from '../authz/principal';
 import { findClientRefOrThrow } from '../clients/client-lookup';
 import type { ClientRef } from '../clients/client-lookup';
@@ -65,7 +66,7 @@ export class WorkoutSheetsService {
     clientId: string,
     query: { status?: SheetDto['status']; cursor?: string; limit: number },
   ): Promise<SheetPage> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const client = await findClientRefOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const page = await this.repository.list(db, { ...query, clientId });
@@ -74,7 +75,7 @@ export class WorkoutSheetsService {
 
   /** Every sheet the user can read: all of the tenant with `client:read:tenant`, else of the own clients. */
   async listAll(user: UserPrincipal, query: ListAllSheetsQuery): Promise<SheetPage> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const tenantWide = this.policies.has(user, 'client:read:tenant');
     const page = await this.repository.list(db, {
       ...query,
@@ -84,13 +85,13 @@ export class WorkoutSheetsService {
   }
 
   async get(user: UserPrincipal, sheetId: string): Promise<SheetDto> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const { sheet } = await this.requireReadable(db, user, sheetId);
     return toSheetDto(sheet);
   }
 
   async getFull(user: UserPrincipal, sheetId: string): Promise<SheetWithExercises> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const { sheet } = await this.requireReadable(db, user, sheetId);
     const ids = exerciseIdsOf(sheet);
     const rows = ids.length > 0 ? await db.exercise.findMany({ where: { id: { in: ids } } }) : [];
@@ -109,7 +110,7 @@ export class WorkoutSheetsService {
     clientId: string,
     input: CreateSheetRequest,
   ): Promise<SheetDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientRefOrThrow(db, clientId);
     this.requireClientWrite(user, client);
@@ -133,7 +134,7 @@ export class WorkoutSheetsService {
    * An ARCHIVED sheet is read only (RN11, 409 `SHEET_READ_ONLY`).
    */
   async update(user: UserPrincipal, sheetId: string, input: UpdateSheetRequest): Promise<SheetDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const { sheet } = await this.requireWritable(db, user, sheetId);
     if (sheet.status === 'ARCHIVED')
@@ -172,7 +173,7 @@ export class WorkoutSheetsService {
    * barrier: its violation answers 409.
    */
   async activate(user: UserPrincipal, sheetId: string): Promise<SheetDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const { sheet } = await this.requireWritable(db, user, sheetId);
     this.policies.require(user, 'sheet:activate');
@@ -229,7 +230,7 @@ export class WorkoutSheetsService {
 
   /** Archives an ACTIVE sheet. The client then has no active sheet (RN18 empty state). */
   async archive(user: UserPrincipal, sheetId: string): Promise<SheetDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const { sheet } = await this.requireWritable(db, user, sheetId);
     this.policies.require(user, 'sheet:activate');
@@ -263,7 +264,7 @@ export class WorkoutSheetsService {
     sheetId: string,
     targetClientId?: string,
   ): Promise<SheetDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const { sheet, client } = await this.requireReadable(db, user, sheetId);
     const target =
@@ -300,7 +301,7 @@ export class WorkoutSheetsService {
 
   /** Only a DRAFT can be deleted (hard delete, cascade). ACTIVE and ARCHIVED sheets are history. */
   async remove(user: UserPrincipal, sheetId: string): Promise<void> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const { sheet } = await this.requireWritable(db, user, sheetId);
     if (sheet.status === 'ARCHIVED')
@@ -324,11 +325,6 @@ export class WorkoutSheetsService {
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
-  }
 
   private requireClientWrite(user: UserPrincipal, client: ClientRef): void {
     if (!this.policies.canManageOwned(user, client, 'client:read:tenant'))

@@ -17,7 +17,8 @@ import type {
   TokenResponse,
 } from '@personallife/contracts';
 import type { Request, Response } from 'express';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { Authenticated } from '../common/decorators/authenticated.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import {
@@ -44,12 +45,6 @@ import {
 function cookieOf(request: Request): string | undefined {
   const cookies = (request as Request & { cookies?: Record<string, string> }).cookies;
   return cookies?.[REFRESH_COOKIE];
-}
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  const principal = request.principal;
-  if (principal?.kind !== 'user') throw new Error('User principal expected');
-  return principal;
 }
 
 @ApiTags('auth')

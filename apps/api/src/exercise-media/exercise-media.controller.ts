@@ -27,7 +27,8 @@ import type {
   TenantStorageUsage,
 } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import { MediaUploadThrottle } from '../common/media-upload-throttle.guard';
 import {
@@ -43,11 +44,6 @@ import { MediaFeature } from '../media/media-feature.guard';
 import { ExerciseMediaService } from './exercise-media.service';
 import { TenantMediaScopes } from './media-owner-scope';
 import type { MediaOwnerScope } from './media-owner-scope';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 /** Documented error answers of the media routes (RFC 9457 Problem Details). */
 const ERRORS = {

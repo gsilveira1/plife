@@ -6,6 +6,7 @@ import type {
   SaveExerciseRequest,
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
+import { tenantOf } from '../authz/principal';
 import type { UserPrincipal } from '../authz/principal';
 import {
   ConflictError,
@@ -34,25 +35,25 @@ export class ExercisesService {
   ) {}
 
   async list(user: UserPrincipal, query: ListExercisesQuery): Promise<ExercisePage> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const page = await this.repository.list(this.prisma.forTenant(tenantId), tenantId, query);
     return { items: page.rows.map(toExerciseDto), nextCursor: page.nextCursor };
   }
 
   async get(user: UserPrincipal, id: string): Promise<ExerciseDto> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     return toExerciseDto(await this.requireRow(db, id));
   }
 
   async create(user: UserPrincipal, input: SaveExerciseRequest): Promise<ExerciseDto> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const row = await this.repository.create(this.prisma.forTenant(tenantId), input);
     this.logger.info({ tenantId, exerciseId: row.id }, 'tenant exercise created');
     return toExerciseDto(row);
   }
 
   async update(user: UserPrincipal, id: string, input: SaveExerciseRequest): Promise<ExerciseDto> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
+    const db = this.prisma.forTenant(tenantOf(user));
     const row = await this.requireRow(db, id);
     this.requireTenantRow(row);
     return toExerciseDto(await this.repository.update(db, id, input));
@@ -63,7 +64,7 @@ export class ExercisesService {
    * A sheet item that references the exercise blocks the action (409).
    */
   async remove(user: UserPrincipal, id: string): Promise<void> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const row = await this.requireRow(db, id);
     this.requireTenantRow(row);
@@ -102,11 +103,6 @@ export class ExercisesService {
     }
     if (errors.length > 0) throw new ValidationError('Unknown or inactive exercise', errors);
     return byId;
-  }
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
   }
 
   private async requireRow(db: TenantTx, id: string): Promise<Exercise> {

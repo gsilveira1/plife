@@ -1,12 +1,7 @@
 import type { AnswerValue, Question } from '@personallife/contracts';
 import { t } from '../../i18n/index.ts';
 
-const dateTime = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 const dateOnly = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' });
-
-export function formatDateTime(iso: string): string {
-  return dateTime.format(new Date(iso));
-}
 
 /** Human text of one answer, for the review step and the trainer view. */
 export function formatAnswer(question: Question, value: AnswerValue | null | undefined): string {

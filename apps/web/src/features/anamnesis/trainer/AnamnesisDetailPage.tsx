@@ -9,7 +9,7 @@ import type { Container } from '../../../services/container.ts';
 import { isHttpError } from '../../../services/http.ts';
 import { AnswerSummary } from '../AnswerSummary.tsx';
 import { anamnesesPath, anamnesisQueryKey, fetchAnamnesis } from '../api.ts';
-import { formatDateTime } from '../format.ts';
+import { formatDateTime } from '../../../utils/dates.ts';
 import { StatusBadge } from './StatusBadge.tsx';
 
 export interface AnamnesisDetailPageProps {

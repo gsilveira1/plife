@@ -4,7 +4,7 @@ import { Button } from '../../../components/Button.tsx';
 import { Modal } from '../../../components/Modal.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
 import { t } from '../../../i18n/index.ts';
-import { formatDateTime } from '../api.ts';
+import { formatDateTime } from '../../../utils/dates.ts';
 import { LoadError } from '../fields.tsx';
 import { JOBS_KEY, type JobsApi } from './api.ts';
 import { JobStateBadge } from './JobStateBadge.tsx';

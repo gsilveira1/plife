@@ -14,7 +14,7 @@ import { isHttpError, isNetworkError } from '../../../services/http.ts';
 import { useSync } from '../../../app/hooks.ts';
 import { AnswerSummary } from '../AnswerSummary.tsx';
 import { fetchLinkAnamnesis, linkAnamnesisQueryKey, submitLinkAnamnesis } from '../api.ts';
-import { formatDateTime } from '../format.ts';
+import { formatDateTime } from '../../../utils/dates.ts';
 import {
   isPastExpiry,
   pruneHiddenAnswers,

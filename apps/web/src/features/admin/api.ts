@@ -77,10 +77,3 @@ export function adminApi(http: HttpClient) {
 }
 
 export type AdminApi = ReturnType<typeof adminApi>;
-
-/** Formats an ISO date for the tables (pt-BR, local time zone). */
-export function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-}

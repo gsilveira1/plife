@@ -2,7 +2,7 @@
  * Autosave of the sheet builder in the IndexedDB `cache` table (section 6.3), so a reload or a closed
  * tab never loses a sheet in progress. One row for each sheet (or for each new sheet of a client).
  */
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { getDb, type PersonalLifeDb } from '../../offline/db.ts';
 import type { BuilderState } from './builder.ts';
 
@@ -62,6 +62,14 @@ export async function clearDraft(key: string, db: () => PersonalLifeDb = getDb):
   }
 }
 
+export interface DraftAutosave {
+  /**
+   * Stops the autosave for good and deletes the draft row. A pending debounce timer does not write,
+   * and the delete waits for a write that is in progress. Call it after a successful save.
+   */
+  stopAndClear: () => Promise<void>;
+}
+
 /** Writes `state` to the draft row after it stays unchanged for `delayMs`. Off until `enabled`. */
 export function useAutosaveDraft(
   key: string,
@@ -70,17 +78,27 @@ export function useAutosaveDraft(
   enabled: boolean,
   delayMs = 400,
   db: () => PersonalLifeDb = getDb,
-): void {
+): DraftAutosave {
   const first = useRef(true);
+  const stopped = useRef(false);
+  const lastWrite = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || stopped.current) return;
     if (first.current) {
       first.current = false;
       return;
     }
     const timer = setTimeout(() => {
-      void saveDraft(key, { state, version, updatedAt: Date.now() }, db);
+      // `stopAndClear` does not cancel this timer. Examine the flag when the timer expires.
+      if (stopped.current) return;
+      lastWrite.current = saveDraft(key, { state, version, updatedAt: Date.now() }, db);
     }, delayMs);
     return () => clearTimeout(timer);
   }, [key, state, version, enabled, delayMs, db]);
+  const stopAndClear = useCallback(async () => {
+    stopped.current = true;
+    await lastWrite.current;
+    await clearDraft(key, db);
+  }, [key, db]);
+  return { stopAndClear };
 }

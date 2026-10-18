@@ -14,6 +14,7 @@ import { tenantMediaApi } from '../exercise-media/api.ts';
 import { MediaManager } from '../exercise-media/MediaManager.tsx';
 import { useExercise, useSaveExercise } from './api.ts';
 import {
+  bodyPartOptions,
   categoryOptions,
   equipmentOptions,
   forceOptions,
@@ -31,6 +32,8 @@ interface FormState {
   force: string;
   mechanic: string;
   equipment: string;
+  /** Patch 2: the body part. Empty = none (the request sends null). */
+  bodyPart: string;
   primaryMuscles: MuscleGroup[];
   secondaryMuscles: MuscleGroup[];
   instructions: string;
@@ -45,6 +48,7 @@ const EMPTY: FormState = {
   force: '',
   mechanic: '',
   equipment: '',
+  bodyPart: '',
   primaryMuscles: [],
   secondaryMuscles: [],
   instructions: '',
@@ -59,6 +63,7 @@ function fromExercise(exercise: Exercise): FormState {
     force: exercise.force ?? '',
     mechanic: exercise.mechanic ?? '',
     equipment: exercise.equipment ?? '',
+    bodyPart: exercise.bodyPart ?? '',
     primaryMuscles: exercise.primaryMuscles,
     secondaryMuscles: exercise.secondaryMuscles,
     instructions: exercise.instructions.join('\n'),
@@ -77,6 +82,7 @@ export function toSaveRequest(
     force: state.force || null,
     mechanic: state.mechanic || null,
     equipment: state.equipment || null,
+    bodyPart: state.bodyPart || null,
     primaryMuscles: state.primaryMuscles,
     secondaryMuscles: state.secondaryMuscles,
     instructions: state.instructions
@@ -269,6 +275,13 @@ function ExerciseFormInner({
             options={mechanicOptions()}
             value={state.mechanic}
             onChange={(e) => set('mechanic', e.target.value)}
+          />
+          <Select
+            label={t('sheets.exercises.formBodyPart')}
+            emptyLabel={t('sheets.exercises.formNone')}
+            options={bodyPartOptions()}
+            value={state.bodyPart}
+            onChange={(e) => set('bodyPart', e.target.value)}
           />
         </div>
         <MuscleChecklist

@@ -11,7 +11,7 @@ import { tenantMediaApi } from '../exercise-media/api.ts';
 import { MediaManager } from '../exercise-media/MediaManager.tsx';
 import { useDeleteExercise } from './api.ts';
 import { ExerciseChips } from './ExerciseList.tsx';
-import { equipmentLabel, muscleLabel } from './labels.ts';
+import { bodyPartLabel, equipmentLabel, muscleLabel } from './labels.ts';
 
 export interface ExerciseDetailProps {
   exercise: Exercise | null;
@@ -98,6 +98,8 @@ export function ExerciseDetail({ exercise, onClose, canWrite }: ExerciseDetailPr
             <dd>{exercise.secondaryMuscles.map(muscleLabel).join(', ') || '—'}</dd>
             <dt className="font-medium text-text-muted">{t('sheets.exercises.detailEquipment')}</dt>
             <dd>{equipmentLabel(exercise.equipment)}</dd>
+            <dt className="font-medium text-text-muted">{t('sheets.exercises.detailBodyPart')}</dt>
+            <dd>{bodyPartLabel(exercise.bodyPart)}</dd>
           </dl>
           <section aria-labelledby={`instructions-${exercise.id}`}>
             <h3 id={`instructions-${exercise.id}`} className="mb-1 font-semibold">

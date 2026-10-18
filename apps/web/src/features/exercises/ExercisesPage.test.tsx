@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { expectNoA11yViolations } from '../../test/axe.ts';
@@ -40,6 +40,10 @@ describe('ExercisesPage', () => {
     const dialog = await screen.findByRole('dialog', { hidden: true });
     expect(dialog).toHaveAccessibleName('Supino reto');
     expect(screen.getByText('Desça a barra até o peito.')).toBeInTheDocument();
+    // Patch 2: the body part has a pt-BR label.
+    expect(within(dialog).getByText('Parte do corpo').nextElementSibling).toHaveTextContent(
+      /^Peito$/,
+    );
     // A platform row has no edit link.
     expect(screen.queryByRole('link', { name: 'Editar', hidden: true })).not.toBeInTheDocument();
     // The "Mídia" section (section 15.4) replaces the old link of `mediaUrl`.
@@ -66,6 +70,19 @@ describe('ExercisesPage', () => {
     await waitFor(() =>
       expect(http.get).toHaveBeenCalledWith(
         expect.stringContaining('muscle=CHEST'),
+        expect.anything(),
+      ),
+    );
+    // Patch 2: the body part filter.
+    const bodyPart = screen.getByLabelText('Parte do corpo');
+    expect(within(bodyPart).getByRole('option', { name: 'Todas' })).toHaveValue('');
+    expect(within(bodyPart).getByRole('option', { name: 'Pernas (coxas)' })).toHaveValue(
+      'UPPER_LEGS',
+    );
+    await userEvent.selectOptions(bodyPart, 'UPPER_LEGS');
+    await waitFor(() =>
+      expect(http.get).toHaveBeenCalledWith(
+        expect.stringContaining('bodyPart=UPPER_LEGS'),
         expect.anything(),
       ),
     );
@@ -145,6 +162,7 @@ describe('ExerciseForm', () => {
     expect(http.post).not.toHaveBeenCalled();
     await userEvent.type(screen.getByLabelText(/^Nome/), 'Agachamento na caixa');
     await userEvent.selectOptions(screen.getByLabelText('Equipamento'), 'BODY_ONLY');
+    await userEvent.selectOptions(screen.getByLabelText('Parte do corpo'), 'LOWER_LEGS');
     await userEvent.click(screen.getAllByRole('checkbox', { name: 'Quadríceps' })[0]!);
     await userEvent.type(
       screen.getByLabelText('Instruções (um passo por linha)'),
@@ -156,6 +174,7 @@ describe('ExerciseForm', () => {
     expect(http.post.mock.calls[0]?.[1]).toMatchObject({
       name: 'Agachamento na caixa',
       equipment: 'BODY_ONLY',
+      bodyPart: 'LOWER_LEGS',
       primaryMuscles: ['QUADRICEPS'],
       instructions: ['Sente na caixa', 'Suba'],
       mediaUrl: null,
@@ -166,7 +185,7 @@ describe('ExerciseForm', () => {
   });
 
   it('edits a tenant exercise with PUT and refuses a platform row', async () => {
-    answer(EX_TENANT);
+    answer({ ...EX_TENANT, bodyPart: 'BACK' });
     http.put.mockResolvedValue(EX_TENANT);
     renderRoutes(
       makeContainer(http, ['exercise:read', 'exercise:write', 'exercise-media:write']),
@@ -174,6 +193,9 @@ describe('ExerciseForm', () => {
       `/exercises/${EX_TENANT.id}/edit`,
     );
     expect(await screen.findByDisplayValue('Agachamento na caixa')).toBeInTheDocument();
+    // Patch 2: the form shows the stored body part, and "Não informado" sends null.
+    expect(screen.getByLabelText('Parte do corpo')).toHaveValue('BACK');
+    await userEvent.selectOptions(screen.getByLabelText('Parte do corpo'), '');
     // The old media link field is hidden; the "Mídia" section is below the form.
     expect(screen.queryByLabelText('Link de vídeo ou imagem')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'Mídia' })).toBeInTheDocument();
@@ -182,7 +204,7 @@ describe('ExerciseForm', () => {
     await waitFor(() =>
       expect(http.put).toHaveBeenCalledWith(
         `/v1/exercises/${EX_TENANT.id}`,
-        expect.objectContaining({ name: 'Agachamento na caixa' }),
+        expect.objectContaining({ name: 'Agachamento na caixa', bodyPart: null }),
         expect.anything(),
       ),
     );

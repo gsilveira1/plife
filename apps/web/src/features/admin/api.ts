@@ -51,8 +51,12 @@ export function adminApi(http: HttpClient) {
     config: () => http.get('/v1/admin/config', { schema: PlatformConfig }),
     saveConfig: (body: UpdatePlatformConfigRequest) =>
       http.put('/v1/admin/config', body, { schema: PlatformConfig }),
-    library: (params: { q?: string; includeInactive?: string; cursor?: string | null }) =>
-      http.get(`/v1/admin/exercise-library${query(params)}`, { schema: ExercisePage }),
+    library: (params: {
+      q?: string;
+      includeInactive?: string;
+      bodyPart?: string;
+      cursor?: string | null;
+    }) => http.get(`/v1/admin/exercise-library${query(params)}`, { schema: ExercisePage }),
     createExercise: (body: SaveExerciseRequest) =>
       http.post('/v1/admin/exercise-library', body, { schema: Exercise }),
     updateExercise: (id: string, body: SaveExerciseRequest) =>

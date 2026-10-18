@@ -12,7 +12,10 @@ import {
 import { getContainer } from '../../services/container.ts';
 
 export type ExerciseFilters = Partial<
-  Pick<ListExercisesQuery, 'q' | 'category' | 'muscle' | 'equipment' | 'level' | 'scope'>
+  Pick<
+    ListExercisesQuery,
+    'q' | 'category' | 'muscle' | 'equipment' | 'level' | 'bodyPart' | 'scope'
+  >
 >;
 
 export const PAGE_SIZE = 30;

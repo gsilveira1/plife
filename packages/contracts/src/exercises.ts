@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CursorQuery, isoDateTime, page, uuid } from './common.js';
 import {
+  BodyPart,
   Equipment,
   ExerciseCategory,
   ExerciseForce,
@@ -36,6 +37,8 @@ export const Exercise = z.object({
   met: z.number().nullable().default(null),
   /** Additive (patch 1): true when the exercise works one side at a time. */
   isUnilateral: z.boolean().default(false),
+  /** Additive (patch 2, section 8.3): the RepDB body part. Null for an exercise without one. */
+  bodyPart: BodyPart.nullable().default(null),
   source: z.string().nullable(),
   sourceId: z.string().nullable(),
   /** The admin can disable a platform exercise; it stays in old sheets. */
@@ -75,6 +78,8 @@ export const SaveExerciseRequest = z.object({
   description: z.string().trim().max(2000).nullable().optional(),
   tags: z.array(ExerciseTag).max(20).optional(),
   isUnilateral: z.boolean().optional(),
+  /** Additive (patch 2). No default: when a request does not send it, the API keeps the stored value. */
+  bodyPart: BodyPart.nullable().optional(),
 });
 export type SaveExerciseRequest = z.infer<typeof SaveExerciseRequest>;
 
@@ -84,6 +89,8 @@ export const ListExercisesQuery = CursorQuery.extend({
   muscle: MuscleGroup.optional(),
   equipment: Equipment.optional(),
   level: ExerciseLevel.optional(),
+  /** Additive (patch 2, section 8.3): filter by the body part. */
+  bodyPart: BodyPart.optional(),
   /** `platform`: library only. `tenant`: own exercises only. Default: both. */
   scope: z.enum(['platform', 'tenant', 'all']).default('all'),
   includeInactive: z.coerce.boolean().default(false),

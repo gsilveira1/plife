@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DEFAULT_PLAN_LIMITS, PlatformConfig } from '@personallife/contracts';
+import { DEFAULT_PLAN_LIMITS, DEFAULT_PLAN_PRICES, PlatformConfig } from '@personallife/contracts';
 import type { PlatformConfig as PlatformConfigType } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
@@ -28,7 +28,11 @@ export class ConfigService {
     const parsed = row ? PlatformConfig.safeParse(row.value) : null;
     if (parsed?.success) return parsed.data;
     if (row) this.logger.error({ key: PLATFORM_CONFIG_KEY }, 'platform config row is invalid');
-    return { planLimits: { ...DEFAULT_PLAN_LIMITS }, termsVersion: DEFAULT_TERMS_VERSION };
+    return {
+      planLimits: { ...DEFAULT_PLAN_LIMITS },
+      termsVersion: DEFAULT_TERMS_VERSION,
+      planPrices: { ...DEFAULT_PLAN_PRICES },
+    };
   }
 
   async update(admin: UserPrincipal, input: PlatformConfigType): Promise<PlatformConfigType> {

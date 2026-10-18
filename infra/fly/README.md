@@ -74,7 +74,7 @@ The web container builds its Content-Security-Policy from these variables. `infr
 | `CSP_REQUIRE_MEDIA_ORIGINS` | `true` in production: an empty `CSP_MEDIA_SRC` or `CSP_UPLOAD_SRC` stops the container.                                                 |
 | `CSP_CONNECT_SRC`           | Optional. Other origins for `connect-src` (for example an OTLP endpoint).                                                               |
 
-The committed values use the example domain `personallife.com.br`. Change them when the domain is decided (architecture section 14). `tests/infra` renders the header and checks the directives.
+The committed values use the domain of the product, `personallife.com.br` (architecture section 14, item 30). `tests/infra` renders the header and checks the directives.
 
 ### GitHub Actions
 
@@ -202,8 +202,8 @@ Variables of the commands below (examples, change them for each environment):
 
 ```
 export S3=https://fly.storage.tigris.dev
-export WEB_ORIGIN=https://app.personallife.com.br   # PUBLIC_WEB_URL of the API (example domain)
-export CDN=https://media.personallife.com.br         # MEDIA_PUBLIC_BASE_URL of the API (example domain)
+export WEB_ORIGIN=https://app.personallife.com.br   # PUBLIC_WEB_URL of the API
+export CDN=https://media.personallife.com.br         # MEDIA_PUBLIC_BASE_URL of the API
 ```
 
 1. Create the two buckets as private buckets. Do not use the "public" option of `flyctl storage create`, because a public option can also allow the list of the keys.

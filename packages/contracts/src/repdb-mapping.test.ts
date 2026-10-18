@@ -84,6 +84,7 @@ describe('mapRepdbExercise', () => {
       tags: ['core_focus'],
       met: 6,
       isUnilateral: false,
+      bodyPart: 'CORE',
     });
   });
 
@@ -139,6 +140,7 @@ describe('mapRepdbExercise', () => {
       tags: [],
       met: null,
       isUnilateral: false,
+      bodyPart: null,
     });
   });
 
@@ -405,6 +407,29 @@ describe('mapRepdbExercise', () => {
       expect(result.unmapped).toEqual([`met=${String(value)}`]);
     },
   );
+
+  // Patch 2 (section 8.3): the nine values of the pinned commit.
+  it.each([
+    ['core', 'CORE'],
+    ['full_body', 'FULL_BODY'],
+    ['back', 'BACK'],
+    ['chest', 'CHEST'],
+    ['shoulders', 'SHOULDERS'],
+    ['upper_arms', 'UPPER_ARMS'],
+    ['lower_arms', 'LOWER_ARMS'],
+    ['upper_legs', 'UPPER_LEGS'],
+    ['Lower_Legs ', 'LOWER_LEGS'],
+  ])('maps the body part %s to %s', (value, expected) => {
+    expect(mapRepdbExercise(row({ body_part: value }), translation).exercise?.bodyPart).toBe(
+      expected,
+    );
+  });
+
+  it('reports an unknown body part and keeps the row', () => {
+    const result = mapRepdbExercise(row({ body_part: 'neck' }), translation);
+    expect(result.exercise?.bodyPart).toBeNull();
+    expect(result.unmapped).toEqual(['body_part=neck']);
+  });
 
   it('reads is_unilateral as a strict boolean', () => {
     expect(mapRepdbExercise(row({ is_unilateral: true }), translation).exercise?.isUnilateral).toBe(

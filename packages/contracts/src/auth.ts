@@ -20,6 +20,23 @@ export const RegisterTrainerRequest = z.object({
 });
 export type RegisterTrainerRequest = z.infer<typeof RegisterTrainerRequest>;
 
+/**
+ * Patch 2 (review S8, architecture section 16.4): `POST /v1/auth/register` answers 202 with this body for a
+ * new e-mail and for a known e-mail, after the same fixed floor. A new e-mail gets a confirmation e-mail.
+ * A known e-mail gets a notice e-mail. The account exists only after the confirmation.
+ * Not additive: before patch 2 the route answered 201 with `TokenResponse` (HITL decision 2026-10-18).
+ */
+export const RegisterAccepted = z.object({ status: z.literal('CONFIRMATION_SENT') });
+export type RegisterAccepted = z.infer<typeof RegisterAccepted>;
+
+/**
+ * Patch 2: `POST /v1/auth/register/confirm`. A valid token creates the tenant and the user, and the answer
+ * is `TokenResponse` with the refresh cookie (the old answer of the register). A used, expired, or unknown
+ * token gives 404 `REGISTRATION_TOKEN_INVALID`.
+ */
+export const ConfirmRegistrationRequest = z.object({ token: z.string().min(16).max(256) });
+export type ConfirmRegistrationRequest = z.infer<typeof ConfirmRegistrationRequest>;
+
 export const LoginRequest = z.object({
   email: Email,
   password: z.string().min(1).max(128),

@@ -20,6 +20,7 @@ export const EX_PLATFORM: Exercise = {
   tags: [],
   met: null,
   isUnilateral: false,
+  bodyPart: null,
   source: 'exercicios-bd-ptbr',
   sourceId: 'Bench_Press',
   active: true,

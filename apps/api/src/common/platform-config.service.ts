@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { metrics } from '@opentelemetry/api';
-import { DEFAULT_PLAN_LIMITS, PlatformConfig } from '@personallife/contracts';
+import { DEFAULT_PLAN_LIMITS, DEFAULT_PLAN_PRICES, PlatformConfig } from '@personallife/contracts';
 import type { Plan } from '@personallife/contracts';
 import { PrismaService } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
@@ -22,6 +22,8 @@ export interface EffectivePlatformConfig {
   planLimits: Record<Plan, number | null>;
   /** Null when the row is missing or invalid: then the API does not ask the client for a new consent. */
   termsVersion: string | null;
+  /** Patch 2 (section 1.3): the monthly price of each plan in centavos. `null` = not decided yet. */
+  planPrices: Record<Plan, number | null>;
 }
 
 /**
@@ -79,7 +81,11 @@ export class PlatformConfigService {
   }
 
   private parse(raw: unknown): EffectivePlatformConfig {
-    const defaults = { planLimits: { ...DEFAULT_PLAN_LIMITS }, termsVersion: null };
+    const defaults = {
+      planLimits: { ...DEFAULT_PLAN_LIMITS },
+      termsVersion: null,
+      planPrices: { ...DEFAULT_PLAN_PRICES },
+    };
     if (raw === undefined || raw === null) return defaults;
     const parsed = PlatformConfig.safeParse(raw);
     if (parsed.success) return parsed.data;

@@ -188,3 +188,67 @@ export function parseMediaProcessData(data: unknown): MediaProcessJobData | null
   if (tenantId === null) return { mediaId, tenantId: null };
   return typeof tenantId === 'string' && UUID.test(tenantId) ? { mediaId, tenantId } : null;
 }
+
+// ---------------------------------------------------------------------------
+// Patch 2 (review S8, section 16.4): the auth e-mails. The API sends one job for each e-mail, and the job
+// runs in the API process (`JOBS_ROLE` `api` or `all`). The payload holds ids only: the job reads the
+// address from the database, and it makes the token itself, so that no token or address is in pgboss.job.
+// ---------------------------------------------------------------------------
+
+export const AUTH_MAIL_JOB = 'auth.mail';
+
+/** The queues of an event job (no cron, no fan-out): the same shape as the queues of `media.process`. */
+export type EventJobQueues = MediaProcessQueues;
+
+export const AUTH_MAIL_QUEUES: EventJobQueues = {
+  queue: AUTH_MAIL_JOB,
+  deadLetter: `${AUTH_MAIL_JOB}.dlq`,
+};
+
+/**
+ * PASSWORD_RESET: `subjectId` is a user id. The job makes a reset token and sends the reset link.
+ * REGISTER_CONFIRM: `subjectId` is a pending registration id. The job writes the token hash and sends the
+ * confirmation link. REGISTER_NOTICE: `subjectId` is a user id. Somebody tried to register the e-mail of
+ * the user; the e-mail tells the user and gives the reset link of the PWA.
+ */
+export const AUTH_MAIL_KINDS = ['PASSWORD_RESET', 'REGISTER_CONFIRM', 'REGISTER_NOTICE'] as const;
+export type AuthMailKind = (typeof AUTH_MAIL_KINDS)[number];
+
+export interface AuthMailJobData {
+  kind: AuthMailKind;
+  subjectId: string;
+}
+
+/** The window of `auth.mail`: at most one e-mail of each kind for each subject in 15 minutes. */
+export const AUTH_MAIL_WINDOW_MINUTES = 15;
+
+/** `YYYYMMDDTHHMM` of the start of the 15-minute window of `now` (UTC). */
+export function authMailWindowOf(now: Date): string {
+  const minutes =
+    Math.floor(now.getUTCMinutes() / AUTH_MAIL_WINDOW_MINUTES) * AUTH_MAIL_WINDOW_MINUTES;
+  return `${windowOf('hour', now)}${pad(minutes)}`;
+}
+
+/**
+ * The job id and the singleton key of one auth e-mail. The same kind for the same subject in the same window
+ * inserts nothing (atomic claim, CLAUDE.md 1.D). Thus, a burst of requests sends one e-mail.
+ */
+export function authMailJobKeys(
+  data: AuthMailJobData,
+  now: Date,
+): { id: string; singletonKey: string } {
+  const singletonKey = `${AUTH_MAIL_JOB}:${data.kind}:${data.subjectId}:${authMailWindowOf(now)}`;
+  return { id: jobIdOf(singletonKey), singletonKey };
+}
+
+/** Parses the payload of `auth.mail`. Returns `null` when the payload is not valid. */
+export function parseAuthMailData(data: unknown): AuthMailJobData | null {
+  if (data === null || typeof data !== 'object') return null;
+  const record = data as Record<string, unknown>;
+  const kind = record['kind'];
+  const subjectId = record['subjectId'];
+  if (typeof kind !== 'string' || !(AUTH_MAIL_KINDS as readonly string[]).includes(kind))
+    return null;
+  if (typeof subjectId !== 'string' || !UUID.test(subjectId)) return null;
+  return { kind: kind as AuthMailKind, subjectId };
+}

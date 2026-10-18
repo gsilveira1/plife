@@ -180,6 +180,24 @@ export type ExerciseForce = z.infer<typeof ExerciseForce>;
 export const ExerciseMechanic = z.enum(['COMPOUND', 'ISOLATION']);
 export type ExerciseMechanic = z.infer<typeof ExerciseMechanic>;
 
+/** Additive (patch 2, architecture v1.4, section 8.3): the RepDB `body_part` of an exercise. */
+export const BodyPart = z.enum([
+  'CORE',
+  'FULL_BODY',
+  'BACK',
+  'CHEST',
+  'SHOULDERS',
+  'UPPER_ARMS',
+  'LOWER_ARMS',
+  'UPPER_LEGS',
+  'LOWER_LEGS',
+]);
+export type BodyPart = z.infer<typeof BodyPart>;
+
+/** Additive (patch 2, section 16.1): the billing period of a service plan of the trainer. */
+export const ServicePlanPeriod = z.enum(['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'YEARLY']);
+export type ServicePlanPeriod = z.infer<typeof ServicePlanPeriod>;
+
 /** Patch 1 (section 15.1, RN36): the kind of one media item of an exercise. */
 export const MediaKind = z.enum(['IMAGE', 'VIDEO', 'YOUTUBE']);
 export type MediaKind = z.infer<typeof MediaKind>;
@@ -196,5 +214,16 @@ export const DEFAULT_PLAN_LIMITS: Record<Plan, number | null> = {
   FREE: 5,
   START: 20,
   PRO: 60,
+  STUDIO: null,
+};
+
+/**
+ * Additive (patch 2, section 1.3): default monthly prices of the platform plans, in centavos (BRL).
+ * `null` = the price is not decided yet. The admin can change them at runtime (`PlatformConfig.planPrices`).
+ */
+export const DEFAULT_PLAN_PRICES: Record<Plan, number | null> = {
+  FREE: 0,
+  START: null,
+  PRO: null,
   STUDIO: null,
 };

@@ -121,6 +121,7 @@ describe('sheet mapper', () => {
       tags: [],
       met: null,
       isUnilateral: false,
+      bodyPart: null,
       source: null,
       sourceId: null,
       active: true,

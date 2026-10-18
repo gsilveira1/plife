@@ -25,6 +25,7 @@ const row: Exercise = {
   tags: ['knee_safe'],
   met: new Prisma.Decimal('3.50'),
   isUnilateral: true,
+  bodyPart: 'BACK',
   source: 'repdb-free',
   sourceId: 'one-arm-dumbbell-row',
   active: true,
@@ -42,6 +43,7 @@ describe('exercise mapper (patch 1 fields)', () => {
       tags: ['knee_safe'],
       met: 3.5,
       isUnilateral: true,
+      bodyPart: 'BACK',
       force: 'DYNAMIC',
     });
     expect(ExerciseDto.parse(dto)).toEqual(dto);

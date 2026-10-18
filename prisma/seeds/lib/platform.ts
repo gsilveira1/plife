@@ -1,5 +1,5 @@
 import { SYSTEM_ROLES } from '@personallife/authz';
-import { DEFAULT_PLAN_LIMITS, PlatformConfig } from '@personallife/contracts';
+import { DEFAULT_PLAN_LIMITS, DEFAULT_PLAN_PRICES, PlatformConfig } from '@personallife/contracts';
 import argon2 from 'argon2';
 import type { PrismaClient } from '../../generated/client/client';
 import {
@@ -72,7 +72,11 @@ export async function seedPlatformConfig(
   const current = existing ? PlatformConfig.safeParse(existing.value) : null;
   const value: PlatformConfig = current?.success
     ? current.data
-    : { planLimits: { ...DEFAULT_PLAN_LIMITS }, termsVersion };
+    : {
+        planLimits: { ...DEFAULT_PLAN_LIMITS },
+        termsVersion,
+        planPrices: { ...DEFAULT_PLAN_PRICES },
+      };
   await prisma.platformConfig.upsert({
     where: { key: 'default' },
     create: { key: 'default', value },

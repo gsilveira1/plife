@@ -4,14 +4,15 @@ This folder has the Fly.io configuration of section 12 of the architecture. Run 
 
 ## 1. Topology (section 12.1)
 
-| App                      | Config                                            | Image                            | Network      | Purpose                                                                          |
-| ------------------------ | ------------------------------------------------- | -------------------------------- | ------------ | -------------------------------------------------------------------------------- |
-| `personallife-api`       | `fly.api.toml`                                    | `infra/docker/api.Dockerfile`    | Public HTTPS | NestJS API. Two machines in `gru`. One machine is always on.                     |
-| `personallife-web`       | `fly.web.toml`                                    | `infra/docker/web.Dockerfile`    | Public HTTPS | Static Astro build behind nginx. Proxies `/api/` to the API.                     |
-| `personallife-pgbouncer` | `fly.pgbouncer.toml`                              | `edoburu/pgbouncer`              | Private only | Connection pool in transaction mode.                                             |
-| `personallife-db`        | `fly.db.toml`                                     | `infra/fly/db/Dockerfile`        | Private only | PostgreSQL 16 with a volume, WAL-G, supercronic and `postgres_exporter`.         |
-| `personallife-collector` | `fly.collector.toml`                              | `infra/fly/collector/Dockerfile` | Private only | OpenTelemetry Collector. Exports to Grafana Cloud.                               |
-| `personallife-pr-<n>-*`  | `fly.db-preview.toml` and the api and web configs | same images                      | Public HTTPS | Preview of a pull request. `infra/scripts/preview.sh` creates and destroys them. |
+| App                      | Config                                            | Image                            | Network      | Purpose                                                                                 |
+| ------------------------ | ------------------------------------------------- | -------------------------------- | ------------ | --------------------------------------------------------------------------------------- |
+| `personallife-api`       | `fly.api.toml`                                    | `infra/docker/api.Dockerfile`    | Public HTTPS | NestJS API. Two machines in `gru`. One machine is always on.                            |
+| `personallife-web`       | `fly.web.toml`                                    | `infra/docker/web.Dockerfile`    | Public HTTPS | Static Astro build behind nginx. Proxies `/api/` to the API.                            |
+| `personallife-pgbouncer` | `fly.pgbouncer.toml`                              | `edoburu/pgbouncer`              | Private only | Connection pool in transaction mode.                                                    |
+| `personallife-db`        | `fly.db.toml`                                     | `infra/fly/db/Dockerfile`        | Private only | PostgreSQL 16 with a volume, WAL-G, supercronic and `postgres_exporter`.                |
+| `personallife-collector` | `fly.collector.toml`                              | `infra/fly/collector/Dockerfile` | Private only | OpenTelemetry Collector. Exports to Grafana Cloud.                                      |
+| `personallife-mailpit`   | `fly.mailpit.toml`                                | `axllent/mailpit:v1.31`          | Private only | Receives the auth e-mails of the API (section 16.4). The operator reads them in the UI. |
+| `personallife-pr-<n>-*`  | `fly.db-preview.toml` and the api and web configs | same images                      | Public HTTPS | Preview of a pull request. `infra/scripts/preview.sh` creates and destroys them.        |
 
 `personallife-api` has two process groups (section 15.3): `app` (`node dist/main.js`, the HTTP service) and `worker` (`node dist/worker.js`, the media worker with sharp and ffmpeg, no HTTP service). The image installs ffmpeg. Scale the worker with `flyctl scale count worker=<n> --app personallife-api`.
 
@@ -63,6 +64,13 @@ The entrypoint refuses to start the production database without the WAL-G secret
 | `GRAFANA_OTLP_ENDPOINT` | OTLP gateway of the Grafana Cloud stack. |
 | `GRAFANA_OTLP_AUTH`     | Base64 of `<instance id>:<API token>`.   |
 
+### `personallife-mailpit`
+
+| Secret                                                                                         | Value                                                                                                     |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `MP_UI_AUTH`                                                                                   | `<user>:<password>` of the web UI and the API of Mailpit. Use a random password of 20 or more characters. |
+| `MP_SMTP_RELAY_HOST`, `MP_SMTP_RELAY_PORT`, `MP_SMTP_RELAY_USERNAME`, `MP_SMTP_RELAY_PASSWORD` | Optional. Only after the choice of a real e-mail provider (section 9).                                    |
+
 ### `personallife-web` (no secrets, `[env]` of `fly.web.toml`)
 
 The web container builds its Content-Security-Policy from these variables. `infra/docker/nginx-require-env.sh` checks them at start. The container does not start when a value is not a list of origins (`https://<host>[:<port>]`, lower case, no path).
@@ -88,17 +96,18 @@ The committed values use the domain of the product, `personallife.com.br` (archi
 
 ## 3. First deploy
 
-1. Create the apps: `flyctl apps create personallife-db --org <org>` and the same for `pgbouncer`, `collector`, `api`, and `web`.
+1. Create the apps: `flyctl apps create personallife-db --org <org>` and the same for `pgbouncer`, `collector`, `mailpit`, `api`, and `web`.
 2. Create the volume: `flyctl volumes create personallife_db_data --app personallife-db --region gru --size 10`.
 3. Create the bucket for the backups (Tigris: `flyctl storage create`). Set the secrets of section 2.
 4. Deploy the database: `flyctl deploy . --config infra/fly/fly.db.toml --dockerfile infra/fly/db/Dockerfile --ha=false`.
 5. Deploy PgBouncer: `flyctl deploy . --config infra/fly/fly.pgbouncer.toml --ha=false`.
 6. Deploy the collector: `flyctl deploy . --config infra/fly/fly.collector.toml --dockerfile infra/fly/collector/Dockerfile --ha=false`.
-7. Deploy the API: `flyctl deploy . --config infra/fly/fly.api.toml --dockerfile infra/docker/api.Dockerfile`. The release command runs the migrations and the pg-boss install (`db:release`).
-8. Seed the data: `flyctl ssh console --app personallife-api -C "pnpm --filter @personallife/api db:seed"`.
-9. Scale the API to two machines: `flyctl scale count 2 --app personallife-api --region gru`.
-10. Deploy the web: `flyctl deploy . --config infra/fly/fly.web.toml --dockerfile infra/docker/web.Dockerfile`.
-11. Run the first backup by hand (section 4) and then the restore test.
+7. Create and deploy Mailpit (section 9). The API sends the auth e-mails to it.
+8. Deploy the API: `flyctl deploy . --config infra/fly/fly.api.toml --dockerfile infra/docker/api.Dockerfile`. The release command runs the migrations and the pg-boss install (`db:release`).
+9. Seed the data: `flyctl ssh console --app personallife-api -C "pnpm --filter @personallife/api db:seed"`.
+10. Scale the API to two machines: `flyctl scale count 2 --app personallife-api --region gru`.
+11. Deploy the web: `flyctl deploy . --config infra/fly/fly.web.toml --dockerfile infra/docker/web.Dockerfile`.
+12. Run the first backup by hand (section 4) and then the restore test.
 
 ## 4. Backup and restore runbook
 
@@ -261,3 +270,45 @@ export CDN=https://media.personallife.com.br         # MEDIA_PUBLIC_BASE_URL of 
    If a list check gives 200, remove the anonymous access of the bucket at once. Then do step 2 again.
 
 7. Set the API variables (`MEDIA_STORAGE=s3`, `MEDIA_RAW_BUCKET`, `MEDIA_PUBLIC_BUCKET`, `MEDIA_PUBLIC_BASE_URL=$CDN`, `S3_ENDPOINT=$S3`) and the web variables `CSP_MEDIA_SRC=$CDN` and `CSP_UPLOAD_SRC=$S3` (section 2). The two configs must agree, or the CSP blocks the media.
+
+## 9. Mailpit: the auth e-mails (section 16.4, HITL decision 2026-10-18)
+
+Mailpit receives all the auth e-mails of the API: the sign-up confirmation, the sign-up notice, and the password reset. It is a private app: it has no public IP, and only the apps of the organization reach it on `personallife-mailpit.internal`. Until a real e-mail provider exists, the operator opens the UI and sends the confirmation link to the trainer.
+
+| Item      | Value                                                                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------- |
+| SMTP      | `personallife-mailpit.internal:1025`, no TLS and no SMTP auth. Only the private network (WireGuard) reaches it. |
+| UI        | Port `8025`, with the basic auth of `MP_UI_AUTH`. Open it only with `flyctl proxy`.                             |
+| Storage   | The volume `personallife_mailpit_data` at `/data` (`MP_DATABASE=/data/mailpit.db`).                             |
+| Retention | `MP_MAX_AGE=7d` and `MP_MAX_MESSAGES=5000` (LGPD: the messages hold e-mail addresses and links).                |
+| API       | `MAIL_TRANSPORT=smtp` and `MAIL_SMTP_URL=smtp://personallife-mailpit.internal:1025` in `fly.api.toml`.          |
+
+WARNING: the commands below change production. Run them only for the production organization, and only one time. A second `volumes create` makes a second volume.
+
+1. Create the app: `flyctl apps create personallife-mailpit --org <org>`.
+2. Create the volume: `flyctl volumes create personallife_mailpit_data --app personallife-mailpit --region gru --size 1`.
+3. Set the password of the UI: `flyctl secrets set --app personallife-mailpit MP_UI_AUTH='<user>:<random password>'`. Keep the password in the password manager of the team.
+4. Deploy: `flyctl deploy . --config infra/fly/fly.mailpit.toml --ha=false`.
+5. Make sure that the app has no public IP: `flyctl ips list --app personallife-mailpit` must show no address.
+6. Deploy the API with the mail settings of `fly.api.toml`. The API logs `mail transport selected` with `transport: smtp`.
+
+Open the UI on your computer:
+
+```
+flyctl proxy 8025:8025 --app personallife-mailpit
+# Then open http://localhost:8025 and log in with the user and the password of MP_UI_AUTH.
+```
+
+Monitoring: the API increments `personallife.mail.config_errors` when production starts with `MAIL_TRANSPORT=log`, and `personallife.auth.mail_enqueue_failures` when it cannot queue an e-mail. A failed delivery shows in `personallife.jobs.runs` (`job.type=auth.mail`, `job.outcome` `retry` or `deadletter`) and in the queue `auth.mail.dlq`.
+
+### Relay to a real e-mail provider (later)
+
+When the first trainer arrives, choose an SMTP provider. Then Mailpit relays each new message to the provider, and keeps a copy. The API does not change.
+
+WARNING: with `MP_SMTP_RELAY_ALL=true`, Mailpit sends every new message to real addresses. Test the relay on staging first.
+
+1. Set the relay secrets: `flyctl secrets set --app personallife-mailpit MP_SMTP_RELAY_HOST=<host> MP_SMTP_RELAY_PORT=587 MP_SMTP_RELAY_USERNAME=<user> MP_SMTP_RELAY_PASSWORD=<password>`.
+2. Add these values to `[env]` of `fly.mailpit.toml`: `MP_SMTP_RELAY_STARTTLS = "true"`, `MP_SMTP_RELAY_AUTH = "plain"`, and `MP_SMTP_RELAY_ALL = "true"`. To relay only some recipients, use `MP_SMTP_RELAY_MATCHING = "<regular expression>"` in place of `MP_SMTP_RELAY_ALL`.
+3. Make sure that the provider accepts the sender of `MAIL_FROM` (`nao-responda@personallife.com.br`): add the SPF, DKIM, and DMARC records of the provider to the DNS of `personallife.com.br`.
+4. Deploy Mailpit again (step 4 above). The log shows `[relay] auto-relaying all new messages`.
+5. Send a password reset to an address of the team, and make sure that the e-mail arrives.

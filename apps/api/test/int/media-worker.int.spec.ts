@@ -464,6 +464,33 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
     await db.owner.exerciseMedia.update({ where: { id }, data: { deletedAt: new Date() } });
   });
 
+  it('does not write READY for an item that the API deleted during the processing', async () => {
+    const { MediaRowStore } = await import('../../src/media/processing/media-row-store.js');
+    const rows = moduleRef.get(MediaRowStore);
+    const id = await upload(tenantB, 'image/png', samples.smallPng);
+    const ref = { mediaId: id, tenantId: tenantB };
+    const lease = new Date(Date.now() - 1000);
+    expect(await rows.claim(ref, lease, 15)).toBe(true);
+    await db.owner.exerciseMedia.update({
+      where: { id },
+      data: { deletedAt: new Date(), rawKey: null },
+    });
+    const written = await rows.markReady(ref, {
+      kind: 'IMAGE',
+      variants: {},
+      bytes: 1,
+      durationSec: null,
+      sha256: 'b'.repeat(64),
+      processedAt: new Date(),
+    });
+    expect(written).toBe(false);
+    expect((await mediaRow(id))!.status).toBe('PROCESSING');
+    // The delete changed updatedAt: the claim time no longer matches, the delete condition does.
+    expect(await rows.release(ref, lease)).toBe(false);
+    expect(await rows.releaseDeleted(ref)).toBe(true);
+    expect((await mediaRow(id))!.status).toBe('PENDING');
+  });
+
   it('media.sweep-pending sends media.process for an old PENDING item and a stale PROCESSING item', async () => {
     const old = new Date(Date.now() - 2 * 3600 * 1000);
     const pendingId = await upload(tenantA, 'image/png', samples.smallPng, { createdAt: old });

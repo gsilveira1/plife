@@ -99,17 +99,22 @@ export class MediaRowStore {
     return this.update(ref, { sha256, updatedAt: lease });
   }
 
+  /** READY only while the item is not deleted: the API can delete it during the processing. */
   async markReady(ref: MediaRef, data: ReadyData): Promise<boolean> {
-    return this.update(ref, {
-      status: 'READY',
-      kind: data.kind,
-      variants: data.variants as Prisma.InputJsonValue,
-      bytes: data.bytes,
-      durationSec: data.durationSec,
-      sha256: data.sha256,
-      processedAt: data.processedAt,
-      failReason: null,
-    });
+    return this.update(
+      ref,
+      {
+        status: 'READY',
+        kind: data.kind,
+        variants: data.variants as Prisma.InputJsonValue,
+        bytes: data.bytes,
+        durationSec: data.durationSec,
+        sha256: data.sha256,
+        processedAt: data.processedAt,
+        failReason: null,
+      },
+      { deletedAt: null },
+    );
   }
 
   async markFailed(ref: MediaRef, reason: MediaFailReason, now: Date): Promise<boolean> {
@@ -135,6 +140,15 @@ export class MediaRowStore {
    */
   async release(ref: MediaRef, lease: Date): Promise<boolean> {
     return this.update(ref, { status: 'PENDING' }, { updatedAt: lease });
+  }
+
+  /**
+   * Ends the claim of an item that the API deleted during the processing (PROCESSING to PENDING). The
+   * delete changed `updatedAt`, so the condition is the delete, not the claim time: no run can claim a
+   * deleted item again, so no other run holds this claim.
+   */
+  async releaseDeleted(ref: MediaRef): Promise<boolean> {
+    return this.update(ref, { status: 'PENDING' }, { deletedAt: { not: null } });
   }
 
   private async update(

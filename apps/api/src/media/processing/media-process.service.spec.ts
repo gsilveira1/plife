@@ -70,7 +70,8 @@ class FakeRows {
     return Promise.resolve(this.row.status === 'PROCESSING');
   }
   markReady(_ref: MediaRef, data: ReadyData): Promise<boolean> {
-    if (this.row.status !== 'PROCESSING') return Promise.resolve(false);
+    // The same condition as `MediaRowStore.markReady`: PROCESSING and not deleted.
+    if (this.row.status !== 'PROCESSING' || this.row.deletedAt) return Promise.resolve(false);
     Object.assign(this.row, { status: 'READY', kind: data.kind, ready: data });
     return Promise.resolve(true);
   }
@@ -82,6 +83,11 @@ class FakeRows {
   clearRawKey(_ref: MediaRef, rawKey: string): Promise<boolean> {
     if (this.row.status !== 'FAILED' || this.row.rawKey !== rawKey) return Promise.resolve(false);
     this.row.rawKey = null;
+    return Promise.resolve(true);
+  }
+  releaseDeleted(): Promise<boolean> {
+    if (this.row.status !== 'PROCESSING' || !this.row.deletedAt) return Promise.resolve(false);
+    this.row.status = 'PENDING';
     return Promise.resolve(true);
   }
   release(_ref: MediaRef, lease: Date): Promise<boolean> {
@@ -491,5 +497,69 @@ describe('MediaProcessService: raw original of a FAILED item (R-S1)', () => {
     const { storage, service } = setup();
     await service.handle(PAYLOAD, ATTEMPT);
     expect(storage.deletes).toEqual([]);
+  });
+});
+
+describe('MediaProcessService: item deleted during the processing', () => {
+  /** The API soft-deletes the item, deletes its raw object, and clears `rawKey` (non-READY delete). */
+  function deleteInApi(rows: FakeRows, storage: FakeStorage): void {
+    rows.row.deletedAt = new Date(NOW);
+    if (rows.row.rawKey) storage.objects.delete(rows.row.rawKey);
+    rows.row.rawKey = null;
+  }
+
+  it('stops before the uploads when the item is deleted during the conversion (no FAILED, no public object)', async () => {
+    const { rows, storage, service, meter, events } = setup();
+    const pipeline = vi.fn(async () => {
+      deleteInApi(rows, storage);
+      return IMAGE_RESULT;
+    });
+    (service as unknown as { pipeline: { process: typeof pipeline } }).pipeline = {
+      process: pipeline,
+    };
+    expect(await service.handle(PAYLOAD, ATTEMPT)).toEqual({ mediaId: MEDIA, outcome: 'deleted' });
+    expect(storage.puts).toEqual([]);
+    expect(events.filter((event) => event.startsWith('lock:'))).toEqual([]);
+    expect(meter.failures).toEqual([]);
+    expect(rows.row.failReason).toBeUndefined();
+    // The claim is given back, so the purge of deleted items can remove the row.
+    expect(rows.row.status).toBe('PENDING');
+  });
+
+  it('stops without FAILED when the API deleted the raw object of the PROCESSING item', async () => {
+    const { rows, storage, service, meter } = setup();
+    const head = storage.headObject.bind(storage);
+    storage.headObject = (bucket: string, key: string) => {
+      if (bucket === 'raw') deleteInApi(rows, storage);
+      return head(bucket, key);
+    };
+    expect(await service.handle(PAYLOAD, ATTEMPT)).toEqual({ mediaId: MEDIA, outcome: 'deleted' });
+    expect(meter.failures).toEqual([]);
+    expect(rows.row.status).toBe('PENDING');
+    expect(storage.deletes).toEqual([]);
+  });
+
+  it('writes no READY result when the item is deleted during the uploads (the purge removes the objects)', async () => {
+    const { rows, storage, service, meter } = setup();
+    const put = storage.putObject.bind(storage);
+    storage.putObject = (input: PutObjectInput) => {
+      deleteInApi(rows, storage);
+      return put(input);
+    };
+    expect(await service.handle(PAYLOAD, ATTEMPT)).toEqual({ mediaId: MEDIA, outcome: 'deleted' });
+    expect(rows.row.ready).toBeUndefined();
+    expect(meter.ready).toBe(0);
+    expect(meter.failures).toEqual([]);
+    // The hash stays on the deleted row: `media.purge-deleted` deletes the public objects with no user.
+    expect(rows.row.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(rows.row.status).toBe('PENDING');
+  });
+
+  it('still marks a bad file FAILED when the item is not deleted', async () => {
+    const { rows, service } = setup(() =>
+      Promise.reject(new MediaProcessingError('CORRUPT_FILE', 'video.probe')),
+    );
+    expect(await service.handle(PAYLOAD, ATTEMPT)).toMatchObject({ outcome: 'failed' });
+    expect(rows.row.status).toBe('FAILED');
   });
 });

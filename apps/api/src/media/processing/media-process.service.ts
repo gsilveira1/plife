@@ -42,7 +42,7 @@ export interface JobAttempt {
 
 export type MediaProcessOutput = Record<string, unknown> & {
   mediaId: string;
-  outcome: 'ready' | 'failed' | 'skipped' | 'claim-lost';
+  outcome: 'ready' | 'failed' | 'skipped' | 'claim-lost' | 'deleted';
 };
 
 /** One run that holds a claim. `lease` is the claim time (the `updatedAt` that the claim wrote). */
@@ -152,6 +152,10 @@ export class MediaProcessService {
         finish(result.outcome);
         return result.output;
       } catch (error) {
+        if (!run.released && (await this.deletedDuringRun(ref))) {
+          finish('deleted');
+          return this.stopDeleted(run, errorSummary(error));
+        }
         finish('error');
         return this.onError(run, row, error, attempt, kind, owner);
       }
@@ -172,6 +176,10 @@ export class MediaProcessService {
       rowKind: row.kind === 'VIDEO' ? 'VIDEO' : 'IMAGE',
       repdb: row.tenantId === null && row.source === REPDB_SOURCE,
     });
+    if (await this.deletedDuringRun(ref)) {
+      // No public object for a deleted item.
+      return { outcome: 'deleted', output: await this.stopDeleted(run, { step: 'after.process' }) };
+    }
     // R-A7: under the lock of the hash, the purge cannot read the users between the hash write and the
     // checks of the existing objects, so it never deletes an object that this run did not write again.
     const variants = await this.shaLocks.withLocks(
@@ -192,6 +200,10 @@ export class MediaProcessService {
       sha256,
       processedAt,
     });
+    if (!written && (await this.deletedDuringRun(ref))) {
+      // The hash stays on the deleted row: `media.purge-deleted` deletes the objects with no user.
+      return { outcome: 'deleted', output: await this.stopDeleted(run, { step: 'ready.write' }) };
+    }
     if (!written) {
       // A different run took the stale claim and wrote its result first. The objects are the same.
       this.logger.warn({ ...ref }, 'media item changed during the processing; result not written');
@@ -215,6 +227,41 @@ export class MediaProcessService {
         variants: Object.keys(variants),
       },
     };
+  }
+
+  /**
+   * True when the API soft-deleted the item during this run (it then also deletes the raw object). A
+   * failed read is logged and gives false: the normal error path continues.
+   */
+  private async deletedDuringRun(ref: MediaRef): Promise<boolean> {
+    try {
+      const current = await this.rows.find(ref);
+      return current === null || current.deletedAt !== null;
+    } catch (error) {
+      this.logger.error({ ...ref, ...errorSummary(error) }, 'media item delete check failed');
+      return false;
+    }
+  }
+
+  /**
+   * Ends the run of an item that the API deleted during the processing. This is not a failure: no FAILED
+   * write, no error log, and the job completes (the duration metric has the outcome `deleted`). The claim
+   * goes back to PENDING, so `media.purge-deleted` can remove the deleted row and its objects.
+   */
+  private async stopDeleted(
+    run: ActiveRun,
+    details: Record<string, unknown>,
+  ): Promise<MediaProcessOutput> {
+    const released = await this.rows.releaseDeleted(run.ref).catch((error: unknown) => {
+      // The stale claim time-out ends the claim later; the purge then removes the row.
+      this.logger.error({ ...run.ref, ...errorSummary(error) }, 'media claim release failed');
+      return false;
+    });
+    this.logger.info(
+      { ...run.ref, released, ...details },
+      'media item deleted during the processing; the job stops',
+    );
+    return { mediaId: run.ref.mediaId, outcome: 'deleted' };
   }
 
   /** The raw original, after the checks of the key and of the size (RN40) before the download. */

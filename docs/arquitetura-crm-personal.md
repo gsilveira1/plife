@@ -1,6 +1,12 @@
 # PersonalLife: Arquitetura de Software
 
-CRM para personal trainers · Versão 1.0 · 17/10/2026 · Status: arquitetura aprovada
+CRM para personal trainers · Versão 1.3 · 18/10/2026 · Status: arquitetura aprovada; patch 1 aprovada
+
+Mudanças da 1.3: biblioteca padrão de exercícios trocada pela RepDB, traduzida por nós para o português, com imagens em todos os exercícios (seção 8.3); item 29 resolvido.
+
+Mudanças da 1.2: mídia padrão da plataforma vem da RepDB (edição gratuita), com a licença conferida e as condições de uso registradas (seção 15.2.1); worker não amplia imagens da RepDB; como juntar a RepDB com a nossa biblioteca fica em aberto (seção 14, item 29).
+
+Mudanças da 1.1 (patch 1): mídia explicativa dos exercícios na página de treino do cliente (seção 15, RN36 a RN42): mídia própria do treinador e links do YouTube, mecanismo para mídia da biblioteca padrão, processamento em worker, bucket público com cache, exibição na página do cliente e uso offline. O campo `Exercise.mediaUrl` dá lugar à tabela `ExerciseMedia`.
 
 Mudanças da 1.0: limites de plano aprovados; documento fechado para início da implementação, com três pendências adiadas.
 
@@ -273,7 +279,7 @@ Stores Zustand previstos: `authStore` (sessão de treinador/admin e permissões)
 ### 6.3 PWA e offline
 
 - Integração `@vite-pwa/astro` (Workbox) para manifest e service worker.
-- Estratégias de cache: assets em **precache** (com aviso "nova versão disponível"); `GET` da ficha e exercícios em **stale-while-revalidate**; mídia em **cache-first** com limite de tamanho.
+- Estratégias de cache: assets em **precache** (com aviso "nova versão disponível"); `GET` da ficha e exercícios em **stale-while-revalidate**; mídia dos exercícios em **cache-first** com limite de tamanho e pré-download (seção 15.5).
 - **Fila de sincronização** (outbox) para escritas offline:
   1. Cada mutação é gravada no IndexedDB com `id` UUID gerado no cliente e um `idempotencyKey`.
   2. Ao reconectar (evento `online`, ao abrir o app, ao voltar ao primeiro plano, ou Background Sync onde houver), a fila é enviada em ordem.
@@ -302,13 +308,13 @@ Stores Zustand previstos: `authStore` (sessão de treinador/admin e permissões)
 | `anamnesis` | Modelos de anamnese do tenant (versionados), respostas |
 | `entitlements` | Flags de direitos de cada cliente (avaliação postural, avaliação de dobras) e o guard que as aplica |
 | `assessments` | Avaliações de dobras/perimetria e postural, cálculos, fotos, evolução |
-| `exercises` | Biblioteca padrão e exercícios do tenant, mídia |
+| `exercises` | Biblioteca padrão e exercícios do tenant, regras de mídia (RN36 a RN42) |
 | `workout-sheets` | Fichas, treinos e exercícios; ativação com arquivamento, duplicação, histórico |
 | `magic-links` | Geração, revogação, validação de token + PIN, sessão do link, API pública |
 | `training-logs` | Execuções e séries; treino da vez; evolução |
 | `admin` | Console da plataforma: tenants, suporte com auditoria |
 | `audit` | Log de auditoria (acessos a dados sensíveis, ações de admin, mudanças de papel) |
-| `media` | Upload via URL pré-assinada para object storage |
+| `media` | Upload via URL pré-assinada, buckets, fila pg-boss e worker de processamento (seção 15.3) |
 | `common` | Health check, erros, idempotência, interceptors de telemetria |
 
 ### 7.2 Camadas dentro de cada módulo
@@ -358,7 +364,7 @@ GET    /v1/clients/:id/progress?exerciseId=     training-log:read
 # Página do cliente (link mágico + PIN)
 POST   /v1/link/unlock            { token, pin } → sessão do link (7.5)
 POST   /v1/link/consent                          aceite LGPD (RN20)
-GET    /v1/link/sheet                            ficha ativa, treinos, treino da vez
+GET    /v1/link/sheet                            ficha ativa, treinos, treino da vez, mídia (15.6)
 POST   /v1/link/sessions                         (idempotente)
 POST   /v1/link/sessions/:id/sets                (idempotente)
 PATCH  /v1/link/sessions/:id                     concluir
@@ -577,8 +583,13 @@ model Exercise {                           // seção 8.3
   primaryMuscles   String[]
   secondaryMuscles String[]
   instructions     String[]               // passos
-  mediaUrl         String?                // mídia própria (a base não traz imagens)
-  source           String?                // "free-exercise-db-ptbr"
+  media            ExerciseMedia[]        // seção 15.3 (substitui mediaUrl)
+  nameEn           String?                // nome original em inglês, usado na busca
+  tips             String[]               // dicas de execução
+  tags             String[]               // ex.: knee_safe, no_axial_load
+  met              Decimal?
+  isUnilateral     Boolean  @default(false)
+  source           String?                // "repdb-free"
   sourceId         String?                // id na base de origem
   @@unique([source, sourceId])
   @@index([tenantId, category])
@@ -774,25 +785,27 @@ NoSQL faz sentido como **complemento**, não como banco principal: Redis (contê
 
 ### 8.3 Biblioteca padrão de exercícios
 
-**Escolha**: [gugeldev/exercicios-bd-ptbr](https://github.com/gugeldev/exercicios-bd-ptbr), em vez de [ExerciseDB](https://github.com/ExerciseDB/exercisedb-api).
+**Escolha (revista em 18/10/2026, versão 1.3)**: [RepDB/exercise-dataset](https://github.com/RepDB/exercise-dataset), edição gratuita, no lugar da `gugeldev/exercicios-bd-ptbr`. A troca foi feita porque a RepDB traz imagens com uso comercial liberado, e a base anterior não tinha mídia utilizável (seção 15.2). Licença e condições na seção 15.2.1.
 
-| Critério | exercicios-bd-ptbr | ExerciseDB |
+| Critério | RepDB (escolhida) | exercicios-bd-ptbr (anterior) |
 |---|---|---|
-| Idioma | Português (versão totalmente traduzida) | Inglês |
-| Volume | 800+ exercícios | 11.000+ exercícios |
-| Mídia | Não inclui imagens (só caminhos; ficaram de fora por direitos autorais) | 20.000+ imagens, 15.000+ vídeos, GIFs |
-| Formato | Arquivos JSON estáticos | API hospedada |
-| Licença | Dados em **CC0** (domínio público), uso comercial livre | Código AGPL-3.0; uso dos dados e mídia por termos de uso e planos pagos, não confirmados na página |
-| Dependência | Nenhuma: os dados ficam no nosso banco | Serviço externo em tempo de execução, com limites de uso |
-| Offline | Funciona, os dados vêm da nossa API | Mídia e dados dependem da API deles |
+| Idioma | Inglês, alemão e espanhol; **tradução para português feita por nós** | Português |
+| Volume | 643 exercícios | 800+ exercícios |
+| Mídia | 1.138 ilustrações WebP 512 px (poses inicial e final), uso comercial com crédito | Nenhuma utilizável |
+| Dados extras | Dicas de execução, objetivos, tags (ex.: `knee_safe`), MET, unilateral, peso do corpo | Básicos |
+| Licença | RepDB Free Tier v1.0: uso dentro do app, crédito obrigatório, sem redistribuir como dataset | CC0 |
+| Dependência | Nenhuma: dados e imagens ficam no nosso banco e bucket | Nenhuma |
 
-Motivos: português pronto, licença sem restrição para um produto comercial, nenhuma dependência externa em produção e 800 exercícios bastam para o MVP. A falta de imagens é a principal perda; fica como ponto em aberto (seção 14).
+Perda aceita: cerca de 230 exercícios a menos que a base anterior. Os que fizerem falta entram como exercícios próprios dos tenants ou cadastrados pelo admin na biblioteca padrão.
 
 **Importação**
-- Script de seed (`prisma/seeds/exercises.ts`) lê o JSON totalmente traduzido, mapeia os campos para `Exercise` (`tenantId = null`, `source = "free-exercise-db-ptbr"`, `sourceId` = id original) e faz *upsert* por `(source, sourceId)`, para poder reimportar versões novas sem duplicar.
-- Os grupos musculares e equipamentos são normalizados para listas fixas (enums no `packages/contracts`), usadas nos filtros.
+- Script de seed (`prisma/seeds/exercises-repdb.ts`) lê o `exercises.json` de um **commit fixado**, mapeia os campos para `Exercise` (`tenantId = null`, `source = "repdb-free"`, `sourceId` = id da RepDB) e faz *upsert* por `(source, sourceId)`, para reimportar versões novas sem duplicar. As imagens viram `ExerciseMedia` da plataforma no mesmo passo (seção 15.2.1).
+- **Tradução para português**: nome, descrição, instruções e dicas, a partir do inglês, por tradução automática com revisão de um profissional de educação física no console admin. A tradução fica só no nosso banco; não pode ser publicada como dataset (termo 3 da licença). O nome em inglês fica guardado (`nameEn`) e entra na busca, porque muitos treinadores usam os nomes em inglês.
+- Mapeamento de campos: `difficulty` → `level`, `force_type` → `force`, `mechanic`, `category`, `equipment` (ausente = peso do corpo), `body_part`, `primary_muscles`/`secondary_muscles`, `tips`, `goals`, `tags`, `met`, `is_unilateral`. Grupos musculares e equipamentos são normalizados para listas fixas em português (enums no `packages/contracts`), usadas nos filtros.
+- Exercícios com imagem compartilhada (variações quase iguais) continuam como exercícios separados, cada um com sua `ExerciseMedia` apontando para o mesmo arquivo.
 - O admin pode editar ou desativar exercícios da base padrão no console; cada tenant pode criar os seus.
-- Guardar o crédito à origem (free-exercise-db e a tradução) na página "Sobre", mesmo que a CC0 não exija.
+- A página "Sobre" do app traz o crédito obrigatório **"Exercise data by RepDB (repdb.co)"**, com link.
+- Como ainda não há código nem banco em produção, a troca não exige migração de dados.
 
 ### 8.4 Modelo padrão de anamnese
 
@@ -942,7 +955,8 @@ flowchart LR
 | Pool de conexões | PgBouncer em modo *transaction* na frente do banco. Compatível com a RLS porque o `set_config('app.tenant_id', ..., true)` vale só dentro da transação (seção 5.1) |
 | Migrations | `release_command` do `fly.toml` roda `prisma migrate deploy` antes de liberar a nova versão |
 | Front estático | Cloudflare Pages (recomendado, CDN grátis) ou um app Fly servindo os arquivos |
-| Object storage | Tigris (integrado ao Fly, compatível com S3) para mídia, fotos posturais e backups; ou outro S3 fora do Fly para os backups |
+| Object storage | Tigris (integrado ao Fly, compatível com S3) para mídia, fotos posturais e backups; ou outro S3 fora do Fly para os backups. A mídia dos exercícios fica num bucket público próprio, separado (seção 15.3) |
+| Worker | *Process group* `worker` no app `crm-api`, mesma imagem com `ffmpeg`, consumindo a fila pg-boss (seção 15.3) |
 | Segredos | `fly secrets` (inclui `DATABASE_URL`, chaves JWT e a chave mestra de cifragem) |
 | Telemetria | OTel Collector como app no Fly, exportando para Grafana Cloud. O Fly também expõe métricas Prometheus das Machines, que entram no mesmo Grafana |
 | Preview por PR | App Fly temporário por PR (GitHub Action de review apps), com um Postgres efêmero em contêiner e seed de dados de teste; destruído ao fechar o PR |
@@ -988,6 +1002,7 @@ Detalhes do Fly.io (nomes de região, retenção de snapshots, preços, Tigris e
 | 3. Fichas | Importação da base de exercícios (seção 8.3), fichas com N treinos e N exercícios, ativação com arquivamento, duplicação, histórico |
 | 4. Página do cliente | Link fixo do cliente com PIN, treino da vez, controles de execução, offline e sincronização, instalação na tela inicial |
 | 5. Acompanhamento | Histórico de execuções, evolução de carga, painel do treinador, dashboards de produto |
+| Patch 1 | Mídia explicativa dos exercícios na página do cliente (seção 15.8) |
 | Depois | Agenda, pagamentos (ex.: Pix via gateway), push, avaliação física, interface para estúdios com vários treinadores |
 
 Telemetria, RBAC, multi-tenancy e a esteira entram na fase 0 de propósito: são caros de adicionar depois.
@@ -1018,7 +1033,7 @@ Telemetria, RBAC, multi-tenancy e a esteira entram na fase 0 de propósito: são
 **Pontos em aberto resolvidos em 17/10/2026**
 18. Nome do produto: **PersonalLife**.
 19. Modelo de negócio: assinatura mensal por treinador, plano grátis com limite de clientes e planos pagos por faixa (seção 1.3).
-20. Biblioteca de exercícios: base `gugeldev/exercicios-bd-ptbr` (CC0, português), importada no banco (seção 8.3).
+20. Biblioteca de exercícios: base `gugeldev/exercicios-bd-ptbr` (CC0, português), importada no banco. **Substituída em 18/10/2026 pela RepDB** (item 29).
 21. Lista padrão de desvios posturais como proposta (seção 8.5).
 22. Anamnese: modelo único com seção extra para consultoria e híbrido (seção 8.4).
 23. Perguntas da anamnese: PAR-Q+ como base, mais histórico de saúde, objetivos e rotina (seção 8.4).
@@ -1029,4 +1044,199 @@ Telemetria, RBAC, multi-tenancy e a esteira entram na fase 0 de propósito: são
 **Adiados para depois do MVP (não bloqueiam a implementação)**
 - Domínio do PersonalLife (o documento usa `personallife.com.br` como exemplo).
 - Preços de cada plano (seção 1.3).
-- Mídia (imagens ou vídeos) dos exercícios: a base escolhida não traz imagens. Opções para depois do MVP: produzir mídia própria ou licenciar a de uma base comercial.
+
+**Propostas da patch 1, confirmadas pelo usuário em 18/10/2026**
+26. Mídia do treinador substitui a da plataforma para os clientes dele, sem misturar (RN38).
+27. Limites por arquivo (imagem 10 MB, vídeo 60 MB e 60 s, sem som) e cota de armazenamento por plano: FREE 200 MB, START 2 GB, PRO 10 GB, STUDIO 50 GB (seção 15.3).
+28. Links do YouTube aceitos, só para uso online (seção 15.5).
+
+**Decidido em 18/10/2026**: mídia padrão da plataforma vem da RepDB, edição gratuita, com crédito "Exercise data by RepDB (repdb.co)" (seção 15.2.1). As imagens da free-exercise-db continuam fora.
+
+29. Biblioteca padrão passa a ser **só a RepDB**, traduzida para o português, no lugar da base anterior (decidido em 18/10/2026; seção 8.3).
+
+## 15. Patch 1: mídia explicativa dos exercícios
+
+Primeira mudança sobre a v1.0. Objetivo: na página do cliente (link fixo, seção 6.1), cada exercício do treino passa a mostrar **como se faz**, com imagem ou vídeo, além das instruções em texto que já vêm da biblioteca. Funciona offline na academia, como o resto da página.
+
+### 15.1 Regras de negócio
+
+- RN36. Um exercício pode ter **até 6 mídias**, em ordem: imagem (foto ou GIF), vídeo curto próprio ou link de vídeo do YouTube.
+- RN37. A mídia tem dois donos possíveis:
+  - **Plataforma**: mídia da biblioteca padrão, cadastrada pelo admin no console.
+  - **Tenant**: mídia que o treinador envia para um exercício próprio **ou para um exercício da biblioteca padrão**. Só os clientes daquele tenant a veem.
+- RN38. O cliente vê a mídia do tenant quando ela existe; senão, a da plataforma; senão, só as instruções em texto. Não há mistura das duas listas, para o treinador ter controle do que o cliente vê.
+- RN39. Enviar, reordenar e remover mídia exige a permissão `exercise-media:write` (papéis `TENANT_OWNER` e `TRAINER`). Na biblioteca padrão, `platform:exercise-library:manage` (admin).
+- RN40. Limites por arquivo: imagem até 10 MB; vídeo até 60 MB e 60 segundos. O vídeo é convertido para um formato que toca em qualquer celular (15.3); o som é removido por padrão, porque a mídia é para ver na academia.
+- RN41. Fichas arquivadas continuam mostrando a mídia atual do exercício (a mídia não é congelada na ficha, diferente da prescrição). Mídia removida some das fichas na próxima sincronização.
+- RN42. O treinador declara, no envio, que tem direito de usar a mídia (termo de uso). O cliente nunca envia mídia.
+
+### 15.2 De onde vem a mídia
+
+| Origem | Situação |
+|---|---|
+| Imagens da free-exercise-db (base anterior da biblioteca, substituída na versão 1.3) | **Não usar.** A tradução em português manteve só os caminhos das imagens e afirma que não tem permissão para redistribuí-las; a licença CC0/Unlicense cobre os dados em JSON, não as imagens. Sem origem confirmada, o risco num produto pago não compensa. |
+| Mídia própria do treinador | **Disponível a partir da patch.** Resolve o problema já: cada treinador grava seus exercícios ou usa vídeos do próprio canal. |
+| Links do YouTube | **Disponível a partir da patch**, só online (15.5). Muitos treinadores já têm canal. |
+| Mídia padrão da plataforma | **RepDB, edição gratuita** (decidido em 18/10/2026; seção 15.2.1). Ilustrações de duas poses, uso comercial dentro do app com crédito obrigatório. Cada mídia da plataforma guarda origem, licença e crédito. |
+
+### 15.2.1 Mídia padrão: RepDB (decidido em 18/10/2026)
+
+Fonte escolhida pelo usuário: [RepDB/exercise-dataset](https://github.com/RepDB/exercise-dataset), edição gratuita, conferida em 18/10/2026 (commit `d86f961`, licença "RepDB Free Tier License v1.0", arquivo `LICENSE-DATA.md`).
+
+**O que vem**: 643 exercícios, cada um com ilustrações WebP 512×512 em estilo chapado (495 com duas poses, `start` e `peak`; 148 alongamentos com uma pose, `main`), 1.138 imagens, cerca de 19 MB no total. Textos em inglês, alemão e espanhol; **não há português**. Não há vídeo nem animação na edição gratuita.
+
+**Licença: o uso é permitido, com condições.** Diferente da free-exercise-db, aqui o próprio autor declara que as imagens são originais dele e libera o uso comercial.
+
+| Termo da licença | O que significa para nós |
+|---|---|
+| 1. Uso gratuito, pessoal e comercial, **dentro de aplicativos** | Permitido exibir as imagens no PersonalLife, inclusive nos planos pagos |
+| 2. **Atribuição obrigatória**: link visível "Exercise data by RepDB (repdb.co)" | Crédito na página "Sobre" do app e no painel "Como fazer" de cada exercício com mídia RepDB (campo `attribution`, seção 15.3) |
+| 3. **Proibido redistribuir como dataset ou API** (inclusive versão modificada) | Servir as imagens aos nossos usuários pelo bucket público é uso dentro do app. Não podemos: oferecer exportação da biblioteca padrão, expor uma API pública de exercícios, nem permitir listagem do bucket. As rotas de exercícios já exigem login, e o link do cliente só expõe os exercícios da ficha dele |
+| 4. Redimensionar, recortar e recolorir é permitido; versões ampliadas ou sem fundo seguem a regra 3 | O worker **não amplia** essas imagens: gera só a miniatura de 320 px e usa o original de 512 px como tela cheia (as outras mídias seguem a regra de 960 px) |
+| 5. **Proibido usar as imagens em IA generativa** (restilizar, treinar, usar como referência) | Não podemos gerar a partir delas as imagens que faltam para os outros exercícios |
+| 6. A pasta `premium-samples/` é só para avaliação | Fica fora da importação |
+| 7. Sem garantia, não é orientação médica | Coberto pelo termo de uso do PersonalLife |
+
+O licenciante fica na Alemanha (pessoa física, contato support@repdb.co) e a licença diz "todos os direitos reservados". Como os termos podem mudar, guardamos em cada mídia importada a origem, a versão da licença e o commit da importação, e uma cópia da licença vai junto no repositório (`prisma/seeds/licenses/repdb-free-v1.0.md`). A edição paga (Standard) tira a exigência de crédito e traz animações para 519 exercícios; fica como opção futura, sem mudar a arquitetura.
+
+**Encaixe com a nossa biblioteca**: a RepDB passou a ser a própria biblioteca padrão (seção 8.3), então todos os 643 exercícios da plataforma têm imagem desde a importação.
+
+**Importação das imagens** (parte do seed `prisma/seeds/exercises-repdb.ts`, rodado pelo admin, idempotente por `(source, sourceId)`):
+1. Baixa o snapshot do commit fixado e confere a licença.
+2. Para cada exercício, cria uma ou duas `ExerciseMedia` da plataforma (`kind = IMAGE`, legendas "Posição inicial" e "Posição final", ou sem legenda para `main`), com `source = "repdb-free"`, `license = "RepDB Free Tier v1.0"` e `attribution = "Exercise data by RepDB (repdb.co)"`.
+3. Sobe as imagens ao bucket público pelo mesmo worker (só miniatura, sem ampliar).
+
+### 15.3 Armazenamento e processamento
+
+```mermaid
+flowchart LR
+  T[Treinador / Admin] -- 1. pede upload --> API
+  API -- 2. URL pré-assinada --> T
+  T -- 3. envia arquivo --> Raw[(Bucket privado: originais)]
+  T -- 4. confirma --> API
+  API -- 5. job --> Q[(pg-boss no PostgreSQL)]
+  Q --> W[Worker: sharp + ffmpeg]
+  W -- lê --> Raw
+  W -- 6. grava versões --> Pub[(Bucket de mídia pública)]
+  W -- 7. READY --> DB[(ExerciseMedia)]
+  C[Página do cliente] -- GET --> CDN[CDN] --> Pub
+```
+
+- **Dois buckets no Tigris** (seção 12):
+  - `media-raw`, privado: arquivo original enviado. Apagado 30 dias depois do processamento.
+  - `media-public`, leitura pública, atrás do CDN: só as versões processadas. Fica **separado** do bucket privado de fotos posturais e backups, que continuam com URL assinada.
+- **Por que público**: mídia de exercício não é dado pessoal do cliente, e URL estável é o que permite o cache offline (uma URL assinada muda a cada leitura e quebraria o cache). As chaves usam o hash do conteúdo (`ex/{sha256}/{variante}.webp`), não dá para listar o bucket nem adivinhar arquivos, e o arquivo nunca muda: cabeçalho `Cache-Control: public, max-age=31536000, immutable`.
+- **Processamento** em um job do **pg-boss** (fila sobre o próprio PostgreSQL, sem Redis), executado por um *process group* `worker` no app `crm-api` do Fly (mesma imagem Docker, com `ffmpeg` instalado; comando `node dist/worker.js`):
+  - Imagem: `sharp` remove metadados (EXIF com localização), gera WebP em 320 px (miniatura) e 960 px (tela cheia), nunca ampliando além do original (exigência da licença RepDB, seção 15.2.1). GIF animado vira vídeo MP4, que é bem menor.
+  - Vídeo: `ffmpeg` gera MP4 H.264, 720p no máximo, ~1,5 Mbit/s, sem som, com `faststart`, mais um pôster WebP (primeiro quadro). Isso resolve o caso comum do iPhone enviar HEVC `.mov`, que não toca em vários Android.
+  - YouTube: guarda só o id do vídeo; a miniatura vem do próprio YouTube.
+- Estados: `PENDING` → `PROCESSING` → `READY` ou `FAILED` (com motivo mostrado ao treinador). O cliente só recebe mídia `READY`.
+- Remoção: *soft delete*; os objetos públicos são apagados 30 dias depois, para aparelhos offline com a ficha antiga não ficarem com mídia quebrada no meio do treino.
+
+**Modelo de dados** (substitui o campo `Exercise.mediaUrl` da seção 8):
+
+```prisma
+enum MediaKind   { IMAGE VIDEO YOUTUBE }
+enum MediaStatus { PENDING PROCESSING READY FAILED }
+
+model ExerciseMedia {                      // RN36-RN42
+  id          String      @id @default(uuid())
+  tenantId    String?                      // null = mídia da plataforma
+  exerciseId  String
+  exercise    Exercise    @relation(fields: [exerciseId], references: [id])
+  kind        MediaKind
+  status      MediaStatus @default(PENDING)
+  position    Int                          // ordem de exibição
+  rawKey      String?                      // original no bucket privado
+  sha256      String?                      // base das chaves públicas
+  variants    Json?                        // { thumb, full, video, poster } com largura, altura, bytes
+  durationSec Int?
+  youtubeId   String?
+  caption     String?                      // ex.: "posição inicial"
+  source      String?                      // só plataforma: origem
+  license     String?                      // só plataforma: licença
+  attribution String?                      // só plataforma: crédito exibido
+  failReason  String?
+  createdById String
+  createdAt   DateTime    @default(now())
+  deletedAt   DateTime?
+  @@index([exerciseId, tenantId, position])
+}
+```
+
+RLS como a de `Exercise`: o tenant lê `tenantId IS NULL OR tenantId = current_setting(...)` e só escreve nas próprias linhas. A mídia de um tenant ligada a um exercício da plataforma não fica visível a outros tenants.
+
+**Limite de armazenamento por plano**: FREE 200 MB, START 2 GB, PRO 10 GB, STUDIO 50 GB, contando os arquivos processados. Ao atingir o limite, o envio é recusado com aviso; nada é apagado. Valores confirmados em 18/10/2026 (seção 14, item 27).
+
+### 15.4 Como aparece na página de treino
+
+- **Lista do treino**: cada exercício ganha uma miniatura quadrada à esquerda do nome (a primeira mídia; o pôster, se for vídeo, com um ícone de play). Sem mídia, aparece o ícone do grupo muscular, sem espaço vazio.
+- **Toque na miniatura ou em "Como fazer"** abre uma folha (bottom sheet) com:
+  1. A mídia em destaque: vídeo em loop, sem som, `playsinline` (toca dentro da página no iPhone); imagens em carrossel com deslize. Quando o exercício tem duas imagens com legenda de posição inicial e final, elas alternam a cada segundo, como um GIF.
+  2. As instruções em passos (da biblioteca).
+  3. A observação do treinador para aquele exercício na ficha (`WorkoutExercise.notes`), em destaque.
+  4. Para mídia da plataforma, o crédito em letra pequena.
+- A folha não interrompe a execução: o cronômetro de descanso continua visível e as séries podem ser marcadas com ela aberta.
+- **Área do treinador**: na tela do exercício, uma seção "Mídia" com arrastar e soltar para enviar, reordenar e remover, colar link do YouTube e ver o estado do processamento. Para exercícios da biblioteca padrão, a seção mostra a mídia da plataforma e o botão "Usar minha mídia" (RN37/RN38). Na montagem da ficha, a miniatura aparece ao lado de cada exercício.
+- Acessibilidade: `alt` com o nome do exercício e a legenda; o vídeo respeita `prefers-reduced-motion` (não toca sozinho, mostra o pôster com play).
+
+### 15.5 Offline
+
+Complementa a seção 6.3.
+
+- `GET /v1/link/sheet` passa a trazer, em cada exercício, a lista de mídia já resolvida pela RN38, com URL de cada variante, dimensões e bytes. O payload segue pequeno (só metadados).
+- **Pré-download**: ao abrir a página com internet, o app baixa em segundo plano a mídia da ficha ativa, começando pelo treino da vez:
+  - Miniaturas e imagens de tela cheia: sempre.
+  - Vídeos próprios: os do treino da vez, sempre; os dos outros treinos, só quando a conexão não é medida ou lenta (`navigator.connection`, onde existe; no iPhone, que não tem essa API, baixa todos se somarem menos de 50 MB).
+  - Um aviso discreto mostra o progresso ("Mídia pronta para usar offline") e há um botão "Baixar tudo agora" para o cliente que vai treinar sem sinal.
+- **Cache**: Cache API, em um cache próprio `exercise-media` no service worker (Workbox), estratégia *cache-first*, com `ExpirationPlugin` (limite de 300 MB e LRU) e `RangeRequestsPlugin`, sem o qual o Safari não toca vídeo vindo do cache. Ao trocar de ficha, a mídia que saiu da ficha ativa é removida do cache.
+- O app chama `navigator.storage.persist()` depois da instalação na tela inicial (seção 6.4), para o navegador não apagar a mídia quando faltar espaço. Se o cache for apagado mesmo assim, a página continua funcionando: mostra a miniatura do grupo muscular e as instruções em texto.
+- **YouTube** não funciona offline (os termos do YouTube não permitem guardar o vídeo). Offline, o cartão mostra a miniatura e o aviso "Precisa de internet para ver este vídeo". O player usa `youtube-nocookie.com`, e a CSP passa a permitir esse domínio em `frame-src`.
+- O tamanho do cache e as falhas de download entram na telemetria do PWA (15.7), para ajustar os limites com dados reais.
+
+### 15.6 API
+
+```
+# Área do treinador
+POST   /v1/exercises/:id/media/uploads          exercise-media:write → URL pré-assinada + mediaId (PENDING)
+POST   /v1/exercises/:id/media/:mediaId/complete exercise-media:write → enfileira o processamento
+POST   /v1/exercises/:id/media/youtube          exercise-media:write { url } → READY na hora
+GET    /v1/exercises/:id/media                  exercise:read        → do tenant e da plataforma, com estado
+PUT    /v1/exercises/:id/media/order            exercise-media:write { ids[] }
+DELETE /v1/exercises/:id/media/:mediaId         exercise-media:write
+GET    /v1/tenant/storage                       tenant:read          → uso e limite do plano
+
+# Console admin
+POST   /v1/admin/exercise-library/:id/media/uploads   platform:exercise-library:manage
+(mesmas rotas de complete, youtube, ordem e remoção sob /v1/admin/exercise-library/:id/media)
+
+# Página do cliente
+GET    /v1/link/sheet                           agora com media[] por exercício (RN38)
+```
+
+O módulo `media` (seção 7.1) passa a cuidar de URLs pré-assinadas, buckets, fila e worker; o módulo `exercises` cuida das regras RN36 a RN42. Mudança compatível no contrato: `media[]` é um campo novo, PWAs instalados antigos o ignoram.
+
+### 15.7 Telemetria, segurança e testes
+
+- **Telemetria**: spans do job (`media.process`, com `media.kind` e duração), métricas de envios, falhas por motivo, tempo até `READY`, bytes por tenant; no PWA, acerto de cache da mídia, bytes em cache e falhas de pré-download. Alerta se a fila tiver jobs parados há mais de 15 minutos.
+- **Segurança**: tipo do arquivo conferido pelo conteúdo (não pela extensão) no worker; tamanho máximo imposto na URL pré-assinada; EXIF removido; processamento com timeout e limite de memória; o worker nunca expõe o bucket privado. Rate limit nas rotas de upload.
+- **LGPD**: a mídia não contém dados do cliente. Um vídeo pode mostrar o treinador ou terceiros; o termo de uso atribui essa responsabilidade a quem envia (RN42).
+- **Testes** (seção 11):
+  - Unitário: regra de resolução RN38, limites RN36/RN40, cálculo de cota.
+  - Integração: rotas com RLS entre tenants (mídia do tenant A ligada a exercício padrão não aparece para o B), Testcontainers com MinIO (compatível com S3) e o worker real com `ffmpeg` convertendo amostras HEVC, GIF e JPEG.
+  - BDD: feature "Mídia do exercício", por exemplo: *Dado que o treinador enviou um vídeo para "Agachamento livre", quando o cliente abre o treino sem internet, então vê o vídeo do treinador.*
+  - E2E (Playwright, inclusive WebKit): envio pelo treinador, exibição na página do cliente, `context.setOffline(true)` depois do pré-download, aviso do YouTube offline.
+  - Carga (k6): `GET /v1/link/sheet` com mídia no pico da academia; a mídia em si sai do CDN e não pesa na API.
+  - Exploratório: charter "academia com sinal ruim e celular com pouco espaço".
+
+### 15.8 Entrega
+
+| Passo | Conteúdo |
+|---|---|
+| 1 | Migration `ExerciseMedia` (expandir: o campo `mediaUrl` sai depois, em outra migration), buckets, process group `worker`, pg-boss |
+| 2 | Envio e processamento na área do treinador, com cota |
+| 3 | Exibição na página do cliente e no montador de ficha |
+| 4 | Pré-download e cache offline, telemetria |
+| 5 | Mídia na biblioteca padrão pelo console admin e importação da RepDB, com crédito na página "Sobre" (seção 15.2.1) |
+
+Depende das fases 3 (fichas) e 4 (página do cliente) do roteiro.

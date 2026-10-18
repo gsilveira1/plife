@@ -2,7 +2,7 @@ import { PgBoss } from 'pg-boss';
 import type { Queue } from 'pg-boss';
 import type { JobType } from './job-definitions';
 import { JOBS_SCHEMA, MEDIA_PROCESS_QUEUES, queueNames } from './job-definitions';
-import { MEDIA_PROCESS_EXPIRE_SECONDS, ensureMediaProcessQueues } from './media-queues';
+import { ensureMediaProcessQueues, mediaProcessExpireSeconds } from './media-queues';
 
 export { PgBoss };
 
@@ -72,15 +72,21 @@ export const DEFAULT_MEDIA_RETRY: RetryPolicy = { retryLimit: 3, retryDelaySecon
  * `media.process:<mediaId>`: one live job for each item). Then the worker applies its current retry options,
  * because a queue that the API or the install step created keeps the options of that moment.
  * pg-boss cannot change the policy of an existing queue; `updateQueue` changes only these options.
+ * The expiry follows `MEDIA_PROCESS_TIMEOUT_SECONDS` (R-A9).
  */
-export async function configureMediaProcessQueue(boss: PgBoss, retry: RetryPolicy): Promise<void> {
-  await ensureMediaProcessQueues(boss, retry);
+export async function configureMediaProcessQueue(
+  boss: PgBoss,
+  retry: RetryPolicy,
+  processTimeoutSeconds: number,
+): Promise<void> {
+  const expireInSeconds = mediaProcessExpireSeconds(processTimeoutSeconds);
+  await ensureMediaProcessQueues(boss, retry, expireInSeconds);
   const { queue, deadLetter } = MEDIA_PROCESS_QUEUES;
   await boss.updateQueue(queue, {
     retryLimit: retry.retryLimit,
     retryDelay: retry.retryDelaySeconds,
     retryBackoff: true,
-    expireInSeconds: MEDIA_PROCESS_EXPIRE_SECONDS,
+    expireInSeconds,
     deadLetter,
   });
 }

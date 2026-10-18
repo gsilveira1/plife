@@ -6,7 +6,7 @@ import type { MediaPipeline } from '../media/processing/media-pipeline';
 import type { MediaProcessService } from '../media/processing/media-process.service';
 import type { MediaSweepsService } from '../media/processing/media-sweeps.service';
 import type { JobMetrics } from './job-runner';
-import { MediaJobsService } from './media-jobs.service';
+import { MediaJobsService, releaseDelayMs } from './media-jobs.service';
 
 const BASE = {
   NODE_ENV: 'development',
@@ -21,13 +21,18 @@ const BASE = {
 
 const METRICS: JobMetrics = { recordRun: () => undefined };
 
-function service(env: Record<string, string>, strict: boolean, init = vi.fn()) {
+function service(
+  env: Record<string, string>,
+  strict: boolean,
+  init = vi.fn(),
+  processing = {} as MediaProcessService,
+) {
   const pipeline = { init } as unknown as MediaPipeline;
   return new MediaJobsService(
     loadConfig({ ...BASE, ...env }),
     new Clock(),
     pipeline,
-    {} as MediaProcessService,
+    processing,
     {} as MediaSweepsService,
     METRICS,
     strict,
@@ -77,5 +82,72 @@ describe('MediaJobsService start rules', () => {
     const subject = service({ JOBS_ROLE: 'api' }, false);
     await subject.onApplicationBootstrap();
     await expect(subject.trigger('media.purge-raw')).rejects.toThrow(/not running/);
+  });
+});
+
+describe('MediaJobsService shutdown (R-A4)', () => {
+  /** A pg-boss stub: a graceful stop waits for its deadline (an active job), then fails the active jobs. */
+  function bossStub(calls: string[], activeJob: boolean) {
+    return {
+      stop: vi.fn(async (options: { graceful: boolean; timeout: number }) => {
+        if (activeJob && options.graceful) {
+          await new Promise((resolve) => setTimeout(resolve, options.timeout));
+          calls.push('boss.failWip');
+        }
+        calls.push('boss.stopped');
+      }),
+    };
+  }
+
+  function running(processing: Partial<MediaProcessService>, boss: unknown) {
+    const subject = service(
+      { JOBS_ROLE: 'worker', JOBS_SHUTDOWN_TIMEOUT_SECONDS: '1' },
+      true,
+      vi.fn(),
+      processing as MediaProcessService,
+    );
+    // The test replaces the started pg-boss instance: the stop sequence is the subject.
+    Object.assign(subject as unknown as { boss: unknown }, { boss });
+    return subject;
+  }
+
+  it('releases the claims of the active jobs before pg-boss fails them at the deadline', async () => {
+    const calls: string[] = [];
+    const releaseActive = vi.fn(async () => {
+      calls.push('release');
+      return { released: 1, failed: 0 };
+    });
+    const subject = running({ releaseActive }, bossStub(calls, true));
+    await subject.onModuleDestroy();
+    expect(calls).toEqual(['release', 'boss.failWip', 'boss.stopped']);
+    expect(subject.state).toBe('stopped');
+  });
+
+  it('releases nothing when the jobs end before the deadline', async () => {
+    const calls: string[] = [];
+    const releaseActive = vi.fn(async () => ({ released: 0, failed: 0 }));
+    const subject = running({ releaseActive }, bossStub(calls, false));
+    await subject.onModuleDestroy();
+    expect(releaseActive).not.toHaveBeenCalled();
+    expect(calls).toEqual(['boss.stopped']);
+  });
+
+  it('continues the stop when the release throws (log and metric)', async () => {
+    const calls: string[] = [];
+    const releaseActive = vi.fn(async () => {
+      throw new Error('pool closed');
+    });
+    const subject = running({ releaseActive }, bossStub(calls, true));
+    await expect(subject.onModuleDestroy()).resolves.toBeUndefined();
+    expect(releaseActive).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(['boss.failWip', 'boss.stopped']);
+  });
+});
+
+describe('releaseDelayMs', () => {
+  it('fires before the deadline and never below 0', () => {
+    expect(releaseDelayMs(20_000)).toBe(18_000);
+    expect(releaseDelayMs(1_000)).toBe(500);
+    expect(releaseDelayMs(0)).toBe(0);
   });
 });

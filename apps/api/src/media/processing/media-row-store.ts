@@ -90,41 +90,74 @@ export class MediaRowStore {
   }
 
   /**
-   * Writes the content hash before the upload of the variants, so the purge of a deleted item with the
-   * same hash sees this item as a user of the public objects.
+   * Writes the content hash before the upload of the variants (under the lock of the hash, R-A7), so the
+   * purge of a deleted item with the same hash sees this item as a user of the public objects. The write
+   * keeps `updatedAt` at the claim time (`lease`), so the stale window and the conditional release still
+   * identify this run.
    */
-  async recordSha(ref: MediaRef, sha256: string): Promise<boolean> {
-    return this.update(ref, { sha256 });
+  async recordSha(ref: MediaRef, sha256: string, lease: Date): Promise<boolean> {
+    return this.update(ref, { sha256, updatedAt: lease });
   }
 
+  /** READY only while the item is not deleted: the API can delete it during the processing. */
   async markReady(ref: MediaRef, data: ReadyData): Promise<boolean> {
-    return this.update(ref, {
-      status: 'READY',
-      kind: data.kind,
-      variants: data.variants as Prisma.InputJsonValue,
-      bytes: data.bytes,
-      durationSec: data.durationSec,
-      sha256: data.sha256,
-      processedAt: data.processedAt,
-      failReason: null,
-    });
+    return this.update(
+      ref,
+      {
+        status: 'READY',
+        kind: data.kind,
+        variants: data.variants as Prisma.InputJsonValue,
+        bytes: data.bytes,
+        durationSec: data.durationSec,
+        sha256: data.sha256,
+        processedAt: data.processedAt,
+        failReason: null,
+      },
+      { deletedAt: null },
+    );
   }
 
   async markFailed(ref: MediaRef, reason: MediaFailReason, now: Date): Promise<boolean> {
     return this.update(ref, { status: 'FAILED', failReason: reason, processedAt: now });
   }
 
-  /** Gives the item back (PROCESSING to PENDING) before a retry of a transient error. */
-  async release(ref: MediaRef): Promise<boolean> {
-    return this.update(ref, { status: 'PENDING' });
+  /**
+   * Clears the raw key of a FAILED item after the delete of its raw object (R-S1). The condition on the
+   * key makes the write a no-op when a different write changed the row.
+   */
+  async clearRawKey(ref: MediaRef, rawKey: string): Promise<boolean> {
+    const result = await this.databases.of(ref.tenantId).exerciseMedia.updateMany({
+      where: { id: ref.mediaId, tenantId: ref.tenantId, status: 'FAILED', rawKey },
+      data: { rawKey: null },
+    });
+    return result.count === 1;
+  }
+
+  /**
+   * Gives the item back (PROCESSING to PENDING) before a retry: after a transient error, or at the
+   * worker shutdown (R-A4). The update is conditional on the claim time (`lease`), so a run never
+   * releases a claim that a different run took after a stale window.
+   */
+  async release(ref: MediaRef, lease: Date): Promise<boolean> {
+    return this.update(ref, { status: 'PENDING' }, { updatedAt: lease });
+  }
+
+  /**
+   * Ends the claim of an item that the API deleted during the processing (PROCESSING to PENDING). The
+   * delete changed `updatedAt`, so the condition is the delete, not the claim time: no run can claim a
+   * deleted item again, so no other run holds this claim.
+   */
+  async releaseDeleted(ref: MediaRef): Promise<boolean> {
+    return this.update(ref, { status: 'PENDING' }, { deletedAt: { not: null } });
   }
 
   private async update(
     ref: MediaRef,
     data: Prisma.ExerciseMediaUpdateManyMutationInput,
+    extra: Prisma.ExerciseMediaWhereInput = {},
   ): Promise<boolean> {
     const result = await this.databases.of(ref.tenantId).exerciseMedia.updateMany({
-      where: claimedWhere(ref.mediaId, ref.tenantId),
+      where: { ...claimedWhere(ref.mediaId, ref.tenantId), ...extra },
       data,
     });
     return result.count === 1;

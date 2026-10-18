@@ -75,7 +75,7 @@ Follow-ups (not in `v0.1.0`):
 4. S8: `POST /v1/auth/register` still returns 409 for a known e-mail. A fix needs a product rule (for example the same 202 and a notice e-mail).
 5. The reset e-mail goes out after the answer; a send failure is only logged. Move it to a pg-boss job.
 6. The admin anamnesis template save still writes its audit row through `@Audited` (same class as A12).
-7. Shared device: `workoutSessionStore` keeps one session for each device. Client B overwrites the local workout state of client A (no leak: the screen shows a session only for its own sheet, and the sets of A stay in the outbox).
+7. Shared device: `workoutSessionStore` keeps one session for each device. Client B overwrites the local workout state of client A (no leak: the screen shows a session only for its own sheet, and the sets of A stay in the outbox). (fixed in patch 2, v0.3.0)
 8. Some field errors still use `role="alert"` (`features/exercises/Select.tsx`, `features/admin/fields.tsx`), and `Select.tsx` uses `border-border`.
-9. The nginx CSP blocks the inline theme script of `Base.astro` (`script-src 'self'` without a hash), so the theme can flash on load.
+9. The nginx CSP blocks the inline theme script of `Base.astro` (`script-src 'self'` without a hash), so the theme can flash on load. (fixed in patch 2, v0.3.0)
 10. `webkit-mobile` e2e did not run locally (WebKit is not installed). CI runs it.

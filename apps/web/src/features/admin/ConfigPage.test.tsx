@@ -86,9 +86,9 @@ describe('ConfigPage', () => {
     container.get.mockResolvedValue(config);
     container.put.mockResolvedValue({ ...config, planLimits: { ...config.planLimits, FREE: 7 } });
     const { container: el } = renderWithQuery(container, <ConfigPage />);
-    const free = await screen.findByLabelText('FREE');
+    const free = await screen.findByLabelText('Grátis');
     expect(free).toHaveValue('5');
-    expect(screen.getByLabelText('STUDIO')).toHaveValue('');
+    expect(screen.getByLabelText('Estúdio')).toHaveValue('');
     await expectNoA11yViolations(el);
     await userEvent.clear(free);
     await userEvent.type(free, '-3');
@@ -114,15 +114,27 @@ describe('ConfigPage', () => {
     expect(container.uiStore.getState().toasts[0]?.message).toBe('Configuração salva.');
   });
 
+  it('P2-W18: names the plans in pt-BR, not with the plan codes', async () => {
+    container.get.mockResolvedValue(config);
+    renderWithQuery(container, <ConfigPage />);
+    await screen.findByLabelText('Grátis');
+    const labels = Array.from(document.querySelectorAll('label')).map((l) => l.textContent ?? '');
+    expect(labels.filter((text) => /\b(FREE|START|PRO|STUDIO)\b/.test(text))).toEqual([]);
+    for (const name of ['Grátis', 'Inicial', 'Profissional', 'Estúdio']) {
+      expect(screen.getByLabelText(name)).toBeInTheDocument();
+      expect(screen.getByLabelText(`Preço do plano ${name} (R$)`)).toBeInTheDocument();
+    }
+  });
+
   it('RN43: shows the prices in reais, refuses a negative price, and saves the new prices', async () => {
     container.get.mockResolvedValue(config);
     const saved = { ...config, planPrices: { FREE: 0, START: 5990, PRO: 123_456, STUDIO: null } };
     container.put.mockResolvedValue(saved);
     const { container: el } = renderWithQuery(container, <ConfigPage />);
-    const start = await screen.findByLabelText('Preço do START (R$)');
-    expect(screen.getByLabelText('Preço do FREE (R$)')).toHaveValue('0,00');
+    const start = await screen.findByLabelText('Preço do plano Inicial (R$)');
+    expect(screen.getByLabelText('Preço do plano Grátis (R$)')).toHaveValue('0,00');
     expect(start).toHaveValue('49,90');
-    const pro = screen.getByLabelText('Preço do PRO (R$)');
+    const pro = screen.getByLabelText('Preço do plano Profissional (R$)');
     expect(pro).toHaveValue('');
     expect(pro).toHaveAccessibleDescription(/a definir/);
     await expectNoA11yViolations(el);
@@ -173,7 +185,7 @@ describe('ConfigPage', () => {
       }),
     );
     renderWithQuery(container, <ConfigPage />);
-    await screen.findByLabelText('Preço do START (R$)');
+    await screen.findByLabelText('Preço do plano Inicial (R$)');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Informe um valor em reais, por exemplo 49,90 ou 1.234,56.',

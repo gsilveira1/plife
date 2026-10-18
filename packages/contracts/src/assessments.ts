@@ -118,6 +118,11 @@ export const PostureAssessment = AssessmentBase.extend({
   findings: z.array(PostureFinding),
   /** Signed read URLs, valid for a short time. */
   photos: z.array(z.object({ key: z.string(), url: z.string() })),
+  /**
+   * Additive (patch 2, P2-A8). True when the row has photos but the environment has no media storage
+   * (`MEDIA_ENABLED=false`). `photos` is then empty. Absent when the photos are available or there are none.
+   */
+  photosUnavailable: z.boolean().optional(),
 });
 export type PostureAssessment = z.infer<typeof PostureAssessment>;
 

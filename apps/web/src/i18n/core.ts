@@ -114,6 +114,8 @@ export const core = {
     history: 'Histórico',
     assessments: 'Avaliações',
     primary: 'Navegação principal',
+    more: 'Mais',
+    moreTitle: 'Mais áreas',
   },
   link: {
     pinTitle: 'Olá! Digite seu PIN',

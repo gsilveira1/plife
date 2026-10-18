@@ -5,7 +5,7 @@ import { bodyPartLabel, bodyPartOptions } from './labels.ts';
 describe('body part labels (patch 2, section 8.3)', () => {
   it('gives each of the nine RepDB body parts a pt-BR label', () => {
     expect(bodyPartOptions()).toEqual([
-      { value: 'CORE', label: 'Core' },
+      { value: 'CORE', label: 'Abdômen e lombar' },
       { value: 'FULL_BODY', label: 'Corpo inteiro' },
       { value: 'BACK', label: 'Costas' },
       { value: 'CHEST', label: 'Peito' },

@@ -109,9 +109,10 @@ describe('assessment mapper', () => {
         photoKeys: ['tenants/t/POSTURE_PHOTO/a.jpg'],
       },
     };
-    const dto = toAssessmentDto(row, [
-      { key: 'tenants/t/POSTURE_PHOTO/a.jpg', url: 'https://x/a' },
-    ]);
+    const dto = toAssessmentDto(row, {
+      urls: [{ key: 'tenants/t/POSTURE_PHOTO/a.jpg', url: 'https://x/a' }],
+      unavailable: false,
+    });
     expect(dto).toMatchObject({
       type: 'POSTURE',
       notes: 'obs',

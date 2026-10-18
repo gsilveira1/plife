@@ -7,7 +7,7 @@ import { toAssessmentDto } from './assessment.mapper';
 
 /**
  * LGPD data of the assessments module (section 9, A1/S1). The export gives every assessment, with signed
- * read URLs for the posture photos. The purge deletes the skinfold and posture detail rows (body data,
+ * read URLs for the posture photos (none, and `photosUnavailable`, when the media is off: P2-A8). The purge deletes the skinfold and posture detail rows (body data,
  * findings, photo keys) and the notes. The header row stays (type, date, trainer) without health data.
  * The caller deletes the returned photo keys after the commit.
  */
@@ -25,7 +25,7 @@ export class AssessmentsClientData implements ClientExportContributor, ClientDat
     });
     const out: unknown[] = [];
     for (const row of rows) {
-      const photos = row.posture ? await this.media.signedReadUrls(row.posture.photoKeys) : [];
+      const photos = await this.media.readableUrls(row.posture?.photoKeys ?? []);
       out.push(toAssessmentDto(row, photos));
     }
     return out;

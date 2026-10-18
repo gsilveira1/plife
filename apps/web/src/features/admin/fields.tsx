@@ -66,7 +66,7 @@ export function Select({
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         className={cn(
           'min-h-12 w-full rounded-card border bg-surface-raised px-3 text-base text-text',
-          error ? 'border-danger' : 'border-border',
+          error ? 'border-danger' : 'border-border-strong',
         )}
         {...rest}
       >
@@ -94,7 +94,7 @@ export function TextArea({ label, error, hint, className, ...rest }: TextAreaPro
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         className={cn(
           'min-h-24 w-full rounded-card border bg-surface-raised px-3 py-2 text-base text-text',
-          error ? 'border-danger' : 'border-border',
+          error ? 'border-danger' : 'border-border-strong',
         )}
         {...rest}
       />

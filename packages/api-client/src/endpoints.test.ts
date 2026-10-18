@@ -9,6 +9,7 @@ import {
   TokenResponse,
   TrainingSession,
 } from '@personallife/contracts';
+import type { z } from 'zod';
 import { createApi, ENDPOINT_CATALOGUE } from './endpoints.js';
 import type { HttpClient } from './http.js';
 
@@ -210,6 +211,51 @@ describe('createApi', () => {
     const { http, request } = fakeHttp();
     await createApi(http).link.sheet();
     expect(request).toHaveBeenCalledWith('GET', '/v1/link/sheet', { schema: LinkSheetResponse });
+  });
+
+  it('admin.users, createUser, and updateTenantPlan parse the answers of the API (no field dropped)', async () => {
+    const { http, request } = fakeHttp();
+    const api = createApi(http);
+    const now = '2026-10-18T12:00:00.000Z';
+    const user = {
+      id: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f01',
+      email: 'admin@example.com',
+      name: 'Admin',
+      mfaEnabled: true,
+      roleKeys: ['PLATFORM_ADMIN'],
+      tenantId: null,
+      createdAt: now,
+      memberships: [
+        { id: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f02', roleKey: 'PLATFORM_ADMIN', createdAt: now },
+      ],
+    };
+    const tenant = {
+      id: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f03',
+      name: 'Studio',
+      plan: 'PRO',
+      activeClients: 3,
+      memberCount: 1,
+      createdAt: now,
+      updatedAt: now,
+      members: [],
+    };
+    const schemaOf = () =>
+      (request.mock.calls.at(-1) as unknown as [string, string, { schema: z.ZodType }])[2].schema;
+
+    await api.admin.users();
+    expect(schemaOf().parse({ items: [user], nextCursor: null })).toEqual({
+      items: [user],
+      nextCursor: null,
+    });
+    await api.admin.createUser({
+      name: 'Admin',
+      email: 'admin@example.com',
+      password: 'SenhaForte123!',
+      roleKey: 'PLATFORM_ADMIN',
+    });
+    expect(schemaOf().parse(user)).toEqual(user);
+    await api.admin.updateTenantPlan(tenant.id, { plan: 'PRO', reason: 'support ticket 42' });
+    expect(schemaOf().parse(tenant)).toEqual(tenant);
   });
 
   it('admin.tenantAccess posts the reason', async () => {

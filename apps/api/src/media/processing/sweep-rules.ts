@@ -12,6 +12,8 @@ export const STUCK_ALERT_MINUTES = 15;
 
 export interface PendingSweepOptions {
   now: Date;
+  /** R-A3: a PENDING item created before this time with no raw object has no upload. */
+  uploadMissingBefore: Date;
   /** `MEDIA_PENDING_SWEEP_AFTER_MINUTES`: the upload of a PENDING item had this time to end. */
   pendingAfterMinutes: number;
   /** `MEDIA_PROCESSING_STALE_MINUTES`: the claim of a PROCESSING item is stale after this time. */
@@ -19,8 +21,10 @@ export interface PendingSweepOptions {
 }
 
 /**
- * `media.sweep-pending`: the items that need a (new) `media.process` job:
+ * `media.sweep-pending`: the items that need a (new) `media.process` job, or a check of the upload:
  * - PENDING with a raw key, older than the upload time (for example the rows of the RepDB import);
+ * - PENDING with a raw key, older than the signed URL time plus a grace (R-A3): the sweep checks that
+ *   the raw object exists, and an item with no object becomes FAILED (`UPLOAD_MISSING`);
  * - PROCESSING with a stale claim (the worker stopped during the job).
  * The queue policy `exclusive` skips an item that still has a live job.
  */
@@ -32,13 +36,19 @@ export function pendingSweepWhere(options: PendingSweepOptions): Prisma.Exercise
     OR: [
       {
         status: 'PENDING',
-        createdAt: {
-          lt: new Date(options.now.getTime() - options.pendingAfterMinutes * MINUTE_MS),
-        },
+        createdAt: { lt: pendingBefore(options) },
       },
+      { status: 'PENDING', createdAt: { lt: options.uploadMissingBefore } },
       { status: 'PROCESSING', updatedAt: { lt: staleBefore(options.now, options.staleMinutes) } },
     ],
   };
+}
+
+/** A PENDING item created before this time gets a `media.process` job from the sweep. */
+export function pendingBefore(
+  options: Pick<PendingSweepOptions, 'now' | 'pendingAfterMinutes'>,
+): Date {
+  return new Date(options.now.getTime() - options.pendingAfterMinutes * MINUTE_MS);
 }
 
 /**

@@ -16,7 +16,12 @@ const NOW = new Date('2026-10-18T12:00:00.000Z');
 const SHA = 'a'.repeat(64);
 const MEDIA = '22222222-2222-4222-8222-222222222222';
 const TENANT = '11111111-1111-4111-8111-111111111111';
-const OPTIONS = { now: NOW, pendingAfterMinutes: 60, staleMinutes: 15 };
+const OPTIONS = {
+  now: NOW,
+  uploadMissingBefore: uploadMissingBefore(NOW, 900),
+  pendingAfterMinutes: 60,
+  staleMinutes: 15,
+};
 const PURGE = { now: NOW, retentionDays: 30, signedUrlTtlSeconds: 900 };
 
 describe('pendingSweepWhere', () => {
@@ -27,6 +32,8 @@ describe('pendingSweepWhere', () => {
       kind: { in: ['IMAGE', 'VIDEO'] },
       OR: [
         { status: 'PENDING', createdAt: { lt: new Date('2026-10-18T11:00:00.000Z') } },
+        // R-A3: the signed URL (15 min) and the grace (5 min) are over: the sweep checks the upload.
+        { status: 'PENDING', createdAt: { lt: new Date('2026-10-18T11:40:00.000Z') } },
         { status: 'PROCESSING', updatedAt: { lt: new Date('2026-10-18T11:45:00.000Z') } },
       ],
     });

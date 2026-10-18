@@ -11,7 +11,7 @@ import { ObjectStoragePort } from '../object-storage.port';
 import { MediaDatabases } from './media-row-store';
 import type { MediaDb } from './media-row-store';
 import { MEDIA_METRICS } from './media-telemetry';
-import type { MediaMetrics } from './media-telemetry';
+import type { MediaMetrics, MediaOwnerLabel } from './media-telemetry';
 import { storageCall } from './storage-errors';
 import type { PendingSweepOptions, PurgeOptions } from './sweep-rules';
 import {
@@ -19,11 +19,13 @@ import {
   cutoffOf,
   objectsStillUsedWhere,
   ownedRawKey,
+  pendingBefore,
   pendingSweepWhere,
   publicKeysOf,
   purgeDeletedWhere,
   purgeRawWhere,
   stuckWhere,
+  uploadMissingBefore,
 } from './sweep-rules';
 
 /** The pg-boss insert port of the sweep `media.sweep-pending`. */
@@ -50,7 +52,19 @@ interface SweepRow {
   id: string;
   rawKey: string | null;
   sha256: string | null;
+  status: 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED';
+  kind: 'IMAGE' | 'VIDEO' | 'YOUTUBE';
+  createdAt: Date;
 }
+
+const SWEEP_ROW_SELECT = {
+  id: true,
+  rawKey: true,
+  sha256: true,
+  status: true,
+  kind: true,
+  createdAt: true,
+} as const;
 
 /**
  * The work of the media sweeps (section 15.3). The primary job lists the owners with work through the admin
@@ -106,6 +120,7 @@ export class MediaSweepsService {
   private pendingOptions(now: Date): PendingSweepOptions {
     return {
       now,
+      uploadMissingBefore: uploadMissingBefore(now, this.config.MEDIA_SIGNED_URL_TTL_SECONDS),
       pendingAfterMinutes: this.config.MEDIA_PENDING_SWEEP_AFTER_MINUTES,
       staleMinutes: this.config.MEDIA_PROCESSING_STALE_MINUTES,
     };
@@ -139,7 +154,7 @@ export class MediaSweepsService {
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const rows = await db.exerciseMedia.findMany({
         where: { ...where, tenantId: target, ...(after ? { id: { gt: after } } : {}) },
-        select: { id: true, rawKey: true, sha256: true },
+        select: SWEEP_ROW_SELECT,
         orderBy: { id: 'asc' },
         take: SWEEP_PAGE,
       });
@@ -150,21 +165,83 @@ export class MediaSweepsService {
     }
   }
 
-  /** Sends one `media.process` for each item. The singleton key skips an item with a live job. */
+  /**
+   * Sends one `media.process` for each item. The singleton key skips an item with a live job.
+   * R-A3: a PENDING item past its signed URL time with no raw object becomes FAILED (`UPLOAD_MISSING`)
+   * at once, so it holds no quota and no slot until the processing sweep.
+   */
   private async sweepPending(context: SweepContext): Promise<Record<string, number>> {
-    const where = pendingSweepWhere(this.pendingOptions(context.now));
-    let found = 0;
-    let enqueued = 0;
-    for await (const rows of this.pages(this.databases.of(context.target), where, context.target)) {
-      found += rows.length;
-      const jobs = rows.map((row) => ({
+    const options = this.pendingOptions(context.now);
+    const db = this.databases.of(context.target);
+    const counts = { found: 0, enqueued: 0, skipped: 0, missing: 0, failed: 0 };
+    for await (const rows of this.pages(db, pendingSweepWhere(options), context.target)) {
+      counts.found += rows.length;
+      const toSend: SweepRow[] = [];
+      for (const row of rows) {
+        try {
+          if (await this.failIfUploadMissing(db, row, options, context.target)) {
+            counts.missing += 1;
+          } else if (row.status === 'PROCESSING' || row.createdAt < pendingBefore(options)) {
+            toSend.push(row);
+          }
+        } catch (error) {
+          if (classifyError(error) === 'transient') throw error;
+          counts.failed += 1;
+          this.logger.error(
+            { mediaId: row.id, tenantId: context.target, ...errorSummary(error) },
+            'media upload check of one item failed',
+          );
+        }
+      }
+      const jobs = toSend.map((row) => ({
         ...mediaSweepJobKeys(row.id, context.window),
         data: { mediaId: row.id, tenantId: context.target },
       }));
-      const inserted = await context.sender.insert(MEDIA_PROCESS_JOB, jobs, { returnId: true });
-      enqueued += inserted?.length ?? 0;
+      const inserted =
+        jobs.length > 0
+          ? await context.sender.insert(MEDIA_PROCESS_JOB, jobs, { returnId: true })
+          : [];
+      counts.enqueued += inserted?.length ?? 0;
+      counts.skipped += toSend.length - (inserted?.length ?? 0);
     }
-    return { found, enqueued, skipped: found - enqueued };
+    if (counts.failed > 0) throw new PartialJobFailureError(counts.failed, counts.found);
+    return counts;
+  }
+
+  /**
+   * R-A3: true when the item was PENDING past its signed URL time with no raw object and is now FAILED.
+   * The row keeps `rawKey`: `media.purge-raw` deletes the object of a late upload.
+   */
+  private async failIfUploadMissing(
+    db: MediaDb,
+    row: SweepRow,
+    options: PendingSweepOptions,
+    target: JobTarget,
+  ): Promise<boolean> {
+    if (row.status !== 'PENDING' || row.createdAt >= options.uploadMissingBefore) return false;
+    const key = ownedRawKey({ id: row.id, tenantId: target, rawKey: row.rawKey });
+    // A key of a different shape or item: `media.process` marks the item FAILED with its reason.
+    if (!key) return false;
+    const head = await storageCall('raw.head', () => this.storage.headObject('raw', key));
+    if (head) return false;
+    const result = await db.exerciseMedia.updateMany({
+      where: {
+        id: row.id,
+        tenantId: target,
+        status: 'PENDING',
+        deletedAt: null,
+        createdAt: { lt: options.uploadMissingBefore },
+      },
+      data: { status: 'FAILED', failReason: 'UPLOAD_MISSING', processedAt: options.now },
+    });
+    if (result.count !== 1) return false;
+    const owner: MediaOwnerLabel = target === null ? 'platform' : 'tenant';
+    this.metrics.failed('UPLOAD_MISSING', row.kind, owner);
+    this.logger.warn(
+      { mediaId: row.id, tenantId: target, reason: 'UPLOAD_MISSING', kind: row.kind },
+      'media item failed: no upload arrived before the end of the signed URL',
+    );
+    return true;
   }
 
   /**

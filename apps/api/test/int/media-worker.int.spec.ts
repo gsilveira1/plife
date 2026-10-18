@@ -571,6 +571,36 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
     expect(await db.owner.exerciseMedia.findUnique({ where: { id: recentId } })).not.toBeNull();
   });
 
+  it('media.sweep-pending marks a PENDING item with no upload FAILED after the signed URL time (R-A3)', async () => {
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    // TTL 15 min + 5 min of grace < 25 min < MEDIA_PENDING_SWEEP_AFTER_MINUTES (60).
+    const missingId = await upload(tenantB, 'image/png', samples.smallPng, {
+      createdAt: minutesAgo(25),
+      noObject: true,
+    });
+    const uploadedId = await upload(tenantB, 'image/png', samples.smallPng, {
+      createdAt: minutesAgo(25),
+    });
+    const youngId = await upload(tenantB, 'image/png', samples.smallPng, {
+      createdAt: minutesAgo(10),
+      noObject: true,
+    });
+    await jobs.trigger('media.sweep-pending', 'int-sweep-missing');
+    const failed = await waitFor(async () => {
+      const row = await mediaRow(missingId);
+      return row?.status === 'FAILED' ? row : undefined;
+    }, 'the item with no upload fails');
+    expect(failed.failReason).toBe('UPLOAD_MISSING');
+    expect(failed.processedAt).not.toBeNull();
+    // The upload of this item arrived: it waits for `complete` (or the later sweep).
+    expect((await mediaRow(uploadedId))!.status).toBe('PENDING');
+    // The signed URL of this item is still valid.
+    expect((await mediaRow(youngId))!.status).toBe('PENDING');
+    for (const id of [uploadedId, youngId]) {
+      await db.owner.exerciseMedia.update({ where: { id }, data: { deletedAt: new Date() } });
+    }
+  });
+
   it('media.purge-raw deletes the raw objects of FAILED and deleted items after the signed URL time (R-S1)', async () => {
     const old = new Date(Date.now() - 2 * 3600 * 1000);
     // FAILED one minute ago: the object of a late PUT (made after the delete of the worker).

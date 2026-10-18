@@ -24,3 +24,40 @@ describe('loadConfig: DATABASE_POOL_SIZE (review finding A4)', () => {
     );
   });
 });
+
+describe('loadConfig: empty values (a copy of .env.example)', () => {
+  const EMPTY_OPTIONALS = {
+    S3_ENDPOINT: '',
+    S3_BUCKET: '',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    SEED_EXERCISES_FILE: '',
+    OTEL_EXPORTER_OTLP_ENDPOINT: '',
+    CORS_ALLOWED_ORIGINS: '',
+  };
+
+  it('reads an empty optional variable as not set', () => {
+    const config = loadConfig({ ...BASE_ENV, ...EMPTY_OPTIONALS });
+    expect(config.S3_ENDPOINT).toBeUndefined();
+    expect(config.S3_BUCKET).toBeUndefined();
+    expect(config.SEED_EXERCISES_FILE).toBeUndefined();
+    expect(config.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    expect(config.corsOrigins).toEqual(['http://localhost:4321']);
+  });
+
+  it('uses the default value when the variable is empty', () => {
+    expect(loadConfig({ ...BASE_ENV, DATABASE_POOL_SIZE: '' }).DATABASE_POOL_SIZE).toBe(10);
+  });
+
+  it('refuses an empty required variable with its name', () => {
+    expect(() => loadConfig({ ...BASE_ENV, ENCRYPTION_MASTER_KEY: '' })).toThrow(
+      /ENCRYPTION_MASTER_KEY/,
+    );
+  });
+
+  it('still requires the S3 settings when MEDIA_STORAGE=s3', () => {
+    expect(() => loadConfig({ ...BASE_ENV, ...EMPTY_OPTIONALS, MEDIA_STORAGE: 's3' })).toThrow(
+      /S3_BUCKET is required when MEDIA_STORAGE=s3/,
+    );
+  });
+});

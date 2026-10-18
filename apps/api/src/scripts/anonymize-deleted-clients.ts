@@ -10,6 +10,7 @@
  * It uses `DATABASE_URL`. It prints the job id as JSON, or `null` when the job is already queued or active.
  * Exit code 1 on an error.
  */
+import '../load-env';
 async function main(): Promise<void> {
   const url = process.env['DATABASE_URL'];
   if (!url) throw new Error('DATABASE_URL is not set');

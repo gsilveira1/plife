@@ -1,3 +1,4 @@
+import './load-env';
 import 'reflect-metadata';
 import { loadConfig } from './config/app-config';
 import { createRootLogger, getLogger } from './telemetry/logger';

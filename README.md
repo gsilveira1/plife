@@ -22,7 +22,11 @@ Node 24, pnpm 10, Turborepo 2, TypeScript 5.9. API: NestJS 11, Prisma 7, Postgre
 1. Install the dependencies: `pnpm install`.
 2. Create the local environment file: `cp infra/compose/.env.example infra/compose/.env`. Change the passwords.
 3. Start Postgres, PgBouncer, the OTel Collector and Mailpit: `infra/scripts/dev.sh up`.
-4. Create the environment of the API from the comments at the end of `infra/compose/.env.example` (`apps/api/.env`).
+4. Create the environment of the API:
+   - `cp apps/api/.env.example apps/api/.env`, then `pnpm --filter @personallife/api gen:keys >> apps/api/.env`.
+   - Set the database URLs from the comments at the end of `infra/compose/.env.example`.
+   - Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (10 characters or more). The seed stops without them.
+   - The API, its scripts, and the seeds read this file (never in production). Exported variables win.
 5. Run the migrations: `infra/scripts/dev.sh migrate`.
 6. Run the seed: `infra/scripts/dev.sh seed`.
 7. Start the API: `pnpm --filter @personallife/api dev` (port 3000).

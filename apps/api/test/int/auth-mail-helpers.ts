@@ -16,10 +16,12 @@ export function signUp(email: string, name = 'Treinadora Nova') {
   return { name, email, password: 'StrongPassword123!', acceptedTermsVersion: '2026-10' };
 }
 
-/** The token of the link of an auth e-mail. */
+/** The token of the link of an auth e-mail: the fragment (`#token=`, P2-S2) or the old query. */
 export function tokenOf(message: MailMessage | undefined): string {
   if (!message) throw new Error('no e-mail');
-  const token = new URL(message.data.url).searchParams.get('token');
+  const url = new URL(message.data.url);
+  const token =
+    new URLSearchParams(url.hash.replace(/^#/, '')).get('token') ?? url.searchParams.get('token');
   if (!token) throw new Error('the e-mail has no token');
   return token;
 }

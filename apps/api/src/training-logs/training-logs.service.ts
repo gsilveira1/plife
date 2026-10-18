@@ -26,12 +26,13 @@ import {
   NotFoundError,
   ValidationError,
 } from '../common/errors/domain-error';
+import { keysetPage } from '../common/pagination/keyset-cursor';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantPrisma } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import type { SheetRow } from '../workout-sheets/sheet.mapper';
-import { decodeSessionCursor, encodeSessionCursor } from './domain/cursor';
+import { SESSION_CURSOR } from './domain/cursor';
 import {
   daysBefore,
   INACTIVE_AFTER_DAYS,
@@ -497,7 +498,7 @@ export class TrainingLogsService {
     where: Prisma.TrainingSessionWhereInput,
     query: CursorQuery,
   ): Promise<SessionPage> {
-    const cursor = query.cursor ? decodeSessionCursor(query.cursor) : null;
+    const cursor = query.cursor ? SESSION_CURSOR.decode(query.cursor) : null;
     const rows = await db.trainingSession.findMany({
       where: cursor
         ? {
@@ -516,15 +517,10 @@ export class TrainingLogsService {
       take: query.limit + 1,
       include: SESSION_INCLUDE,
     });
-    const items = rows.slice(0, query.limit);
-    const last = items[items.length - 1];
-    return {
-      items: items.map(toSessionDto),
-      nextCursor:
-        rows.length > query.limit && last
-          ? encodeSessionCursor({ startedAt: last.startedAt, id: last.id })
-          : null,
-    };
+    const page = keysetPage(rows, query.limit, (last) =>
+      SESSION_CURSOR.encode({ startedAt: last.startedAt, id: last.id }),
+    );
+    return { items: page.items.map(toSessionDto), nextCursor: page.nextCursor };
   }
 
   private sessionOfClient(row: SessionWithSets, clientId: string): TrainingSession {

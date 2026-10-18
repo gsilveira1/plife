@@ -7,7 +7,7 @@ import { findClientRefOrThrow } from './client-lookup';
 import type { ClientRef } from './client-lookup';
 import { CLIENT_INCLUDE } from './clients.mapper';
 import type { ClientRow } from './clients.mapper';
-import type { ClientCursor } from './cursor';
+import type { NameIdCursor } from '../common/pagination/keyset-cursor';
 
 export type { ClientRef } from './client-lookup';
 
@@ -16,7 +16,7 @@ export interface ListClientsFilter {
   status?: ClientStatus | undefined;
   modality?: ClientModality | undefined;
   trainerId?: string | undefined;
-  after?: ClientCursor | undefined;
+  after?: NameIdCursor | undefined;
   limit: number;
 }
 

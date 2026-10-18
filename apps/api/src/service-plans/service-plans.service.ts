@@ -8,8 +8,8 @@ import type {
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
-import { encodeClientCursor } from '../clients/cursor';
 import { ConflictError, NotFoundError } from '../common/errors/domain-error';
+import { keysetPage } from '../common/pagination/keyset-cursor';
 import type { ServicePlan } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
@@ -19,8 +19,8 @@ import { ServicePlansRepository } from './service-plans.repository';
 import type { ServicePlanChanges } from './service-plans.repository';
 import {
   countDbConflict,
-  decodePlanCursor,
   isForeignKeyViolation,
+  PLAN_CURSOR,
   isUniqueViolation,
   tenantOf,
 } from './support';
@@ -45,7 +45,7 @@ export class ServicePlansService {
   /** Ordered by `name, id` with a keyset cursor. `activeClients` comes from one grouped query. */
   async list(user: UserPrincipal, query: ListServicePlansQuery): Promise<ServicePlanPage> {
     const db = this.prisma.forTenant(tenantOf(user));
-    const after = query.cursor ? decodePlanCursor(query.cursor) : undefined;
+    const after = query.cursor ? PLAN_CURSOR.decode(query.cursor) : undefined;
     const { rows, counts } = await db.$transaction(async (tx) => {
       const found = await this.repository.list(tx, {
         q: query.q,
@@ -56,14 +56,12 @@ export class ServicePlansService {
       const ids = found.slice(0, query.limit).map((row) => row.id);
       return { rows: found, counts: await this.repository.activeClientCounts(tx, ids) };
     });
-    const page = rows.slice(0, query.limit);
-    const last = page[page.length - 1];
+    const page = keysetPage(rows, query.limit, (last) =>
+      PLAN_CURSOR.encode({ name: last.name, id: last.id }),
+    );
     return {
-      items: page.map((row) => toServicePlanDto(row, counts.get(row.id) ?? 0)),
-      nextCursor:
-        rows.length > query.limit && last
-          ? encodeClientCursor({ name: last.name, id: last.id })
-          : null,
+      items: page.items.map((row) => toServicePlanDto(row, counts.get(row.id) ?? 0)),
+      nextCursor: page.nextCursor,
     };
   }
 

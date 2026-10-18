@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuditService } from '../audit/audit.service';
-import { encodeClientCursor } from '../clients/cursor';
+import { NAME_ID_CURSOR } from '../common/pagination/keyset-cursor';
 import { ConflictError, NotFoundError } from '../common/errors/domain-error';
 import { Prisma } from '../generated/prisma/client';
 import type { ServicePlan } from '../generated/prisma/client';
@@ -49,7 +49,7 @@ describe('ServicePlansService', () => {
         ids[1],
       ]);
       expect(page.items.map((p) => p.activeClients)).toEqual([4, 0]);
-      expect(page.nextCursor).toBe(encodeClientCursor({ name: 'Plano 1', id: ids[1]! }));
+      expect(page.nextCursor).toBe(NAME_ID_CURSOR.encode({ name: 'Plano 1', id: ids[1]! }));
     });
 
     it('gives no cursor on the last page', async () => {

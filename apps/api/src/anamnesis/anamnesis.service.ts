@@ -21,6 +21,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../common/errors/domain-error';
+import { keysetPage } from '../common/pagination/keyset-cursor';
 import { TenantKeyService } from '../crypto/tenant-key.service';
 import type { Anamnesis } from '../generated/prisma/client';
 import { MagicLinksService } from '../magic-links/magic-links.service';
@@ -29,7 +30,7 @@ import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { AnamnesisExpiryService } from './anamnesis-expiry.service';
 import { AnamnesisTemplatesService } from './anamnesis-templates.service';
-import { decodeCursor, encodeCursor, parseTemplateSchema, toAnamnesisDto } from './mapper';
+import { ANAMNESIS_CURSOR, parseTemplateSchema, toAnamnesisDto } from './mapper';
 import {
   ANAMNESIS_TTL_MS,
   isPastExpiry,
@@ -145,14 +146,10 @@ export class AnamnesisService {
       where: { clientId, ...(query.status ? { status: query.status } : {}) },
       orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
-      ...(query.cursor ? { cursor: { id: decodeCursor(query.cursor) }, skip: 1 } : {}),
+      ...(query.cursor ? { cursor: ANAMNESIS_CURSOR.decode(query.cursor), skip: 1 } : {}),
     });
-    const pageRows = rows.slice(0, query.limit);
-    const last = pageRows[pageRows.length - 1];
-    return {
-      items: pageRows.map(toAnamnesisDto),
-      nextCursor: rows.length > query.limit && last ? encodeCursor(last.id) : null,
-    };
+    const page = keysetPage(rows, query.limit, (last) => ANAMNESIS_CURSOR.encode({ id: last.id }));
+    return { items: page.items.map(toAnamnesisDto), nextCursor: page.nextCursor };
   }
 
   /** Trainer read with the decrypted answers. Writes the `anamnesis.read` audit row in the same request (section 9). */

@@ -1,11 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import type { SheetStatus, WorkoutInput } from '@personallife/contracts';
-import { ValidationError } from '../common/errors/domain-error';
+import { cursorField, jsonCursor, keysetPage } from '../common/pagination/keyset-cursor';
 import type { Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
-import { decodeCursor, encodeCursor } from '../exercises/cursor';
 import { SHEET_INCLUDE } from './sheet.mapper';
 import type { SheetRow, SheetSummaryRow } from './sheet.mapper';
+
+/** The cursor of the sheet list: `createdAt` and `id` of the last row (`{ "c": ..., "i": ... }`). */
+const SHEET_CURSOR = jsonCursor(
+  { createdAt: cursorField.instant, id: cursorField.text },
+  { createdAt: 'c', id: 'i' },
+);
 
 const SUMMARY_INCLUDE = {
   _count: { select: { workouts: true } },
@@ -66,13 +71,8 @@ export class WorkoutSheetsRepository {
     if (filter.status) and.push({ status: filter.status });
     else if (filter.clientId) and.push({ status: { not: 'ACTIVE' } });
     if (filter.cursor) {
-      const { c, i } = decodeCursor(filter.cursor, ['c', 'i'] as const);
-      const createdAt = new Date(c);
-      if (Number.isNaN(createdAt.getTime()))
-        throw new ValidationError('Invalid cursor', [
-          { path: 'cursor', message: 'Malformed date' },
-        ]);
-      and.push({ OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: i } }] });
+      const { createdAt, id } = SHEET_CURSOR.decode(filter.cursor);
+      and.push({ OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: id } }] });
     }
     const page = await db.workoutSheet.findMany({
       where: { AND: and },
@@ -80,13 +80,10 @@ export class WorkoutSheetsRepository {
       take: filter.limit + 1,
       include: SUMMARY_INCLUDE,
     });
-    const items = page.slice(0, filter.limit);
-    const last = items[items.length - 1];
+    const { items, nextCursor } = keysetPage(page, filter.limit, (last) =>
+      SHEET_CURSOR.encode({ createdAt: last.createdAt, id: last.id }),
+    );
     rows.push(...items);
-    const nextCursor =
-      page.length > filter.limit && last
-        ? encodeCursor({ c: last.createdAt.toISOString(), i: last.id })
-        : null;
     return { rows, nextCursor };
   }
 

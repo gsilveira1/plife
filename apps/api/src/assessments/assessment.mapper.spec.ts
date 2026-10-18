@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Prisma } from '../generated/prisma/client';
 import { toAssessmentDto, toEvolutionPoint } from './assessment.mapper';
 import type { AssessmentRow } from './assessment.mapper';
-import { decodeCursor, encodeCursor } from './cursor';
+import { ASSESSMENT_CURSOR } from './cursor';
 
 const ID = '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f70';
 const base = {
@@ -128,8 +128,8 @@ describe('assessment mapper', () => {
   });
 
   it('round-trips the list cursor and rejects garbage', () => {
-    const cursor = encodeCursor({ performedAt: base.performedAt, id: ID });
-    expect(decodeCursor(cursor)).toEqual({ performedAt: base.performedAt, id: ID });
-    expect(() => decodeCursor('bm9wZQ')).toThrow(/Invalid cursor/);
+    const cursor = ASSESSMENT_CURSOR.encode({ performedAt: base.performedAt, id: ID });
+    expect(ASSESSMENT_CURSOR.decode(cursor)).toEqual({ performedAt: base.performedAt, id: ID });
+    expect(() => ASSESSMENT_CURSOR.decode('bm9wZQ')).toThrow(/Invalid cursor/);
   });
 });

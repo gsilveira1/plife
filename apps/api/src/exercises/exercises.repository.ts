@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ListExercisesQuery, SaveExerciseRequest } from '@personallife/contracts';
 import type { Exercise, Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
-import { decodeCursor, encodeCursor } from './cursor';
+import { NAME_ID_CURSOR, keysetPage } from '../common/pagination/keyset-cursor';
 import { optionalExerciseFields } from './exercise.mapper';
 import { exerciseSearchWhere } from './exercise-search';
 
@@ -38,19 +38,18 @@ export class ExercisesRepository {
         ],
       });
     if (query.cursor) {
-      const { n, i } = decodeCursor(query.cursor, ['n', 'i'] as const);
-      and.push({ OR: [{ name: { gt: n } }, { name: n, id: { gt: i } }] });
+      const after = NAME_ID_CURSOR.decode(query.cursor);
+      and.push({ OR: [{ name: { gt: after.name } }, { name: after.name, id: { gt: after.id } }] });
     }
     const rows = await db.exercise.findMany({
       where: { AND: and },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       take: query.limit + 1,
     });
-    const page = rows.slice(0, query.limit);
-    const last = page[page.length - 1];
-    const nextCursor =
-      rows.length > query.limit && last ? encodeCursor({ n: last.name, i: last.id }) : null;
-    return { rows: page, nextCursor };
+    const page = keysetPage(rows, query.limit, (last) =>
+      NAME_ID_CURSOR.encode({ name: last.name, id: last.id }),
+    );
+    return { rows: page.items, nextCursor: page.nextCursor };
   }
 
   findById(db: TenantTx, id: string): Promise<Exercise | null> {

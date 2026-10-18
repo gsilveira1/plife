@@ -25,6 +25,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../common/errors/domain-error';
+import { NAME_ID_CURSOR, keysetPage } from '../common/pagination/keyset-cursor';
 import { PasswordService } from '../crypto/password.service';
 import type { Prisma } from '../generated/prisma/client';
 import { MagicLinksService } from '../magic-links/magic-links.service';
@@ -43,7 +44,6 @@ import {
 } from './clients.mapper';
 import type { ClientRow } from './clients.mapper';
 import { ClientsRepository } from './clients.repository';
-import { decodeClientCursor, encodeClientCursor } from './cursor';
 import { canActivateClient } from './plan-limit';
 import { listScope } from './visibility';
 
@@ -164,18 +164,13 @@ export class ClientsService {
       status: query.status,
       modality: query.modality,
       trainerId: scope.trainerId,
-      after: query.cursor ? decodeClientCursor(query.cursor) : undefined,
+      after: query.cursor ? NAME_ID_CURSOR.decode(query.cursor) : undefined,
       limit: query.limit,
     });
-    const page = rows.slice(0, query.limit);
-    const last = page[page.length - 1];
-    return {
-      items: page.map(toClientSummary),
-      nextCursor:
-        rows.length > query.limit && last
-          ? encodeClientCursor({ name: last.name, id: last.id })
-          : null,
-    };
+    const page = keysetPage(rows, query.limit, (last) =>
+      NAME_ID_CURSOR.encode({ name: last.name, id: last.id }),
+    );
+    return { items: page.items.map(toClientSummary), nextCursor: page.nextCursor };
   }
 
   async get(user: UserPrincipal, id: string): Promise<ClientDto> {

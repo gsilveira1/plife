@@ -21,6 +21,7 @@ import { PolicyService } from '../authz/policies';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
 import { findClientOrThrow } from '../clients/client-lookup';
 import { ForbiddenError, NotFoundError, ValidationError } from '../common/errors/domain-error';
+import { keysetPage } from '../common/pagination/keyset-cursor';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import type { Prisma } from '../generated/prisma/client';
 import { keyBelongsTo } from '../media/media-keys';
@@ -30,7 +31,7 @@ import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { toAssessmentDto, toEvolutionPoint } from './assessment.mapper';
 import type { AssessmentRow } from './assessment.mapper';
-import { decodeCursor, encodeCursor } from './cursor';
+import { ASSESSMENT_CURSOR } from './cursor';
 import { assertPostureFindings } from './posture-validation';
 
 const DETAIL = { skinfold: true, posture: true } as const;
@@ -198,7 +199,7 @@ export class AssessmentsService {
     const db = this.prisma.forTenant(tenantId);
     const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
-    const cursor = query.cursor ? decodeCursor(query.cursor) : null;
+    const cursor = query.cursor ? ASSESSMENT_CURSOR.decode(query.cursor) : null;
     const rows = await db.assessment.findMany({
       where: {
         clientId,
@@ -216,13 +217,11 @@ export class AssessmentsService {
       take: query.limit + 1,
       include: DETAIL,
     });
-    const pageRows = rows.slice(0, query.limit);
-    const last = rows.length > query.limit ? pageRows[pageRows.length - 1] : undefined;
-    const items = await Promise.all(pageRows.map((row) => this.withPhotos(row)));
-    return {
-      items,
-      nextCursor: last ? encodeCursor({ performedAt: last.performedAt, id: last.id }) : null,
-    };
+    const page = keysetPage(rows, query.limit, (last) =>
+      ASSESSMENT_CURSOR.encode({ performedAt: last.performedAt, id: last.id }),
+    );
+    const items = await Promise.all(page.items.map((row) => this.withPhotos(row)));
+    return { items, nextCursor: page.nextCursor };
   }
 
   async get(user: UserPrincipal, assessmentId: string): Promise<AssessmentDto> {

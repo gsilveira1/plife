@@ -1,4 +1,5 @@
 import { ValidationError } from '../errors/domain-error';
+import { UUID_PATTERN } from '../uuid';
 
 /**
  * The opaque cursors of the lists (section 7.4, keyset pagination; finding A10: one codec, not one copy for
@@ -12,8 +13,6 @@ export interface CursorField<T> {
   read(text: string): T | undefined;
   write(value: T): string;
 }
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function matching(pattern: RegExp): CursorField<string> {
   return { read: (text) => (pattern.test(text) ? text : undefined), write: (value) => value };

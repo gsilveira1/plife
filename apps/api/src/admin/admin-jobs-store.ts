@@ -13,8 +13,8 @@ import { JOBS_SCHEMA } from '../jobs/job-definitions';
 import { errorSummary } from '../jobs/job-errors';
 import { PrismaService } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
+import { isUuid } from '../common/uuid';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The text form of a `created_on` value in a cursor: UTC with microseconds (the precision of PostgreSQL). */
 const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
@@ -122,7 +122,7 @@ function toJobRow(row: RawJobRow): JobRow {
     queue: row.name,
     state: row.state,
     singletonKey: row.singleton_key,
-    tenantId: row.tenant_id !== null && UUID.test(row.tenant_id) ? row.tenant_id : null,
+    tenantId: isUuid(row.tenant_id) ? row.tenant_id : null,
     retryCount: row.retry_count,
     retryLimit: row.retry_limit,
     createdOn: row.created_on,

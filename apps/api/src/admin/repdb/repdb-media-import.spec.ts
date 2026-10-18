@@ -10,6 +10,7 @@ import {
 import type { RawRepdbExercise } from '@personallife/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
+import { ExerciseMediaRepository } from '../../exercise-media/exercise-media.repository';
 import type { PutObjectInput } from '../../media/object-storage.port';
 import type { MediaJobSender } from './media-job-sender';
 import { REPDB_LICENSE_SHA256, RepdbLicenseError } from './repdb-license';
@@ -418,6 +419,15 @@ describe('importRepdbMedia (section 15.2.1)', () => {
       expect.objectContaining({ err: expect.any(Error) }),
       'repdb media: the PENDING items could not be sent, the worker sweep processes them',
     );
+  });
+
+  it('R-A8: takes the same advisory lock as the admin media routes for the platform list', async () => {
+    const { asDb, tx } = fakeDb([EXERCISES[1]!]);
+    await importRepdbMedia(deps(asDb));
+    const adminTx = { $executeRaw: vi.fn(async () => 1) };
+    await new ExerciseMediaRepository().lockOwner(adminTx as never, null);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$executeRaw.mock.calls[0]).toEqual(adminTx.$executeRaw.mock.calls[0]);
   });
 
   it('counts an exercise that the RepDB file does not have', async () => {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { MediaFailReason, Plan } from '@personallife/contracts';
 import type { ExerciseMedia, Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
+import { lockMediaOwner } from './media-owner-lock';
 
 /** The owner filter of a query: the rows of one tenant, or the platform rows (`tenantId` null). */
 type OwnerId = string | null;
@@ -20,11 +21,10 @@ function visibleTo(tenantId: OwnerId): Prisma.ExerciseMediaWhereInput {
 export class ExerciseMediaRepository {
   /**
    * Serializes the writes of one owner until the end of the transaction (atomic check of RN36 and of the
-   * quota). A transaction-level advisory lock works through PgBouncer in transaction mode.
+   * quota). The RepDB image import takes the same lock (R-A8, `lockMediaOwner`).
    */
-  async lockOwner(db: TenantTx, tenantId: OwnerId): Promise<void> {
-    const key = `exercise-media:${tenantId ?? 'platform'}`;
-    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+  lockOwner(db: TenantTx, tenantId: OwnerId): Promise<void> {
+    return lockMediaOwner(db, tenantId);
   }
 
   /** The exercise if the owner can see it: own or platform for a tenant, platform only for the platform. */

@@ -11,6 +11,7 @@ import {
 } from '@personallife/contracts';
 import type { RawRepdbExercise, RepdbImage } from '@personallife/contracts';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { lockMediaOwner } from '../../exercise-media/media-owner-lock';
 import { rawMediaKey } from '../../media/media-keys';
 import type { ObjectStoragePort } from '../../media/object-storage.port';
 import type { MediaJobSender } from './media-job-sender';
@@ -27,8 +28,9 @@ import type { RepdbSnapshot } from './repdb-snapshot';
  *
  * Idempotency: a position that already has a RepDB row (also a soft-deleted one, so that a removal by the
  * admin stays) is skipped. An exercise that has active platform media from a different source is skipped,
- * because the admin chose its media. A transaction lock for each exercise prevents duplicates when two
- * imports run at the same time.
+ * because the admin chose its media. The row write holds the advisory lock of the platform media list,
+ * the same lock as the admin media routes (R-A8), so two imports, or an import and an admin upload, do
+ * not write one list at the same time.
  */
 
 export interface ImportLogger {
@@ -366,8 +368,9 @@ export class RepdbMediaImporter {
    */
   private async createRows(exerciseId: string, prepared: PreparedImage[]): Promise<void> {
     const created = await this.deps.db.$transaction(async (tx) => {
-      // Atomic claim (CLAUDE.md 1.D): a second import of this exercise waits here, then sees the rows.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`repdb-media:${exerciseId}`}, 0))`;
+      // Atomic claim (CLAUDE.md 1.D) with the lock of the platform media list (R-A8): a second import
+      // and the admin media routes wait here, then see the committed rows.
+      await lockMediaOwner(tx, null);
       const current = summarize(
         await tx.exerciseMedia.findMany({
           where: { tenantId: null, exerciseId },

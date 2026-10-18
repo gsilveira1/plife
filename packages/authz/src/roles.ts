@@ -30,6 +30,7 @@ const TRAINER_PERMISSIONS: readonly Permission[] = [
   'assessment:write',
   'exercise:read',
   'exercise:write',
+  'exercise-media:write',
   'sheet:read',
   'sheet:write',
   'sheet:activate',

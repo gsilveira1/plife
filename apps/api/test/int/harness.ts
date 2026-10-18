@@ -91,6 +91,7 @@ export async function createTestApp(
     LOG_LEVEL: process.env['TEST_LOG_LEVEL'] ?? 'silent',
     THROTTLE_AUTH_LIMIT: '1000',
     THROTTLE_DEFAULT_LIMIT: '10000',
+    THROTTLE_MEDIA_UPLOAD_LIMIT: '1000',
     ...options.env,
   });
   const { Test } = await import('@nestjs/testing');

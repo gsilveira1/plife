@@ -55,6 +55,39 @@ export function MediaItemList({
   const listRef = useRef<HTMLOListElement>(null);
   /** R-W4: the item and the direction of the last keyboard move. Its row gets the focus back. */
   const moved = useRef<{ id: string; direction: 'up' | 'down' } | null>(null);
+  /** R-W11: the row whose "×" gets the focus back after "Cancelar". */
+  const cancelled = useRef<string | null>(null);
+  /** R-W11: the removed item and its index. After the list changes, the next row gets the focus. */
+  const removed = useRef<{ id: string; index: number } | null>(null);
+  const rowOf = (id: string) => listRef.current?.querySelector(`[data-media-id="${id}"]`) ?? null;
+
+  // R-W11: the confirmation gets the focus when it opens; "Cancelar" gives it back to "×".
+  useEffect(() => {
+    if (confirming) {
+      rowOf(confirming)?.querySelector<HTMLElement>('[data-confirm-cancel]')?.focus();
+      return;
+    }
+    const id = cancelled.current;
+    cancelled.current = null;
+    if (id) rowOf(id)?.querySelector<HTMLElement>('[data-remove]')?.focus();
+  }, [confirming]);
+
+  // R-W11: after a remove, focus the "×" of the row that takes the place of the removed one. Until the
+  // list read removes the row (or when the remove failed), the "×" of the row itself has the focus.
+  useEffect(() => {
+    const target = removed.current;
+    if (!target || removing === target.id) return;
+    const own = rowOf(target.id);
+    if (own) {
+      own.querySelector<HTMLElement>('[data-remove]')?.focus();
+      return;
+    }
+    removed.current = null;
+    const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-media-id]') ?? [];
+    rows[Math.min(target.index, rows.length - 1)]
+      ?.querySelector<HTMLElement>('[data-remove]')
+      ?.focus();
+  }, [items, removing]);
 
   // React moves the row in the DOM, and the pressed button can become disabled (first or last
   // position): both lose the focus. Focus the same button of the moved row, else the other one.
@@ -134,6 +167,7 @@ export function MediaItemList({
                   <Button
                     variant="ghost"
                     aria-label={t('media.remove', { position })}
+                    data-remove
                     onClick={() => setConfirming(item.id)}
                   >
                     ×
@@ -151,13 +185,21 @@ export function MediaItemList({
                   <strong>{t('media.removeTitle')}</strong> {t('media.removeBody')}
                 </span>
                 <span className="flex gap-2">
-                  <Button variant="ghost" onClick={() => setConfirming(null)}>
+                  <Button
+                    variant="ghost"
+                    data-confirm-cancel
+                    onClick={() => {
+                      cancelled.current = item.id;
+                      setConfirming(null);
+                    }}
+                  >
                     {t('common.cancel')}
                   </Button>
                   <Button
                     variant="danger"
                     loading={removing === item.id}
                     onClick={() => {
+                      removed.current = { id: item.id, index };
                       setConfirming(null);
                       onRemove(item);
                     }}

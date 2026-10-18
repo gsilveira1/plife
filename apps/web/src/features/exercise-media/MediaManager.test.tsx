@@ -584,6 +584,39 @@ describe('MediaManager: YouTube, reorder, and remove', () => {
   });
 });
 
+describe('MediaManager: focus of the remove confirmation (R-W11)', () => {
+  it('moves the focus into the confirmation, back to "×" on cancel, and to the next row after a remove', async () => {
+    const a = trainerMedia(imageMedia('a', { position: 0 }));
+    const b = trainerMedia(imageMedia('b', { position: 1 }));
+    lists = [listOf([a, b])];
+    scriptGets();
+    http.delete.mockImplementation(async () => {
+      lists = [listOf([{ ...b, position: 0 }])];
+    });
+    renderManager();
+    const removeFirst = await screen.findByRole('button', { name: 'Remover mídia 1' });
+    await userEvent.click(removeFirst);
+    const group = screen.getByRole('group', { name: 'Remover esta mídia?' });
+    await waitFor(() =>
+      expect(within(group).getByRole('button', { name: 'Cancelar' })).toHaveFocus(),
+    );
+    await userEvent.click(within(group).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Remover mídia 1' })).toHaveFocus(),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Remover mídia 1' }));
+    await userEvent.click(
+      within(screen.getByRole('group', { name: 'Remover esta mídia?' })).getByRole('button', {
+        name: 'Remover',
+      }),
+    );
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    await waitFor(() =>
+      expect(document.activeElement?.closest(`[data-media-id="${b.id}"]`)).not.toBeNull(),
+    );
+  });
+});
+
 describe('MediaManager: platform exercise (RN37, RN38)', () => {
   it('shows the platform media and "Usar minha mídia" opens the upload of the tenant list', async () => {
     lists = [listOf([], [trainerMedia(imageMedia('p'), { owner: 'PLATFORM', tenantId: null })])];

@@ -16,6 +16,8 @@
 #   app     the API. It runs the scheduled tenant jobs (JOBS_ROLE=api) and serves HTTP.
 #   worker  the media worker (`media.process` and the media sweeps, sharp + ffmpeg). It always uses the role
 #           `worker`, so the shared JOBS_ROLE=api does not apply to it. No HTTP service, no public port.
+#           After a start error it starts again with a backoff; after the last start it exits with code 1,
+#           and the restart policy `on-failure` (the default) restarts the machine (finding P2-A3).
 
 app = "personallife-api"
 primary_region = "gru"
@@ -76,6 +78,11 @@ kill_timeout = "30s"
     timeout = "5s"
     path = "/health/live"
 
+  # `/health/ready` checks the database and (finding P2-A3) the job runner of this process (`JOBS_ROLE=api`).
+  # The runner starts again after a transient error (JOBS_START_RETRY_LIMIT, JOBS_START_RETRY_DELAY_SECONDS).
+  # After the last start it answers 503: Fly stops the traffic to the machine and a rolling deploy stops.
+  # A failed check does not restart a machine; only an exit with an error code does (restart policy
+  # `on-failure`). The alert `personallife.jobs.start_exhausted` tells the operator (README, section 6).
   [[http_service.checks]]
     grace_period = "30s"
     interval = "30s"

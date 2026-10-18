@@ -196,6 +196,14 @@ const EnvSchema = z
     JOBS_RETRY_DELAY_SECONDS: z.coerce.number().int().min(1).max(3600).default(30),
     /** Time between two fetches of a worker. pg-boss accepts 0.5 or more. */
     JOBS_POLL_INTERVAL_SECONDS: z.coerce.number().min(0.5).max(60).default(2),
+    /**
+     * Finding P2-A3: new starts of a runner after a transient start error (a lost connection). Then the
+     * runner stays `failed`, `/health/ready` answers 503, and the metric `personallife.jobs.start_exhausted`
+     * gives the alert.
+     */
+    JOBS_START_RETRY_LIMIT: z.coerce.number().int().min(0).max(20).default(6),
+    /** The delay before the first new start. It doubles for each new start (at most 5 minutes). */
+    JOBS_START_RETRY_DELAY_SECONDS: z.coerce.number().int().min(1).max(300).default(5),
     /** Time that the shutdown waits for the active jobs (keep it below `kill_timeout` of Fly, 30 s). */
     JOBS_SHUTDOWN_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(20),
     /** Schedules (UTC). Each schedule sends the primary job of its type. */

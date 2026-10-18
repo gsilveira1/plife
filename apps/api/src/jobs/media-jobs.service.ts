@@ -1,6 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { Clock } from '../common/clock';
+import { RunnerHealth } from '../common/health/runner-health';
+import type { RunnerState } from '../common/health/runner-health';
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { MediaPipeline } from '../media/processing/media-pipeline';
@@ -14,13 +16,15 @@ import { MEDIA_JOB_TYPES, MEDIA_PROCESS_JOB } from './job-definitions';
 import { JOB_METRICS } from './job-runner';
 import type { JobMetrics } from './job-runner';
 import { ScheduledJobRunner, logRuntimeError } from './scheduled-job-runner';
+import { StartRetrier, countStartGiveUp, startFailureLog, stateOf } from './start-retry';
+import type { StartFailure } from './start-retry';
 import { countWorkerRuntimeError } from './worker-runtime-errors';
 import type { WorkerRuntimePhase } from './worker-runtime-errors';
 
 /** `true` in `dist/worker.js`: a start problem stops the process (fail loudly), instead of a degraded API. */
 export const MEDIA_WORKER_STRICT = Symbol('MEDIA_WORKER_STRICT');
 
-export type MediaJobsState = 'disabled' | 'starting' | 'running' | 'failed' | 'stopped';
+export type MediaJobsState = RunnerState;
 
 /** The release of the active claims runs this time before the shutdown deadline of pg-boss (R-A4). */
 const RELEASE_LEAD_MS = 2000;
@@ -40,7 +44,9 @@ export function releaseDelayMs(timeoutMs: number): number {
  * - it registers the media sweeps (primary job, one child job for each owner, cron);
  * - on shutdown it stops the workers and waits for the active jobs (drain). Shortly before the deadline it
  *   gives the items of the jobs that still run back to PENDING (R-A4), so their retries claim them at once.
- * In the worker process (`MEDIA_WORKER_STRICT`) a start problem throws, so the process exits with an error.
+ * Finding P2-A3: a transient start error (a lost connection) gives new starts with a backoff, until
+ * `JOBS_START_RETRY_LIMIT`. In the worker process (`MEDIA_WORKER_STRICT`) a permanent start problem, or the
+ * end of the new starts, throws, so the process exits with an error.
  * With `MEDIA_ENABLED=false` (patch 2) no process starts the media jobs, also not the strict worker.
  * In the API process (`JOBS_ROLE=all`) the API continues without the media jobs, with an error log and the
  * metric `personallife.media.worker.runtime_errors`.
@@ -50,6 +56,8 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
   private readonly logger = getLogger('media.jobs');
   private readonly runner: ScheduledJobRunner;
   private boss: PgBoss | undefined;
+  private retrier: StartRetrier | undefined;
+  private lastStartError: unknown;
   private currentState: MediaJobsState = 'stopped';
 
   constructor(
@@ -59,6 +67,7 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly processing: MediaProcessService,
     private readonly sweeps: MediaSweepsService,
     @Inject(JOB_METRICS) jobMetrics: JobMetrics,
+    private readonly health: RunnerHealth,
     @Optional() @Inject(MEDIA_WORKER_STRICT) private readonly strict: boolean = false,
   ) {
     this.runner = new ScheduledJobRunner(
@@ -98,22 +107,32 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
       this.logger.info('media jobs disabled (JOBS_ENABLED)');
       return;
     }
-    this.currentState = 'starting';
-    try {
-      await this.start();
-      this.currentState = 'running';
-    } catch (error) {
-      this.onRuntimeError('start', error);
-      this.currentState = 'failed';
-      await this.stopBoss(false);
-      if (this.strict) throw error;
+    this.setState('starting');
+    const retrier: StartRetrier = new StartRetrier(
+      {
+        retryLimit: this.config.JOBS_START_RETRY_LIMIT,
+        retryDelaySeconds: this.config.JOBS_START_RETRY_DELAY_SECONDS,
+      },
+      {
+        start: (): Promise<void> => this.start(retrier),
+        onFailure: (error, failure) => this.onStartFailure(error, failure),
+        onOutcome: (outcome) => this.setState(stateOf(outcome)),
+      },
+    );
+    this.retrier = retrier;
+    const first = await retrier.begin();
+    // Finding P2-A3: the worker process serves no traffic, so it waits for the new starts. After the last
+    // start it throws, the process exits with code 1, and the restart policy of the platform restarts it.
+    if (this.strict && first !== 'running' && (await retrier.settled) !== 'running') {
+      throw this.lastStartError;
     }
   }
 
   async onModuleDestroy(): Promise<void> {
+    await this.retrier?.stop();
     if (!this.boss) return;
     await this.stopBoss(true);
-    this.currentState = 'stopped';
+    this.setState('stopped');
     this.logger.info('media jobs stopped');
   }
 
@@ -125,7 +144,19 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
     return sendPrimary(this.boss, type, window);
   }
 
-  private async start(): Promise<void> {
+  /** One start. A failure stops this client, so the next start uses a new client. */
+  private async start(retrier: StartRetrier): Promise<void> {
+    try {
+      await this.startOnce();
+    } catch (error) {
+      await this.stopBoss(false);
+      throw error;
+    }
+    // The shutdown began during the start: release the client.
+    if (retrier.isStopped) await this.stopBoss(false);
+  }
+
+  private async startOnce(): Promise<void> {
     if (!this.config.DATABASE_URL_ADMIN) {
       throw new Error('The media worker needs DATABASE_URL_ADMIN (platform items and sweeps)');
     }
@@ -222,6 +253,30 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
     } catch (error) {
       this.onRuntimeError('release', error);
     }
+  }
+
+  private onStartFailure(error: unknown, failure: StartFailure): void {
+    this.lastStartError = error;
+    countWorkerRuntimeError('start');
+    logRuntimeError(
+      this.logger.child(startFailureLog(failure)),
+      'media worker error',
+      'start',
+      error,
+    );
+    if (!failure.retry) {
+      countStartGiveUp('media', failure.exhausted ? 'limit' : 'permanent');
+      this.logger.error(
+        { attempts: failure.attempt, exhausted: failure.exhausted },
+        'media jobs start stopped: no new start (alert)',
+      );
+    }
+  }
+
+  /** The state, also for `/health/ready` when this process runs the media jobs (`JOBS_ROLE=all`). */
+  private setState(state: MediaJobsState): void {
+    this.currentState = state;
+    if (state !== 'disabled') this.health.report('mediaJobs', state);
   }
 
   private onRuntimeError(phase: WorkerRuntimePhase, error: unknown): void {

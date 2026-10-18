@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AnamnesisExpiryService } from '../anamnesis/anamnesis-expiry.service';
 import { ClientsService, DEFAULT_RETENTION_DAYS } from '../clients/clients.service';
+import { PendingRegistrationsRepository } from '../auth/pending-registrations.repository';
 import { IdempotencyPurgeService } from '../common/idempotency/idempotency-purge.service';
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
@@ -33,6 +34,7 @@ export class TenantJobs {
     private readonly anamnesisExpiry: AnamnesisExpiryService,
     private readonly clients: ClientsService,
     private readonly idempotencyPurge: IdempotencyPurgeService,
+    private readonly pendingRegistrations: PendingRegistrationsRepository,
   ) {
     const tenants = (): Promise<JobTarget[]> => this.listTenantIds();
     this.handlers = {
@@ -52,6 +54,14 @@ export class TenantJobs {
         run: async (target, now) => ({
           purged: await this.idempotencyPurge.purgeExpired(target, now),
         }),
+      },
+      // Patch 2 (S8): `pending_registrations` is a platform table, so the only target is `null`.
+      'registrations.purge': {
+        listTargets: async () => [null],
+        run: async (target, now) => {
+          if (target !== null) throw new Error('registrations.purge has only the platform target');
+          return { purged: await this.pendingRegistrations.purgeExpired(now) };
+        },
       },
     };
   }

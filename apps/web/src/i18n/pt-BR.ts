@@ -11,14 +11,18 @@ import { adminConsole } from './admin-console.ts';
 import { anamnesisClient, anamnesisTrainer } from './anamnesis.ts';
 import { assessments } from './assessments.ts';
 import { clients } from './clients.ts';
+import { servicePlans } from './service-plans.ts';
 import { core } from './core.ts';
 import { exercisesSheets } from './exercises-sheets.ts';
 import { exerciseMediaClient, exerciseMediaTrainer } from './exercise-media.ts';
+import { platformPlans } from './platform-plans.ts';
 import { trainingClient, trainingTrainer } from './training.ts';
 
 export const ptBR = {
   ...clients,
+  ...servicePlans,
   ...adminConsole,
+  ...platformPlans,
   anamnesis: { ...anamnesisClient.anamnesis, ...anamnesisTrainer.anamnesis },
   ...assessments,
   ...exercisesSheets,

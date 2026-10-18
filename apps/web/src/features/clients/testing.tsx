@@ -14,6 +14,7 @@ export interface FakeHttp {
   get: ReturnType<typeof vi.fn>;
   post: ReturnType<typeof vi.fn>;
   put: ReturnType<typeof vi.fn>;
+  patch: ReturnType<typeof vi.fn>;
   delete: ReturnType<typeof vi.fn>;
 }
 
@@ -30,7 +31,13 @@ export function fakeContainer(permissions: string[] = TRAINER_PERMISSIONS): {
   container: Container;
   http: FakeHttp;
 } {
-  const http: FakeHttp = { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() };
+  const http: FakeHttp = {
+    get: vi.fn(),
+    post: vi.fn(),
+    put: vi.fn(),
+    patch: vi.fn(),
+    delete: vi.fn(),
+  };
   const telemetry = noopTelemetry();
   const container = {
     surface: 'trainer',

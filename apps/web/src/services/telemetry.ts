@@ -82,11 +82,15 @@ export function scrubAttributes(input: Attributes | undefined): Attributes {
   return out;
 }
 
-/** Removes a token from a URL path so a path like `/l/<token>` is safe to log. */
+/**
+ * Removes a token from a URL path so a path like `/l/<token>` is safe to log. Patch 2: also the token of
+ * the sign-up confirmation link.
+ */
 export function scrubPath(path: string): string {
   return path
     .replace(/\/l\/[^/?#]+/, '/l/[token]')
-    .replace(/\/reset-password\?.*$/, '/reset-password?[redacted]');
+    .replace(/\/reset-password\?.*$/, '/reset-password?[redacted]')
+    .replace(/\/confirm-registration\?.*$/, '/confirm-registration?[redacted]');
 }
 
 function randomHex(bytes: number): string {

@@ -39,6 +39,7 @@ import {
   ReorderExerciseMediaDto,
   TenantStorageUsageDto,
 } from './dto';
+import { MediaFeature } from '../media/media-feature.guard';
 import { ExerciseMediaService } from './exercise-media.service';
 import { TenantMediaScopes } from './media-owner-scope';
 import type { MediaOwnerScope } from './media-owner-scope';
@@ -65,6 +66,7 @@ const ERRORS = {
   type: ProblemDetailsDto,
 })
 @Controller('v1/exercises')
+@MediaFeature()
 export class ExerciseMediaController {
   constructor(
     private readonly media: ExerciseMediaService,
@@ -174,6 +176,7 @@ export class ExerciseMediaController {
   type: ProblemDetailsDto,
 })
 @Controller('v1/tenant')
+@MediaFeature()
 export class TenantStorageController {
   constructor(
     private readonly media: ExerciseMediaService,

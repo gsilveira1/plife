@@ -51,6 +51,7 @@ describe('ExerciseMediaReader.resolvedByExercise', () => {
     const reader = new ExerciseMediaReader(
       repository as unknown as ExerciseMediaRepository,
       {
+        MEDIA_ENABLED: true,
         mediaPublicBaseUrl: 'https://cdn.test/media',
       } as AppConfig,
     );
@@ -63,5 +64,21 @@ describe('ExerciseMediaReader.resolvedByExercise', () => {
     expect(result.get(EX1)?.map((item) => item.id)).toEqual([tenantRow.id]);
     expect(result.get(EX2)?.map((item) => item.id)).toEqual([platformOfEx2.id]);
     expect(result.has(EX3)).toBe(false);
+  });
+
+  it('patch 2: with MEDIA_ENABLED=false gives no media and runs no query', async () => {
+    const repository = { readyOfExercises: vi.fn(async () => [youtube(EX1, null)]) };
+    const reader = new ExerciseMediaReader(
+      repository as unknown as ExerciseMediaRepository,
+      {
+        MEDIA_ENABLED: false,
+        mediaPublicBaseUrl: 'https://cdn.test/media',
+      } as AppConfig,
+    );
+
+    const result = await reader.resolvedByExercise({} as TenantTx, [EX1, EX2]);
+
+    expect(result.size).toBe(0);
+    expect(repository.readyOfExercises).not.toHaveBeenCalled();
   });
 });

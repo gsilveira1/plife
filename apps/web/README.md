@@ -5,12 +5,13 @@ The PWA of PersonalLife: an Astro 7 static shell with three React islands. Secti
 
 ## Surfaces
 
-| URL                                                   | Page                               | Island                       | Bundle | Content                                                         |
-| ----------------------------------------------------- | ---------------------------------- | ---------------------------- | ------ | --------------------------------------------------------------- |
-| `/app/*`                                              | `src/pages/app/[...route].astro`   | `src/islands/TrainerApp.tsx` | own    | Trainer area. Requires a session.                               |
-| `/admin/*`                                            | `src/pages/admin/[...route].astro` | `src/islands/AdminApp.tsx`   | own    | Platform console. Requires a platform membership (RN05).        |
-| `/l/:token`                                           | `src/pages/l/[...token].astro`     | `src/islands/ClientApp.tsx`  | own    | Client page: PIN, consent, workout or anamnesis. Works offline. |
-| `/`, `/login`, `/register`, `/reset-password`, `/404` | `src/pages/*.astro`                | small islands                | shared | Public pages.                                                   |
+| URL                                                   | Page                                   | Island                                      | Bundle | Content                                                          |
+| ----------------------------------------------------- | -------------------------------------- | ------------------------------------------- | ------ | ---------------------------------------------------------------- |
+| `/app/*`                                              | `src/pages/app/[...route].astro`       | `src/islands/TrainerApp.tsx`                | own    | Trainer area. Requires a session.                                |
+| `/admin/*`                                            | `src/pages/admin/[...route].astro`     | `src/islands/AdminApp.tsx`                  | own    | Platform console. Requires a platform membership (RN05).         |
+| `/l/:token`                                           | `src/pages/l/[...token].astro`         | `src/islands/ClientApp.tsx`                 | own    | Client page: PIN, consent, workout or anamnesis. Works offline.  |
+| `/`, `/login`, `/register`, `/reset-password`, `/404` | `src/pages/*.astro`                    | small islands                               | shared | Public pages.                                                    |
+| `/confirm-registration?token=`                        | `src/pages/confirm-registration.astro` | `src/islands/ConfirmRegistrationIsland.tsx` | shared | Patch 2 (S8): the link of the sign-up e-mail. Opens the session. |
 
 Each island boots the container (`src/app/boot.ts`): telemetry, theme, online events, the service
 worker, and the outbox triggers. Each island wraps an error boundary, a `QueryClientProvider`, and a

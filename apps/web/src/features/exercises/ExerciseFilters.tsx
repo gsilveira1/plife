@@ -2,7 +2,13 @@ import { Input } from '../../components/Input.tsx';
 import { t } from '../../i18n/index.ts';
 import { cn } from '../../utils/cn.ts';
 import type { ExerciseFilters as Filters } from './api.ts';
-import { categoryOptions, equipmentOptions, levelOptions, muscleOptions } from './labels.ts';
+import {
+  bodyPartOptions,
+  categoryOptions,
+  equipmentOptions,
+  levelOptions,
+  muscleOptions,
+} from './labels.ts';
 import { Select } from './Select.tsx';
 
 export interface ExerciseFiltersProps {
@@ -66,7 +72,14 @@ export function ExerciseFilters({
           ))}
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
+        <Select
+          label={t('sheets.exercises.filterBodyPart')}
+          emptyLabel={t('sheets.exercises.filterBodyPartAny')}
+          options={bodyPartOptions()}
+          value={filters.bodyPart ?? ''}
+          onChange={(e) => set('bodyPart', e.target.value)}
+        />
         <Select
           label={t('sheets.exercises.filterMuscle')}
           emptyLabel={t('sheets.exercises.filterAny')}

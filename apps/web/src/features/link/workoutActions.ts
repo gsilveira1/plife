@@ -181,7 +181,7 @@ export async function finishWorkout(ports: WorkoutPorts, perceivedEffort: number
     },
     ports.db,
   );
-  state.finish();
+  state.finish(sessionId);
   await refreshPending(ports);
   void flushNow(ports);
 }

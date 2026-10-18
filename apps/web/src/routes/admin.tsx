@@ -59,6 +59,12 @@ export const ADMIN_SECTIONS: Section[] = [
     permission: 'platform:audit:read',
   },
   {
+    path: '/jobs',
+    label: () => t('adminConsole.jobsNav'),
+    title: () => t('adminConsole.jobsTitle'),
+    permission: 'platform:jobs:read',
+  },
+  {
     path: '/config',
     label: () => t('nav.config'),
     title: () => t('admin.configTitle'),

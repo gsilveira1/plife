@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { RegisterAccepted } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
 import { t } from '../../i18n/index.ts';
@@ -17,7 +18,11 @@ export interface RegisterFormProps {
   container: Container;
 }
 
-/** Trainer self sign-up (RN04). The password rules come from the contracts schema. */
+/**
+ * Trainer self sign-up (RN04). The password rules come from the contracts schema.
+ * Patch 2 (S8): the API answers 202 for every e-mail, so the form shows the same "check your e-mail" text
+ * for a new and for a known e-mail. The account exists after the link of the e-mail (`/confirm-registration`).
+ */
 export function RegisterForm({ container }: RegisterFormProps) {
   const [done, setDone] = useState(false);
   const submit = useSubmit(container.telemetry, 'register');
@@ -41,7 +46,10 @@ export function RegisterForm({ container }: RegisterFormProps) {
       return;
     }
     const ok = await submit.run(async () => {
-      await container.http.post('/v1/auth/register', parsed.data, { anonymous: true });
+      await container.http.post('/v1/auth/register', parsed.data, {
+        anonymous: true,
+        schema: RegisterAccepted,
+      });
       container.telemetry.trackEvent('auth.register');
     });
     if (ok) setDone(true);
@@ -49,10 +57,11 @@ export function RegisterForm({ container }: RegisterFormProps) {
 
   if (done) {
     return (
-      <AuthCard title={t('auth.registerTitle')}>
+      <AuthCard title={t('auth.registerDoneTitle')}>
         <p role="status" className="rounded-card bg-success-soft p-3 text-sm text-success-soft-fg">
           {t('auth.registerDone')}
         </p>
+        <p className="text-sm text-text-muted">{t('auth.registerDoneHint')}</p>
         <a
           href="/login"
           className="inline-flex min-h-12 items-center justify-center rounded-card bg-primary px-4 font-semibold text-primary-fg"

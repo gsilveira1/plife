@@ -99,16 +99,21 @@ export function composeContainer(
     }
     return client;
   };
+  /** Key of the current link session (the link token), or null. It owns the outbox and the workout. */
+  const linkOwner = (): string | null => {
+    if (surface !== 'client') return null;
+    const link = linkSessionStore.getState();
+    return link.current() ? link.token : null;
+  };
   const syncStore = createSyncStore();
-  syncStore.getState().bindOutbox({
-    owner: () => {
-      if (surface !== 'client') return null;
-      const link = linkSessionStore.getState();
-      return link.current() ? link.token : null;
-    },
-    httpFor,
-    telemetry,
-  });
+  syncStore.getState().bindOutbox({ owner: linkOwner, httpFor, telemetry });
+
+  // Shared device (follow-up 7): each link session keeps its own workout in progress. The screen
+  // shows only the workout of the current link session, never the workout of another client.
+  const workoutSessionStore = createWorkoutSessionStore(storage);
+  const bindWorkoutOwner = () => workoutSessionStore.getState().bindOwner(linkOwner());
+  linkSessionStore.subscribe(bindWorkoutOwner);
+  bindWorkoutOwner();
 
   const container: Container = {
     surface,
@@ -119,7 +124,7 @@ export function composeContainer(
     linkSessionStore,
     syncStore,
     uiStore: createUiStore(),
-    workoutSessionStore: createWorkoutSessionStore(storage),
+    workoutSessionStore,
     anamnesisDraftStore: createAnamnesisDraftStore(storage),
   };
   return container;

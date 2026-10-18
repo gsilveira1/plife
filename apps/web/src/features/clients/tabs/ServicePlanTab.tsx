@@ -1,0 +1,337 @@
+import type { Client, ClientServicePlan, ServicePlan } from '@personallife/contracts';
+import { useState, type FormEvent } from 'react';
+import { Button } from '../../../components/Button.tsx';
+import { Modal } from '../../../components/Modal.tsx';
+import { Skeleton } from '../../../components/Skeleton.tsx';
+import { useFocusFirstInvalid } from '../../../components/focus.ts';
+import { t, tError } from '../../../i18n/index.ts';
+import type { Container } from '../../../services/container.ts';
+import { isHttpError } from '../../../services/http.ts';
+import { formatPlanDate, priceLabel, todayInPlanZone } from '../../service-plans/format.ts';
+import {
+  useActiveServicePlans,
+  useAssignClientServicePlan,
+  useClientServicePlan,
+  useEndClientServicePlan,
+} from '../../service-plans/queries.ts';
+import type { FieldErrors } from '../validation.ts';
+import { useFormSubmit } from '../useFormSubmit.ts';
+import { useHydrated } from '../useHydrated.ts';
+
+export interface ServicePlanTabProps {
+  container: Container;
+  client: Client;
+  /** Href of the page that creates a plan (shown when the tenant has no active plan). */
+  newPlanHref: string;
+}
+
+const FIELD_CLASS =
+  'min-h-12 rounded-card border bg-surface-raised px-3 text-base text-text border-border-strong';
+
+/**
+ * Section 16.1 (RN45 to RN47): the current plan of the client, the plan change ("trocar plano"), the end
+ * of the plan ("encerrar plano"), and the history. The client page does not show the plan.
+ */
+export function ServicePlanTab({ container, client, newPlanHref }: ServicePlanTabProps) {
+  const plan = useClientServicePlan(container, client.id);
+  const canWrite = container.authStore.getState().can('service-plan:write');
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-semibold text-text">{t('servicePlans.client.title')}</h2>
+        <p className="text-sm text-text-muted">{t('servicePlans.client.privacyNote')}</p>
+      </div>
+      {plan.isPending && <Skeleton lines={4} />}
+      {plan.isError && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-card bg-danger-soft p-4 text-danger-soft-fg"
+        >
+          <p>
+            {t('servicePlans.client.loadError')}{' '}
+            {isHttpError(plan.error) ? tError(plan.error.code) : t('common.networkError')}
+          </p>
+          <div>
+            <Button variant="secondary" onClick={() => void plan.refetch()}>
+              {t('common.retry')}
+            </Button>
+          </div>
+        </div>
+      )}
+      {plan.isSuccess && (
+        <>
+          <CurrentPlan
+            container={container}
+            clientId={client.id}
+            current={plan.data.current}
+            canWrite={canWrite}
+          />
+          {canWrite && (
+            <AssignForm
+              container={container}
+              clientId={client.id}
+              current={plan.data.current}
+              newPlanHref={newPlanHref}
+            />
+          )}
+          <History periods={plan.data.history} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function CurrentPlan({
+  container,
+  clientId,
+  current,
+  canWrite,
+}: {
+  container: Container;
+  clientId: string;
+  current: ClientServicePlan | null;
+  canWrite: boolean;
+}) {
+  const end = useEndClientServicePlan(container, clientId);
+  const [open, setOpen] = useState(false);
+  const toast = container.uiStore.getState().pushToast;
+
+  async function handleEnd() {
+    try {
+      await end.mutateAsync();
+      setOpen(false);
+      toast(t('servicePlans.client.ended'), 'success');
+    } catch (error) {
+      setOpen(false);
+      toast(isHttpError(error) ? tError(error.code) : t('common.unknownError'), 'error');
+      if (!isHttpError(error) || error.status >= 500)
+        container.telemetry.trackError(error, { component: 'ServicePlanTab.end' });
+    }
+  }
+
+  if (!current) {
+    return (
+      <section className="rounded-card border border-border bg-surface-raised p-4">
+        <h3 className="text-sm font-medium text-text-muted">{t('servicePlans.client.current')}</h3>
+        <p className="mt-1 text-base text-text">{t('servicePlans.client.none')}</p>
+      </section>
+    );
+  }
+  const scheduled = current.startsOn > todayInPlanZone();
+  return (
+    <section
+      aria-labelledby="client-plan-current-title"
+      className="flex flex-col gap-2 rounded-card border border-border bg-surface-raised p-4"
+    >
+      <h3 id="client-plan-current-title" className="text-sm font-medium text-text-muted">
+        {t('servicePlans.client.current')}
+      </h3>
+      <p className="text-lg font-semibold text-text">{current.planName}</p>
+      <p className="text-base text-text">{priceLabel(current.priceCents, current.period)}</p>
+      <p className="text-sm text-text-muted">
+        {scheduled
+          ? t('servicePlans.client.startsOn', { date: formatPlanDate(current.startsOn) })
+          : t('servicePlans.client.since', { date: formatPlanDate(current.startsOn) })}
+      </p>
+      {canWrite && (
+        <div>
+          <Button variant="secondary" onClick={() => setOpen(true)}>
+            {t('servicePlans.client.endAction')}
+          </Button>
+        </div>
+      )}
+      <Modal
+        open={open}
+        title={t('servicePlans.client.endConfirmTitle', { name: current.planName })}
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              loading={end.isPending}
+              loadingLabel={t('servicePlans.client.ending')}
+              onClick={() => void handleEnd()}
+            >
+              {t('servicePlans.client.endConfirmAction')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-text">{t('servicePlans.client.endConfirmBody')}</p>
+      </Modal>
+    </section>
+  );
+}
+
+function AssignForm({
+  container,
+  clientId,
+  current,
+  newPlanHref,
+}: {
+  container: Container;
+  clientId: string;
+  current: ClientServicePlan | null;
+  newPlanHref: string;
+}) {
+  const hydrated = useHydrated();
+  const plans = useActiveServicePlans(container);
+  const assign = useAssignClientServicePlan(container, clientId);
+  const submit = useFormSubmit(container.telemetry, 'ServicePlanTab.assign');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
+  const [planId, setPlanId] = useState('');
+  const [startsOn, setStartsOn] = useState(() => todayInPlanZone());
+  const errors = submit.fieldErrors;
+  const titleKey = current ? 'servicePlans.client.changeTitle' : 'servicePlans.client.assignTitle';
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const local: FieldErrors = {};
+    if (!planId) local.planId = t('servicePlans.client.planRequired');
+    if (!startsOn) local.startsOn = t('servicePlans.client.startRequired');
+    const ok = await submit.run(
+      () => assign.mutateAsync({ planId, startsOn }).then(() => undefined),
+      local,
+    );
+    if (ok) {
+      setPlanId('');
+      container.uiStore.getState().pushToast(t('servicePlans.client.assigned'), 'success');
+    }
+  }
+
+  if (plans.isPending) return <Skeleton lines={2} />;
+  const options: ServicePlan[] = plans.data ?? [];
+  return (
+    <section aria-labelledby="client-plan-assign-title" className="flex flex-col gap-3">
+      <h3 id="client-plan-assign-title" className="text-base font-semibold text-text">
+        {t(titleKey)}
+      </h3>
+      {plans.isError && (
+        <p role="alert" className="text-sm text-danger">
+          {isHttpError(plans.error) ? tError(plans.error.code) : t('common.networkError')}
+        </p>
+      )}
+      {plans.isSuccess && options.length === 0 ? (
+        <p className="text-sm text-text">
+          {t('servicePlans.client.noActivePlans')}{' '}
+          <a href={newPlanHref} className="font-medium text-primary underline">
+            {t('servicePlans.client.createPlanLink')}
+          </a>
+        </p>
+      ) : (
+        <form
+          ref={formRef}
+          onSubmit={handleSubmit}
+          noValidate
+          className="flex max-w-md flex-col gap-3"
+        >
+          <div className="flex flex-col gap-1">
+            <label htmlFor="client-plan-select" className="text-sm font-medium text-text">
+              {t('servicePlans.client.planLabel')}
+            </label>
+            <select
+              id="client-plan-select"
+              value={planId}
+              onChange={(e) => setPlanId(e.target.value)}
+              aria-invalid={errors.planId ? true : undefined}
+              aria-describedby={errors.planId ? 'client-plan-select-error' : undefined}
+              className={FIELD_CLASS}
+            >
+              <option value="">{t('servicePlans.client.planPlaceholder')}</option>
+              {options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {`${option.name} (${priceLabel(option.priceCents, option.period)})`}
+                </option>
+              ))}
+            </select>
+            {errors.planId && (
+              <p id="client-plan-select-error" className="text-sm text-danger">
+                {errors.planId}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="client-plan-start" className="text-sm font-medium text-text">
+              {t('servicePlans.client.startLabel')}
+            </label>
+            <input
+              id="client-plan-start"
+              type="date"
+              value={startsOn}
+              onChange={(e) => setStartsOn(e.target.value)}
+              aria-invalid={errors.startsOn ? true : undefined}
+              aria-describedby={
+                errors.startsOn
+                  ? 'client-plan-start-error'
+                  : current
+                    ? 'client-plan-start-hint'
+                    : undefined
+              }
+              className={FIELD_CLASS}
+            />
+            {errors.startsOn ? (
+              <p id="client-plan-start-error" className="text-sm text-danger">
+                {errors.startsOn}
+              </p>
+            ) : (
+              current && (
+                <p id="client-plan-start-hint" className="text-sm text-text-muted">
+                  {t('servicePlans.client.startHint')}
+                </p>
+              )
+            )}
+          </div>
+          {submit.formError && (
+            <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
+              {submit.formError}
+            </p>
+          )}
+          <div>
+            <Button
+              type="submit"
+              disabled={!hydrated}
+              loading={submit.busy}
+              loadingLabel={t('servicePlans.client.assigning')}
+            >
+              {t('servicePlans.client.assignAction')}
+            </Button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function History({ periods }: { periods: ClientServicePlan[] }) {
+  return (
+    <section aria-labelledby="client-plan-history-title" className="flex flex-col gap-2">
+      <h3 id="client-plan-history-title" className="text-base font-semibold text-text">
+        {t('servicePlans.client.historyTitle')}
+      </h3>
+      {periods.length === 0 ? (
+        <p className="text-sm text-text-muted">{t('servicePlans.client.historyEmpty')}</p>
+      ) : (
+        <ol className="flex flex-col divide-y divide-border">
+          {periods.map((period) => (
+            <li key={period.id} className="flex flex-col gap-0.5 py-2">
+              <span className="text-base text-text">{period.planName}</span>
+              <span className="text-sm text-text">
+                {priceLabel(period.priceCents, period.period)}
+              </span>
+              <span className="text-xs text-text-muted">
+                {t('servicePlans.client.historyPeriod', {
+                  start: formatPlanDate(period.startsOn),
+                  end: period.endsOn ? formatPlanDate(period.endsOn) : '',
+                })}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}

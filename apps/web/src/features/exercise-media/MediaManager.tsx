@@ -4,7 +4,9 @@ import { Button } from '../../components/Button.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { t } from '../../i18n/index.ts';
 import { useExerciseMediaList, type ExerciseMediaApi } from './api.ts';
+import { isMediaDisabled } from './labels.ts';
 import { inDisplayOrder } from './media.ts';
+import { MediaDisabledNotice } from './MediaDisabledNotice.tsx';
 import { MediaItemList } from './MediaItemList.tsx';
 import { MediaUploader } from './MediaUploader.tsx';
 import { StorageUsage } from './StorageUsage.tsx';
@@ -72,6 +74,17 @@ export function MediaManager({
   const SubHeading = headingLevel === 2 ? 'h3' : 'h4';
 
   if (query.isPending) return <Skeleton lines={3} />;
+  // Patch 2: the media is off in this environment (503 MEDIA_DISABLED). A retry gives the same answer.
+  if (query.isError && isMediaDisabled(query.error)) {
+    return (
+      <section aria-labelledby={titleId} className="flex flex-col gap-2" data-media-manager>
+        <Heading id={titleId} className="font-semibold">
+          {t('media.sectionTitle')}
+        </Heading>
+        <MediaDisabledNotice />
+      </section>
+    );
+  }
   if (query.isError) {
     return (
       <section aria-labelledby={titleId} className="flex flex-col gap-2">

@@ -3,6 +3,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from '../auth/auth.module';
 import { CryptoModule } from '../crypto/crypto.module';
 import { ExerciseMediaModule } from '../exercise-media/exercise-media.module';
+import { JobsModule } from '../jobs/jobs.module';
 import {
   AdminAuditController,
   AdminConfigController,
@@ -11,6 +12,10 @@ import {
   AdminTenantsController,
   AdminUsersController,
 } from './admin.controller';
+import { AdminJobsBoss } from './admin-jobs-boss';
+import { AdminJobsController } from './admin-jobs.controller';
+import { AdminJobsService } from './admin-jobs.service';
+import { AdminJobsStore } from './admin-jobs-store';
 import { AuditQueryService } from './audit-query.service';
 import { ConfigService } from './config.service';
 import { AdminExerciseLibraryMediaController } from './exercise-library-media.controller';
@@ -24,7 +29,8 @@ import { TenantsService } from './tenants.service';
 
 /** Console admin (section 7.1). The only module that reaches the BYPASSRLS connection, through `PlatformPrisma`. */
 @Module({
-  imports: [AuthModule, CryptoModule, ExerciseMediaModule],
+  // Patch 2 (section 16.3): `JobsModule` gives the state of the job runner to the jobs panel.
+  imports: [AuthModule, CryptoModule, ExerciseMediaModule, JobsModule],
   controllers: [
     AdminTenantsController,
     AdminUsersController,
@@ -33,6 +39,7 @@ import { TenantsService } from './tenants.service';
     AdminExerciseLibraryMediaController,
     AdminTemplateController,
     AdminAuditController,
+    AdminJobsController,
   ],
   providers: [
     PlatformPrisma,
@@ -43,6 +50,9 @@ import { TenantsService } from './tenants.service';
     ExerciseLibraryService,
     TemplateService,
     AuditQueryService,
+    AdminJobsStore,
+    AdminJobsBoss,
+    AdminJobsService,
     { provide: APP_INTERCEPTOR, useClass: ImpersonationAuditInterceptor },
   ],
 })

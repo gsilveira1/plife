@@ -58,6 +58,8 @@ beforeEach(async () => {
     now: () => 1_700_000_000_000 + seq,
   };
   owner = 'token-a';
+  // The container binds the same link session to the workout store (follow-up 7).
+  ports.workoutSessionStore.getState().bindOwner(owner);
   ports.syncStore.getState().bindOutbox({
     owner: () => owner,
     httpFor: () => http,

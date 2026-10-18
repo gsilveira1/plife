@@ -127,6 +127,8 @@ beforeEach(() => {
     uiStore: createUiStore(undefined),
     workoutSessionStore: createWorkoutSessionStore(),
   } as unknown as Container;
+  // The container binds the link session of this page to the workout store (follow-up 7).
+  container.workoutSessionStore.getState().bindOwner(TOKEN);
   setContainer(container);
 });
 

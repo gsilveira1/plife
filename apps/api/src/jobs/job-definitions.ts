@@ -3,11 +3,15 @@ import { createHash } from 'node:crypto';
 /** The schema of pg-boss. The migration `jobs-runner_pgboss_schema` creates it. */
 export const JOBS_SCHEMA = 'pgboss';
 
-/** The scheduled tenant jobs of finding A6. The API process runs them (`JOBS_ROLE` `api` or `all`). */
+/**
+ * The scheduled tenant jobs of finding A6. The API process runs them (`JOBS_ROLE` `api` or `all`).
+ * Patch 2 (S8): `registrations.purge` deletes the expired pending registrations (platform rows only).
+ */
 export const SCHEDULED_JOB_TYPES = [
   'anamnesis.expire',
   'clients.anonymize',
   'idempotency.purge',
+  'registrations.purge',
 ] as const;
 export type ScheduledJobType = (typeof SCHEDULED_JOB_TYPES)[number];
 
@@ -34,14 +38,21 @@ export function isMediaJobType(value: string): value is MediaJobType {
   return (MEDIA_JOB_TYPES as readonly string[]).includes(value);
 }
 
-/** The length of the window of a job type. One child job runs for each target in each window. */
-export type WindowPeriod = 'hour' | 'day';
+/**
+ * The length of the window of a job type. One child job runs for each target in each window.
+ * Patch 2 (section 16.5): `quarter-hour` is a window of 15 minutes, for `media.sweep-pending`.
+ */
+export type WindowPeriod = 'quarter-hour' | 'hour' | 'day';
+
+/** The length of a `quarter-hour` window, in minutes. */
+export const QUARTER_HOUR_MINUTES = 15;
 
 export const JOB_WINDOW: Record<JobType, WindowPeriod> = {
   'anamnesis.expire': 'hour',
   'clients.anonymize': 'day',
   'idempotency.purge': 'day',
-  'media.sweep-pending': 'hour',
+  'registrations.purge': 'day',
+  'media.sweep-pending': 'quarter-hour',
   'media.purge-raw': 'day',
   'media.purge-deleted': 'day',
 };
@@ -68,10 +79,17 @@ export const WINDOW_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
-/** The UTC window of `now`: `YYYYMMDDTHH` for an hour, `YYYYMMDD` for a day. */
+/**
+ * The UTC window of `now`: `YYYYMMDDTHHMM` for a quarter-hour (`MM` is the start minute of the window:
+ * 00, 15, 30, or 45), `YYYYMMDDTHH` for an hour, `YYYYMMDD` for a day.
+ */
 export function windowOf(period: WindowPeriod, now: Date): string {
   const day = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}`;
-  return period === 'hour' ? `${day}T${pad(now.getUTCHours())}` : day;
+  if (period === 'day') return day;
+  const hour = `${day}T${pad(now.getUTCHours())}`;
+  if (period === 'hour') return hour;
+  const start = Math.floor(now.getUTCMinutes() / QUARTER_HOUR_MINUTES) * QUARTER_HOUR_MINUTES;
+  return `${hour}${pad(start)}`;
 }
 
 /** The singleton key of a child job: `<type>:<tenantId>:<window>` (`platform` when there is no tenant). */

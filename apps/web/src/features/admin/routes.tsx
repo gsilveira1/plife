@@ -9,6 +9,7 @@ import { requirePermission } from '../../routes/guards.ts';
 import type { Container } from '../../services/container.ts';
 import { AuditPage } from './AuditPage.tsx';
 import { ConfigPage } from './ConfigPage.tsx';
+import { JobsPage } from './JobsPage.tsx';
 import { LibraryPage } from './LibraryPage.tsx';
 import { StatsPage } from './StatsPage.tsx';
 import { TemplatePage } from './TemplatePage.tsx';
@@ -33,6 +34,8 @@ export const ADMIN_PAGES: AdminPage[] = [
   },
   { path: '/audit', permission: 'platform:audit:read', component: AuditPage },
   { path: '/config', permission: 'platform:config:manage', component: ConfigPage },
+  // Patch 2 (section 16.3): the pg-boss panel, only for PLATFORM_ADMIN.
+  { path: '/jobs', permission: 'platform:jobs:read', component: JobsPage },
 ];
 
 /** Home of a user without the permission of the requested page: the first page the user can open. */

@@ -7,6 +7,12 @@ import { CLIENT_INCLUDE } from './clients.mapper';
 import type { ClientRow } from './clients.mapper';
 import type { ClientCursor } from './cursor';
 
+/** The fields of a client that the ownership policy needs. */
+export interface ClientRef {
+  id: string;
+  trainerId: string;
+}
+
 export interface ListClientsFilter {
   q?: string | undefined;
   status?: ClientStatus | undefined;
@@ -29,6 +35,19 @@ export class ClientsRepository {
 
   async findByIdOrThrow(db: TenantTx, id: string): Promise<ClientRow> {
     const row = await this.findById(db, id);
+    if (!row) throw new NotFoundError('Client not found');
+    return row;
+  }
+
+  /**
+   * The id and the owner of a visible client. The routes of other modules use it with the client policy, so
+   * they do not load the relations of `findById` (and do not copy a `requireClient` helper, finding A10).
+   */
+  async findRefOrThrow(db: TenantTx, id: string): Promise<ClientRef> {
+    const row = await db.client.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, trainerId: true },
+    });
     if (!row) throw new NotFoundError('Client not found');
     return row;
   }

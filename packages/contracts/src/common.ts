@@ -73,6 +73,11 @@ export const ErrorCode = z.enum([
   'SERVICE_PLAN_INACTIVE',
   /** Additive (patch 2, section 16.3): the job is not in a state that allows the action (409). */
   'JOB_STATE_CONFLICT',
+  /**
+   * Additive (patch 2, section 16.3, slice `admin-jobs-panel`): the job runner is off (`JOBS_ENABLED=false`)
+   * or the pg-boss schema is not installed, so the jobs panel cannot read or change the jobs (503).
+   */
+  'JOBS_DISABLED',
   /** Additive (patch 2): `MEDIA_ENABLED=false` (preview apps). The media routes answer 503. */
   'MEDIA_DISABLED',
   'SHEET_NOT_ACTIVE',

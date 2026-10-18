@@ -19,6 +19,7 @@ const exercise = {
   secondaryMuscles: ['GLUTES'],
   instructions: ['Desça.', 'Suba.'],
   mediaUrl: null,
+  bodyPart: 'UPPER_LEGS',
   source: 'exercicios-bd-ptbr',
   sourceId: 'Squat',
   active: true,
@@ -47,6 +48,15 @@ describe('LibraryPage', () => {
     await vi.waitFor(() =>
       expect(container.get).toHaveBeenCalledWith(
         '/v1/admin/exercise-library?includeInactive=true',
+        expect.anything(),
+      ),
+    );
+    // Patch 2: the body part filter, with the pt-BR labels.
+    await userEvent.selectOptions(screen.getByLabelText('Parte do corpo'), 'Corpo inteiro');
+    await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    await vi.waitFor(() =>
+      expect(container.get).toHaveBeenCalledWith(
+        '/v1/admin/exercise-library?includeInactive=true&bodyPart=FULL_BODY',
         expect.anything(),
       ),
     );
@@ -87,6 +97,8 @@ describe('LibraryPage', () => {
       expect.anything(),
     );
     expect(within(dialog).queryByLabelText('URL da mídia')).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Parte do corpo')).toHaveValue('UPPER_LEGS');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Parte do corpo'), 'BACK');
     const name = within(dialog).getByLabelText(/^Nome/);
     await userEvent.clear(name);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar', hidden: true }));
@@ -102,6 +114,7 @@ describe('LibraryPage', () => {
           category: 'STRENGTH',
           primaryMuscles: ['QUADRICEPS'],
           instructions: ['Desça.', 'Suba.'],
+          bodyPart: 'BACK',
           active: true,
         }),
         expect.anything(),
@@ -139,6 +152,7 @@ describe('parseExerciseDraft', () => {
       force: '',
       mechanic: '',
       equipment: '',
+      bodyPart: '',
       primaryMuscles: ['ABDOMINALS'],
       secondaryMuscles: [],
       instructions: 'Um\n\n Dois ',
@@ -150,6 +164,7 @@ describe('parseExerciseDraft', () => {
       data: expect.objectContaining({
         category: null,
         equipment: null,
+        bodyPart: null,
         instructions: ['Um', 'Dois'],
         mediaUrl: null,
         active: false,
@@ -165,6 +180,7 @@ describe('parseExerciseDraft', () => {
       force: '',
       mechanic: '',
       equipment: '',
+      bodyPart: '',
       primaryMuscles: [],
       secondaryMuscles: [],
       instructions: '',

@@ -7,6 +7,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '../common/errors
 import { getLogger } from '../telemetry/logger';
 import { LocalObjectStorage } from './local-object-storage';
 import type { LocalMethod } from './local-object-storage';
+import { MediaFeature } from './media-feature.guard';
 import { bucketOfKey, contentTypeOfKey } from './media-keys';
 import { ObjectStoragePort, PUBLIC_MEDIA_CACHE_CONTROL } from './object-storage.port';
 import type { SignedBucket } from './object-storage.port';
@@ -41,6 +42,7 @@ async function readBody(request: Request, limit: number): Promise<Buffer> {
  */
 @ApiExcludeController()
 @Controller('v1/media/local')
+@MediaFeature()
 export class LocalMediaController {
   private readonly logger = getLogger('media');
 

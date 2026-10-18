@@ -6,6 +6,7 @@ import { createWorkoutSessionStore } from './workoutSessionStore.ts';
 describe('workoutSessionStore', () => {
   it('starts, appends sets without overwrite, and finishes', () => {
     const store = createWorkoutSessionStore();
+    store.getState().bindOwner('token-a');
     store.getState().start({
       sessionId: 's1',
       sheetId: 'sh1',
@@ -42,6 +43,7 @@ describe('workoutSessionStore', () => {
     const storage = createDexieStorage(() => db);
     const store = createWorkoutSessionStore(storage, 'test:workout');
     await vi.waitFor(() => expect(store.persist.hasHydrated()).toBe(true));
+    store.getState().bindOwner('token-a');
     store.getState().start({
       sessionId: 's1',
       sheetId: 'sh1',
@@ -53,6 +55,7 @@ describe('workoutSessionStore', () => {
       expect(await storage.getItem('test:workout')).toContain('"sessionId":"s1"'),
     );
     const again = createWorkoutSessionStore(storage, 'test:workout');
+    again.getState().bindOwner('token-a');
     await vi.waitFor(() => expect(again.getState().sessionId).toBe('s1'));
   });
 });

@@ -51,6 +51,7 @@ export function releaseDelayMs(timeoutMs: number): number {
  * - on shutdown it stops the workers and waits for the active jobs (drain). Shortly before the deadline it
  *   gives the items of the jobs that still run back to PENDING (R-A4), so their retries claim them at once.
  * In the worker process (`MEDIA_WORKER_STRICT`) a start problem throws, so the process exits with an error.
+ * With `MEDIA_ENABLED=false` (patch 2) no process starts the media jobs, also not the strict worker.
  * In the API process (`JOBS_ROLE=all`) the API continues without the media jobs, with an error log and the
  * metric `personallife.media.worker.runtime_errors`.
  */
@@ -75,6 +76,15 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   async onApplicationBootstrap(): Promise<void> {
+    // Patch 2: preview apps have no S3 and no ffmpeg. The worker process stays up and idle (no restart loop).
+    if (!this.config.MEDIA_ENABLED) {
+      this.currentState = 'disabled';
+      this.logger.info(
+        { role: this.config.JOBS_ROLE },
+        'media jobs disabled (MEDIA_ENABLED=false)',
+      );
+      return;
+    }
     if (!this.config.runsMediaJobs) {
       this.currentState = 'disabled';
       this.logger.info({ role: this.config.JOBS_ROLE }, 'media jobs disabled (JOBS_ROLE)');

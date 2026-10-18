@@ -15,9 +15,8 @@ export interface ExerciseListPage {
  * Exercise rows: platform rows (`tenantId IS NULL`) plus the rows of the tenant. The tenant extension
  * and the RLS policy add the visibility filter; this class only adds the search and the keyset page.
  *
- * Search: `q` is a case-insensitive `ILIKE '%q%'` on `name` and on `nameEn` (`exerciseSearchWhere`, R-A2).
- * The library has about 900 rows for each tenant, so a sequential scan is cheap. A `pg_trgm` index is the
- * next step when the tenant libraries grow; it needs no code change here.
+ * Search: `q` matches `name` or `nameEn` without case and without accents (`exerciseSearchWhere`, R-A2,
+ * patch 2 item 37). The search query reads the ids; this query keeps the filters and the keyset page.
  */
 @Injectable()
 export class ExercisesRepository {
@@ -26,10 +25,11 @@ export class ExercisesRepository {
     if (query.scope === 'platform') and.push({ tenantId: null });
     if (query.scope === 'tenant') and.push({ tenantId });
     if (!query.includeInactive) and.push({ active: true });
-    if (query.q) and.push(exerciseSearchWhere(query.q));
+    if (query.q) and.push(await exerciseSearchWhere(db, query.q, { tenantId }));
     if (query.category) and.push({ category: query.category });
     if (query.level) and.push({ level: query.level });
     if (query.equipment) and.push({ equipment: query.equipment });
+    if (query.bodyPart) and.push({ bodyPart: query.bodyPart });
     if (query.muscle)
       and.push({
         OR: [

@@ -70,6 +70,7 @@ describe('authorization matrix (section 5.3)', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
+    // Patch 2: `AppModule` wires `PlatformPlansModule` and `ServicePlansModule`, so the matrix proves the wiring.
     app = await createTestApp(db);
     routes = listRoutes(app.app);
     const trainer = await registerTrainer(app.http, 'matrix');
@@ -106,6 +107,35 @@ describe('authorization matrix (section 5.3)', () => {
         markers,
         `${route.method} ${route.path} (${route.handlerName}) must have exactly one of @Public, @Authenticated, @RequirePermission, @RequireLinkScope`,
       ).toBe(1);
+    }
+  });
+
+  /** Expected access decorator of each route of the patch 2 slices (one row for each route). */
+  const EXPECTED_PERMISSIONS: [method: string, path: string, permission: string][] = [
+    ['GET', '/v1/service-plans', 'service-plan:read'],
+    ['POST', '/v1/service-plans', 'service-plan:write'],
+    ['GET', '/v1/service-plans/:id', 'service-plan:read'],
+    ['PATCH', '/v1/service-plans/:id', 'service-plan:write'],
+    ['DELETE', '/v1/service-plans/:id', 'service-plan:write'],
+    ['GET', '/v1/clients/:id/service-plan', 'service-plan:read'],
+    ['PUT', '/v1/clients/:id/service-plan', 'service-plan:write'],
+    ['DELETE', '/v1/clients/:id/service-plan', 'service-plan:write'],
+  ];
+
+  it.each(EXPECTED_PERMISSIONS)('%s %s needs %s', (method, path, permission) => {
+    const route = routes.find((r) => r.method === method && r.path === path);
+    expect(route, `${method} ${path} is not registered`).toBeDefined();
+    expect(route?.permission).toBe(permission);
+  });
+
+  it('patch 2 (S8): the register and the confirm routes are public', async () => {
+    for (const path of ['/v1/auth/register', '/v1/auth/register/confirm']) {
+      const route = routes.find((r) => r.method === 'POST' && r.path === path);
+      expect(route, `POST ${path}`).toMatchObject({ isPublic: true, authenticated: false });
+      expect(route?.permission).toBeUndefined();
+      // No token: the route answers with a validation error, not 401 or 403.
+      const response = await request(app.http).post(path).send({});
+      expect(response.status, `POST ${path}`).toBe(400);
     }
   });
 
@@ -169,6 +199,29 @@ describe('authorization matrix (section 5.3)', () => {
         .expect(401);
     }
     expect(results.length).toBe(permissionRoutes.length * 4);
+  });
+
+  it('patch 2 (section 16.3): the jobs panel routes carry the jobs permissions of PLATFORM_ADMIN only', () => {
+    const expected: Record<string, string> = {
+      'GET /v1/admin/jobs/overview': 'platform:jobs:read',
+      'GET /v1/admin/jobs': 'platform:jobs:read',
+      'GET /v1/admin/jobs/:queue/:id': 'platform:jobs:read',
+      'POST /v1/admin/jobs/run': 'platform:jobs:manage',
+      'POST /v1/admin/jobs/:queue/:id/retry': 'platform:jobs:manage',
+      'POST /v1/admin/jobs/:queue/:id/cancel': 'platform:jobs:manage',
+    };
+    const actual = Object.fromEntries(
+      routes
+        .filter((route) => route.path.startsWith('/v1/admin/jobs'))
+        .map((route) => [`${route.method} ${route.path}`, route.permission]),
+    );
+    expect(actual).toEqual(expected);
+    for (const permission of ['platform:jobs:read', 'platform:jobs:manage'] as const) {
+      const holders = (Object.keys(SYSTEM_ROLES) as SystemRoleKey[]).filter((key) =>
+        hasPermission(SYSTEM_ROLES[key].permissions, permission),
+      );
+      expect(holders, permission).toEqual(['PLATFORM_ADMIN']);
+    }
   });
 
   it('link scope routes reject a user token and public routes need nothing', async () => {

@@ -59,8 +59,8 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       - name: Unit tests (packages and apps, not the tests/* harnesses)
         run: pnpm exec turbo run test --filter='!./tests/*'
-      - name: Infra tests (nginx templates and start-up scripts, no container)
-        run: pnpm --filter @personallife/tests-infra test
+      - name: Infra tests (nginx templates, start-up scripts, CSP hashes of the web build, no container)
+        run: pnpm exec turbo run test --filter=@personallife/tests-infra
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v4
@@ -215,6 +215,9 @@ jobs:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
       FLY_ORG: ${{ vars.FLY_ORG || 'personal' }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
+      # Patch 2 (section 16.5): a preview has no S3 bucket and no media worker. `preview.sh` gives the API
+      # MEDIA_ENABLED=false (the media routes answer 503 MEDIA_DISABLED) and scales the worker to zero.
+      PREVIEW_MEDIA_ENABLED: 'false'
     steps:
       - name: Check the Fly token
         id: fly

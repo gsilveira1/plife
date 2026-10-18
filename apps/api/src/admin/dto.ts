@@ -19,6 +19,7 @@ import {
   TenantAccessRequest,
   TenantAccessResponse,
   TenantPage,
+  UpdatePlatformConfigRequest,
   UpdateTenantPlanRequest,
 } from '@personallife/contracts';
 import { createZodDto } from '../common/zod-dto';
@@ -30,6 +31,8 @@ export class TenantAccessDto extends createZodDto(TenantAccessRequest) {}
 export class ListUsersQueryDto extends createZodDto(ListUsersQuery) {}
 export class CreatePlatformUserDto extends createZodDto(CreatePlatformUserRequest) {}
 export class PlatformConfigDto extends createZodDto(PlatformConfig) {}
+/** Patch 2: the body of `PUT /v1/admin/config`. An absent `planPrices` keeps the stored prices. */
+export class UpdatePlatformConfigDto extends createZodDto(UpdatePlatformConfigRequest) {}
 export class ListExerciseLibraryQueryDto extends createZodDto(ListExerciseLibraryQuery) {}
 export class SaveExerciseDto extends createZodDto(SaveExerciseRequest) {}
 export class SavePlatformTemplateDto extends createZodDto(SavePlatformTemplateRequest) {}

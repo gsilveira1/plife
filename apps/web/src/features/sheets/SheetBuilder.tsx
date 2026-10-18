@@ -84,7 +84,7 @@ export function SheetBuilder(props: SheetBuilderProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  useAutosaveDraft(key, state, version, ready);
+  const autosave = useAutosaveDraft(key, state, version, ready);
 
   const discardDraft = () => {
     void clearDraft(key);
@@ -109,7 +109,8 @@ export function SheetBuilder(props: SheetBuilderProps) {
               body: { ...body, version: props.sheet.version },
             })
           : await create.mutateAsync({ clientId: props.clientId, body });
-      await clearDraft(key);
+      // Stop the autosave first: a pending timer must not write the saved sheet back as a draft.
+      await autosave.stopAndClear();
       pushToast(t('sheets.builder.saved'), 'success');
       props.onSaved(saved);
     } catch (error) {

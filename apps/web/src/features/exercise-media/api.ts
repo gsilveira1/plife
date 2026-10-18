@@ -106,7 +106,7 @@ export const MEDIA_POLL_MS = 3000;
 
 /**
  * R-A3: the poll stops after this time for one set of unprocessed items. A video takes a few minutes;
- * after a failed upload, the sweep fails a PENDING item only after about one hour.
+ * after a failed upload, the sweep fails a PENDING item 20 to 35 minutes after its creation (patch 2).
  */
 export const MEDIA_POLL_MAX_MS = 10 * 60 * 1000;
 

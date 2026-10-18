@@ -1,0 +1,400 @@
+import type { ExerciseMedia, ExerciseMediaListResponse } from '@personallife/contracts';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppProviders } from '../../app/AppProviders.tsx';
+import type { Container } from '../../services/container.ts';
+import { HttpError } from '../../services/http.ts';
+import { expectNoA11yViolations } from '../../test/axe.ts';
+import { fakeHttp, makeContainer, type FakeHttp } from '../exercises/test-utils.tsx';
+import { platformMediaApi, tenantMediaApi, type ExerciseMediaApi } from './api.ts';
+import { EXERCISE_ID, imageMedia, trainerMedia, videoMedia, youtubeMedia } from './fixtures.ts';
+import { MediaManager, type MediaManagerProps } from './MediaManager.tsx';
+
+const MIB = 1024 * 1024;
+const BASE = `/v1/exercises/${EXERCISE_ID}/media`;
+
+const uploadTarget = {
+  mediaId: '00000000-0000-4000-8000-0000000000aa',
+  uploadUrl: 'https://raw.test/upload?sig=s',
+  headers: { 'content-type': 'image/jpeg' },
+  expiresAt: '2026-10-18T13:00:00.000Z',
+};
+
+let http: FakeHttp;
+let container: Container;
+let lists: ExerciseMediaListResponse[];
+
+function listOf(
+  tenant: ExerciseMedia[],
+  platform: ExerciseMedia[] = [],
+): ExerciseMediaListResponse {
+  return {
+    tenant,
+    platform,
+    visibleOwner: tenant.some((m) => m.status === 'READY')
+      ? 'TENANT'
+      : platform.length
+        ? 'PLATFORM'
+        : null,
+  };
+}
+
+/** Each list read returns the next scripted response; the last one repeats. */
+function scriptGets() {
+  let reads = 0;
+  http.get.mockImplementation(async (path: string) => {
+    if (path === '/v1/tenant/storage')
+      return { usedBytes: 50 * MIB, limitBytes: 200 * MIB, plan: 'FREE' };
+    if (path.endsWith('/media')) {
+      const list = lists[Math.min(reads, lists.length - 1)];
+      reads += 1;
+      return list;
+    }
+    throw new Error(`unexpected GET ${path}`);
+  });
+}
+
+function fakeXhr(status = 200) {
+  const xhr = {
+    open: vi.fn(),
+    setRequestHeader: vi.fn(),
+    send: vi.fn(),
+    upload: { onprogress: null as ((e: ProgressEvent) => void) | null },
+    onload: null as (() => void) | null,
+    onerror: null as (() => void) | null,
+    onabort: null as (() => void) | null,
+    status,
+  };
+  xhr.send.mockImplementation(() => {
+    xhr.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 } as ProgressEvent);
+    xhr.onload?.();
+  });
+  return xhr;
+}
+
+function renderManager(props: Partial<MediaManagerProps> & { api?: ExerciseMediaApi } = {}) {
+  const xhr = fakeXhr();
+  const view = render(
+    <AppProviders container={container}>
+      <MediaManager
+        api={props.api ?? tenantMediaApi(container.http)}
+        exerciseId={EXERCISE_ID}
+        exerciseName="Agachamento na caixa"
+        isPlatformExercise={false}
+        canWrite
+        pollMs={20}
+        uploadDeps={{
+          xhr: () => xhr as unknown as XMLHttpRequest,
+          probeDuration: async () => 20,
+        }}
+        {...props}
+      />
+    </AppProviders>,
+  );
+  return { ...view, xhr };
+}
+
+function file(name: string, type: string, size: number): File {
+  const f = new File(['x'], name, { type });
+  Object.defineProperty(f, 'size', { value: size });
+  return f;
+}
+
+const fileInput = () => screen.getByLabelText('Escolher arquivo');
+const rights = () =>
+  screen.getByRole('checkbox', { name: /Declaro que tenho o direito de usar esta mídia/ });
+
+beforeEach(() => {
+  http = fakeHttp();
+  container = makeContainer(http, ['exercise:read', 'exercise:write', 'exercise-media:write']);
+  lists = [listOf([])];
+  scriptGets();
+});
+
+describe('MediaManager: list and status', () => {
+  it('shows each item with its status, the pt-BR reason of a failure, and the storage use', async () => {
+    lists = [
+      listOf([
+        trainerMedia(imageMedia('a', { position: 0, caption: 'Posição inicial' })),
+        trainerMedia(videoMedia('v', { position: 1 }), {
+          status: 'FAILED',
+          variants: null,
+          failReason: 'TOO_LONG',
+        }),
+      ]),
+    ];
+    scriptGets();
+    const { container: dom } = renderManager();
+    const list = await screen.findByRole('list');
+    const items = within(list).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Mídia 1: Imagem');
+    expect(items[0]).toHaveTextContent('Posição inicial');
+    expect(items[0]).toHaveTextContent('Pronta');
+    expect(items[1]).toHaveTextContent('Falhou');
+    expect(items[1]).toHaveTextContent('O vídeo é mais longo que 60 segundos.');
+    expect(screen.getByText('2 de 6 mídias')).toBeInTheDocument();
+    expect(await screen.findByText('50 MB de 200 MB usados')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Armazenamento do plano' })).toHaveAttribute(
+      'aria-valuenow',
+      '25',
+    );
+    await expectNoA11yViolations(dom);
+  });
+
+  it('polls while an item is processed and stops when it is READY', async () => {
+    const processing = trainerMedia(imageMedia('a'), { status: 'PROCESSING', variants: null });
+    lists = [
+      listOf([processing]),
+      listOf([processing]),
+      listOf([{ ...processing, ...trainerMedia(imageMedia('a')), id: processing.id }]),
+    ];
+    scriptGets();
+    renderManager();
+    expect(await screen.findByText('Processando…')).toBeInTheDocument();
+    expect(await screen.findByText('Pronta', {}, { timeout: 2000 })).toBeInTheDocument();
+    const reads = http.get.mock.calls.filter(([path]) => String(path).endsWith('/media')).length;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const after = http.get.mock.calls.filter(([path]) => String(path).endsWith('/media')).length;
+    expect(after).toBe(reads);
+  });
+
+  it('shows the list without write controls for a user without the permission', async () => {
+    lists = [listOf([trainerMedia(imageMedia('a'))])];
+    scriptGets();
+    renderManager({ canWrite: false });
+    await screen.findByRole('list');
+    expect(screen.queryByRole('button', { name: /Remover mídia/ })).toBeNull();
+    expect(screen.queryByLabelText('Escolher arquivo')).toBeNull();
+  });
+});
+
+describe('MediaManager: upload', () => {
+  it('asks for the rights confirmation (RN42) before an upload', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 1000));
+    expect(
+      screen.getByText('Confirme que você tem o direito de usar a mídia.'),
+    ).toBeInTheDocument();
+    expect(rights()).toHaveAttribute('aria-invalid', 'true');
+    expect(http.post).not.toHaveBeenCalled();
+    // The same rule for a YouTube link: the focus moves to the checkbox.
+    await userEvent.type(screen.getByLabelText('Link do YouTube'), 'https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
+    expect(rights()).toHaveFocus();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('checks the type, the size, and the duration of the file before the upload (RN40)', async () => {
+    renderManager({ uploadDeps: { probeDuration: async () => 75 } });
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    const user = userEvent.setup({ applyAccept: false });
+    await user.upload(fileInput(), file('a.pdf', 'application/pdf', 1000));
+    expect(screen.getByRole('alert')).toHaveTextContent('Formato não aceito');
+    await user.upload(fileInput(), file('a.jpg', 'image/jpeg', 11 * MIB));
+    expect(screen.getByRole('alert')).toHaveTextContent('A imagem passa de 10 MB.');
+    await user.upload(fileInput(), file('a.mp4', 'video/mp4', 61 * MIB));
+    expect(screen.getByRole('alert')).toHaveTextContent('O vídeo passa de 60 MB.');
+    await user.upload(fileInput(), file('a.mov', 'video/quicktime', 5 * MIB));
+    expect(screen.getByRole('alert')).toHaveTextContent('O vídeo passa de 60 segundos.');
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('blocks the upload when the exercise has 6 media (RN36)', async () => {
+    lists = [
+      listOf(
+        Array.from({ length: 6 }, (_, i) => trainerMedia(imageMedia(String(i), { position: i }))),
+      ),
+    ];
+    scriptGets();
+    renderManager();
+    await screen.findByText('6 de 6 mídias');
+    expect(fileInput()).toBeDisabled();
+    await userEvent.click(rights());
+    await userEvent.type(screen.getByLabelText('Link do YouTube'), 'https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Este exercício já tem 6 mídias. Remova uma para enviar outra.',
+    );
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('uploads with presign, PUT, and complete, then reads the list again', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    const { xhr } = renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    await userEvent.type(screen.getByLabelText('Legenda (opcional)'), 'Posição inicial');
+    const before = http.get.mock.calls.length;
+    await userEvent.upload(fileInput(), file('agacho.jpg', 'image/jpeg', 2000));
+    await waitFor(() => expect(http.post).toHaveBeenCalledTimes(2));
+    expect(http.post).toHaveBeenNthCalledWith(
+      1,
+      `${BASE}/uploads`,
+      {
+        contentType: 'image/jpeg',
+        sizeBytes: 2000,
+        caption: 'Posição inicial',
+        rightsConfirmed: true,
+      },
+      expect.objectContaining({ schema: expect.anything() }),
+    );
+    expect(xhr.open).toHaveBeenCalledWith('PUT', uploadTarget.uploadUrl);
+    expect(xhr.setRequestHeader).toHaveBeenCalledWith('content-type', 'image/jpeg');
+    expect(http.post).toHaveBeenNthCalledWith(2, `${BASE}/${uploadTarget.mediaId}/complete`);
+    await waitFor(() =>
+      expect(container.uiStore.getState().toasts.map((t) => t.message)).toContain(
+        'Mídia enviada. O processamento começou.',
+      ),
+    );
+    await waitFor(() => expect(http.get.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('shows the pt-BR text of STORAGE_QUOTA_EXCEEDED and MEDIA_LIMIT_REACHED', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    http.post.mockRejectedValueOnce(
+      new HttpError({
+        type: 'about:blank',
+        title: 'x',
+        status: 409,
+        code: 'STORAGE_QUOTA_EXCEEDED',
+      }),
+    );
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'O armazenamento do seu plano está cheio.',
+    );
+    http.post.mockRejectedValueOnce(
+      new HttpError({ type: 'about:blank', title: 'x', status: 409, code: 'MEDIA_LIMIT_REACHED' }),
+    );
+    await userEvent.type(screen.getByLabelText('Link do YouTube'), 'https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Este exercício já tem 6 mídias.'),
+    );
+  });
+});
+
+describe('MediaManager: YouTube, reorder, and remove', () => {
+  it('checks the YouTube link and adds it with the rights confirmation', async () => {
+    http.post.mockResolvedValue(undefined);
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.type(screen.getByLabelText('Link do YouTube'), 'https://vimeo.com/1');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
+    expect(screen.getByText('Informe um link de vídeo do YouTube.')).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Link do YouTube'));
+    await userEvent.type(
+      screen.getByLabelText('Link do YouTube'),
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    );
+    await userEvent.click(rights());
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(`${BASE}/youtube`, {
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        rightsConfirmed: true,
+      }),
+    );
+  });
+
+  it('reorders with the keyboard buttons and sends all ids in the new order', async () => {
+    const a = trainerMedia(imageMedia('a', { position: 0 }));
+    const b = trainerMedia(youtubeMedia('dQw4w9WgXcQ', { position: 1 }));
+    lists = [listOf([a, b])];
+    scriptGets();
+    // The server keeps the new order: the next list read gives it.
+    http.put.mockImplementation(async () => {
+      lists = [
+        listOf([
+          { ...b, position: 0 },
+          { ...a, position: 1 },
+        ]),
+      ];
+    });
+    renderManager();
+    await screen.findByRole('list');
+    expect(screen.getByRole('button', { name: 'Mover mídia 1 para cima' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Mover mídia 1 para baixo' }));
+    expect(http.put).toHaveBeenCalledWith(`${BASE}/order`, { ids: [b.id, a.id] });
+    const items = within(screen.getByRole('list')).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Mídia 1: YouTube');
+    expect(await screen.findByText('Mídia movida para a posição 2.')).toBeInTheDocument();
+  });
+
+  it('reorders with drag and drop', async () => {
+    const a = trainerMedia(imageMedia('a', { position: 0 }));
+    const b = trainerMedia(imageMedia('b', { position: 1 }));
+    lists = [listOf([a, b])];
+    scriptGets();
+    http.put.mockResolvedValue(undefined);
+    renderManager();
+    const items = within(await screen.findByRole('list')).getAllByRole('listitem');
+    const { fireEvent } = await import('@testing-library/react');
+    fireEvent.dragStart(items[1]!);
+    fireEvent.dragOver(items[0]!);
+    fireEvent.drop(items[0]!);
+    expect(http.put).toHaveBeenCalledWith(`${BASE}/order`, { ids: [b.id, a.id] });
+  });
+
+  it('removes an item after the confirmation', async () => {
+    const a = trainerMedia(imageMedia('a'));
+    lists = [listOf([a])];
+    scriptGets();
+    http.delete.mockResolvedValue(undefined);
+    renderManager();
+    await userEvent.click(await screen.findByRole('button', { name: 'Remover mídia 1' }));
+    const confirm = screen.getByRole('group', { name: 'Remover esta mídia?' });
+    expect(http.delete).not.toHaveBeenCalled();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Remover' }));
+    expect(http.delete).toHaveBeenCalledWith(`${BASE}/${a.id}`);
+    await waitFor(() =>
+      expect(container.uiStore.getState().toasts.map((t) => t.message)).toContain(
+        'Mídia removida.',
+      ),
+    );
+  });
+});
+
+describe('MediaManager: platform exercise (RN37, RN38)', () => {
+  it('shows the platform media and "Usar minha mídia" opens the upload of the tenant list', async () => {
+    lists = [listOf([], [trainerMedia(imageMedia('p'), { owner: 'PLATFORM', tenantId: null })])];
+    scriptGets();
+    const { container: dom } = renderManager({ isPlatformExercise: true });
+    expect(await screen.findByText('Mídia da biblioteca')).toBeInTheDocument();
+    expect(
+      screen.getByText('Seus clientes veem esta mídia enquanto você não enviar a sua.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Escolher arquivo')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Remover mídia/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Usar minha mídia' }));
+    expect(screen.getByText('Sua mídia')).toBeInTheDocument();
+    expect(fileInput()).toBeEnabled();
+    await expectNoA11yViolations(dom);
+  });
+
+  it('edits the platform list through the admin routes', async () => {
+    const p = trainerMedia(imageMedia('p'), { owner: 'PLATFORM', tenantId: null });
+    lists = [listOf([], [p])];
+    scriptGets();
+    http.delete.mockResolvedValue(undefined);
+    renderManager({ api: platformMediaApi(container.http), isPlatformExercise: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Remover mídia 1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remover' }));
+    expect(http.get).toHaveBeenCalledWith(
+      `/v1/admin/exercise-library/${EXERCISE_ID}/media`,
+      expect.anything(),
+    );
+    expect(http.delete).toHaveBeenCalledWith(
+      `/v1/admin/exercise-library/${EXERCISE_ID}/media/${p.id}`,
+    );
+    // The platform has no storage quota.
+    expect(http.get).not.toHaveBeenCalledWith('/v1/tenant/storage', expect.anything());
+  });
+});

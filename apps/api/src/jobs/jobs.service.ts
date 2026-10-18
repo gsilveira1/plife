@@ -17,7 +17,13 @@ import { SCHEDULED_JOB_TYPES } from './job-definitions';
 import { JOB_METRICS, jobMetricsProvider } from './job-runner';
 import type { JobMetrics } from './job-runner';
 import { ScheduledJobRunner, logRuntimeError } from './scheduled-job-runner';
-import { StartRetrier, countStartGiveUp, startFailureLog, stateOf } from './start-retry';
+import {
+  StartRetrier,
+  countStartGiveUp,
+  startFailureLog,
+  startRetryPolicy,
+  stateOf,
+} from './start-retry';
 import type { StartFailure } from './start-retry';
 import { TenantJobs } from './tenant-jobs';
 
@@ -84,17 +90,11 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       return;
     }
     this.setState('starting');
-    const retrier: StartRetrier = new StartRetrier(
-      {
-        retryLimit: this.config.JOBS_START_RETRY_LIMIT,
-        retryDelaySeconds: this.config.JOBS_START_RETRY_DELAY_SECONDS,
-      },
-      {
-        start: (): Promise<void> => this.start(retrier),
-        onFailure: (error, failure) => this.onStartFailure(error, failure),
-        onOutcome: (outcome) => this.setState(stateOf(outcome)),
-      },
-    );
+    const retrier: StartRetrier = new StartRetrier(startRetryPolicy(this.config), {
+      start: (): Promise<void> => this.start(retrier),
+      onFailure: (error, failure) => this.onStartFailure(error, failure),
+      onOutcome: (outcome) => this.setState(stateOf(outcome)),
+    });
     this.retrier = retrier;
     // The first start runs now. A new start after a transient error runs on a timer, so the boot does not wait.
     await retrier.begin();

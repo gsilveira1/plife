@@ -16,7 +16,13 @@ import { MEDIA_JOB_TYPES, MEDIA_PROCESS_JOB } from './job-definitions';
 import { JOB_METRICS } from './job-runner';
 import type { JobMetrics } from './job-runner';
 import { ScheduledJobRunner, logRuntimeError } from './scheduled-job-runner';
-import { StartRetrier, countStartGiveUp, startFailureLog, stateOf } from './start-retry';
+import {
+  StartRetrier,
+  countStartGiveUp,
+  startFailureLog,
+  startRetryPolicy,
+  stateOf,
+} from './start-retry';
 import type { StartFailure } from './start-retry';
 import { countWorkerRuntimeError } from './worker-runtime-errors';
 import type { WorkerRuntimePhase } from './worker-runtime-errors';
@@ -108,17 +114,11 @@ export class MediaJobsService implements OnApplicationBootstrap, OnModuleDestroy
       return;
     }
     this.setState('starting');
-    const retrier: StartRetrier = new StartRetrier(
-      {
-        retryLimit: this.config.JOBS_START_RETRY_LIMIT,
-        retryDelaySeconds: this.config.JOBS_START_RETRY_DELAY_SECONDS,
-      },
-      {
-        start: (): Promise<void> => this.start(retrier),
-        onFailure: (error, failure) => this.onStartFailure(error, failure),
-        onOutcome: (outcome) => this.setState(stateOf(outcome)),
-      },
-    );
+    const retrier: StartRetrier = new StartRetrier(startRetryPolicy(this.config), {
+      start: (): Promise<void> => this.start(retrier),
+      onFailure: (error, failure) => this.onStartFailure(error, failure),
+      onOutcome: (outcome) => this.setState(stateOf(outcome)),
+    });
     this.retrier = retrier;
     const first = await retrier.begin();
     // Finding P2-A3: the worker process serves no traffic, so it waits for the new starts. After the last

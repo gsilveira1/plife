@@ -1,4 +1,5 @@
 import { metrics } from '@opentelemetry/api';
+import type { AppConfig } from '../config/app-config';
 import { classifyError } from './job-errors';
 
 /** The start policy of a pg-boss runner (`JOBS_START_RETRY_*` of the app config). */
@@ -7,6 +8,16 @@ export interface StartRetryPolicy {
   retryLimit: number;
   /** The delay before the first new start. The delay doubles for each new start. */
   retryDelaySeconds: number;
+}
+
+/** The start policy of the app config. */
+export function startRetryPolicy(
+  config: Pick<AppConfig, 'JOBS_START_RETRY_LIMIT' | 'JOBS_START_RETRY_DELAY_SECONDS'>,
+): StartRetryPolicy {
+  return {
+    retryLimit: config.JOBS_START_RETRY_LIMIT,
+    retryDelaySeconds: config.JOBS_START_RETRY_DELAY_SECONDS,
+  };
 }
 
 /** The longest delay between two starts. */

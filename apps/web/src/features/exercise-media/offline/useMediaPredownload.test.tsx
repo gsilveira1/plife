@@ -54,7 +54,9 @@ describe('useMediaPredownload with OfflineMediaNotice', () => {
     const { container } = render(
       <Harness sheet={sheet} workoutOfDayId={W_A} online telemetry={telemetry} deps={deps} />,
     );
-    expect(await screen.findByText('Mídia pronta para usar offline')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Mídia pronta para usar offline', { selector: '[role="status"]' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Baixar tudo agora' })).toBeNull();
     expect(await cachedUrls(storage)).toEqual(
       [
@@ -92,7 +94,8 @@ describe('useMediaPredownload with OfflineMediaNotice', () => {
       />,
     );
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.queryByRole('status')).toBeNull();
+    // R-W7: the status region is mounted and empty before its first message.
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('skips the other videos on a slow connection, then takes them with "Baixar tudo agora"', async () => {
@@ -111,7 +114,9 @@ describe('useMediaPredownload with OfflineMediaNotice', () => {
     await waitFor(async () =>
       expect(await cachedUrls(storage)).toContain(variantUrl('d', 'video')),
     );
-    expect(await screen.findByText('Mídia pronta para usar offline')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Mídia pronta para usar offline', { selector: '[role="status"]' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Baixar tudo agora' })).toBeNull();
   });
 
@@ -236,6 +241,57 @@ describe('useMediaPredownload with OfflineMediaNotice', () => {
     expect(screen.queryByRole('button', { name: 'Baixar tudo agora' })).toBeNull();
   });
 
+  it('announces only the start and the end of the run, not each file (R-W7)', async () => {
+    const { telemetry, deps } = setup();
+    // Each download waits until the test releases it, so each progress step renders.
+    const pending: Array<() => void> = [];
+    deps.fetch.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          pending.push(() => resolve(new Response('bytes', { status: 200 })));
+        }),
+    );
+    const sheet = sheetOf({ a: [imageMedia('a')], b: [imageMedia('b')] });
+    render(<Harness sheet={sheet} workoutOfDayId={W_A} online telemetry={telemetry} deps={deps} />);
+    const region = screen.getByRole('status');
+    const messages: string[] = [];
+    const observer = new MutationObserver(() => {
+      const text = region.textContent ?? '';
+      if (text && messages.at(-1) !== text) messages.push(text);
+    });
+    observer.observe(region, { childList: true, subtree: true, characterData: true });
+    for (let done = 1; done <= 4; done += 1) {
+      await waitFor(() => expect(pending.length).toBeGreaterThan(0));
+      pending.shift()!();
+      if (done < 4) await screen.findByText(`Baixando mídia para usar offline: ${done} de 4`);
+    }
+    await screen.findByText('Mídia pronta para usar offline', { selector: '[role="status"]' });
+    observer.disconnect();
+    expect(messages).toEqual([
+      'Baixando a mídia para usar offline.',
+      'Mídia pronta para usar offline',
+    ]);
+  });
+
+  it('shows the file counter outside the status region (R-W7)', async () => {
+    const { telemetry, deps } = setup();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    deps.fetch.mockImplementation(async () => {
+      await gate;
+      return new Response('bytes', { status: 200 });
+    });
+    const sheet = sheetOf({ a: [imageMedia('a')], b: [] });
+    render(<Harness sheet={sheet} workoutOfDayId={W_A} online telemetry={telemetry} deps={deps} />);
+    const counter = await screen.findByText('Baixando mídia para usar offline: 0 de 2');
+    expect(counter.closest('[role="status"]')).toBeNull();
+    expect(counter.closest('[aria-live]')).toBeNull();
+    release();
+    await screen.findByText('Mídia pronta para usar offline', { selector: '[role="status"]' });
+  });
+
   it('shows nothing for a sheet without media', async () => {
     const { telemetry, deps, fetchMock } = setup();
     render(
@@ -249,6 +305,6 @@ describe('useMediaPredownload with OfflineMediaNotice', () => {
     );
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 });

@@ -61,6 +61,9 @@ export const core = {
     CONSENT_REQUIRED: 'Aceite os termos para continuar.',
     ANAMNESIS_ALREADY_SUBMITTED: 'Esta anamnese já foi enviada.',
     ANAMNESIS_EXPIRED: 'O prazo desta anamnese terminou. Peça um novo link ao seu personal.',
+    SERVICE_PLAN_IN_USE:
+      'Um cliente usa ou já usou este plano, por isso ele não pode ser excluído. Desative o plano.',
+    SERVICE_PLAN_INACTIVE: 'Este plano está inativo. Reative o plano ou escolha outro.',
     ENTITLEMENT_DISABLED: 'Este recurso não está liberado para este cliente.',
     PLAN_LIMIT_REACHED: 'Você atingiu o limite de clientes ativos do seu plano.',
     MEDIA_LIMIT_REACHED: 'Este exercício já tem 6 mídias. Remova uma para enviar outra.',

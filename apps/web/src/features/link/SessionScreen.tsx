@@ -6,6 +6,9 @@ import { Modal } from '../../components/Modal.tsx';
 import { t } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
 import type { LoggedSet } from '../../stores/workoutSessionStore.ts';
+import { cn } from '../../utils/cn.ts';
+import { ExerciseMediaThumb } from '../exercise-media/ExerciseMediaThumb.tsx';
+import { HowToSheet } from '../exercise-media/HowToSheet.tsx';
 import { parseLoadPrescription, parseRepsPrescription } from '../training/prescription.ts';
 import { RestTimer } from './RestTimer.tsx';
 import { Stepper } from './Stepper.tsx';
@@ -183,6 +186,13 @@ function SetRow({ order, setNumber, logged, defaults, onDone }: SetRowProps) {
   );
 }
 
+type SheetExercise = SheetWithExercises['exercises'][number];
+
+/** The "Como fazer" sheet opens when the exercise has media or steps (section 15.4). */
+function canShowHowTo(exercise: SheetExercise | undefined): exercise is SheetExercise {
+  return exercise !== undefined && (exercise.media.length > 0 || exercise.instructions.length > 0);
+}
+
 const EFFORT_MIN = 1;
 const EFFORT_MAX = 10;
 
@@ -213,6 +223,8 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
   const [finishOpen, setFinishOpen] = useState(false);
   const [effort, setEffort] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
+  /** The row (`WorkoutExercise.id`) of the open "Como fazer" sheet (section 15.4). */
+  const [howToItemId, setHowToItemId] = useState<string | null>(null);
 
   const ports: WorkoutPorts = useMemo(
     () => ({ http: container.http, workoutSessionStore: store, syncStore: container.syncStore }),
@@ -290,11 +302,16 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
       .finally(() => setFinishing(false));
   };
 
+  const howToItem = workout.items.find((item) => item.id === howToItemId) ?? null;
+  const howToExercise = howToItem ? (exerciseById.get(howToItem.exerciseId) ?? null) : null;
+  const closeHowTo = useCallback(() => setHowToItemId(null), []);
+
   return (
     <section
       ref={sectionRef}
       aria-label={t('training.sessionTitle', { workout: workout.name })}
-      className="flex flex-col gap-4"
+      // With the sheet open, the end of the list can scroll above the sheet (the sets stay usable).
+      className={cn('flex flex-col gap-4', howToExercise && 'pb-[60dvh]')}
     >
       <div className="flex flex-col gap-2">
         <h2 className="text-xl font-bold text-text">
@@ -318,11 +335,16 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
         <p className="text-xs text-text-muted">{t('training.pendingHint')}</p>
       </div>
 
-      <RestTimer until={restUntil} onFinish={clearRest} onSkip={clearRest} />
+      {/* Sticky: the rest timer stays visible while the "Como fazer" sheet is open. */}
+      <div className="sticky top-0 z-30">
+        <RestTimer until={restUntil} onFinish={clearRest} onSkip={clearRest} />
+      </div>
 
       <ol className="flex flex-col gap-4">
         {workout.items.map((item, itemIndex) => {
           const exercise = exerciseById.get(item.exerciseId);
+          const exerciseName = exercise?.name ?? t('training.exerciseUnknown');
+          const muscles = exercise?.primaryMuscles;
           const logged = sets
             .filter((s) => s.sheetExerciseId === item.id)
             .sort((a, b) => a.setNumber - b.setNumber);
@@ -332,34 +354,52 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
               key={item.id}
               className="flex flex-col gap-3 rounded-card border border-border bg-surface-raised p-4 shadow-card"
             >
-              <div>
-                <h3 className="text-lg font-semibold text-text">
-                  {exercise?.name ?? t('training.exerciseUnknown')}
-                </h3>
-                <p className="text-sm text-text-muted">
-                  {t('training.prescription', { sets: item.sets, reps: item.reps })}
-                  {item.load ? ` · ${t('training.prescriptionLoad', { load: item.load })}` : ''}
-                  {item.restSeconds !== null
-                    ? ` · ${t('training.restPrescription', { seconds: item.restSeconds })}`
-                    : ''}
-                </p>
-                {item.notes && (
+              <div className="flex items-start gap-3">
+                {canShowHowTo(exercise) ? (
+                  <button
+                    type="button"
+                    onClick={() => setHowToItemId(item.id)}
+                    aria-label={t('media.openHowTo', { name: exerciseName })}
+                    className="shrink-0 rounded-card"
+                  >
+                    <ExerciseMediaThumb
+                      media={exercise.media}
+                      exerciseName={exerciseName}
+                      primaryMuscles={exercise.primaryMuscles}
+                    />
+                  </button>
+                ) : (
+                  <ExerciseMediaThumb
+                    media={[]}
+                    exerciseName={exerciseName}
+                    primaryMuscles={muscles}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-lg font-semibold text-text">{exerciseName}</h3>
                   <p className="text-sm text-text-muted">
-                    {t('training.notes', { notes: item.notes })}
+                    {t('training.prescription', { sets: item.sets, reps: item.reps })}
+                    {item.load ? ` · ${t('training.prescriptionLoad', { load: item.load })}` : ''}
+                    {item.restSeconds !== null
+                      ? ` · ${t('training.restPrescription', { seconds: item.restSeconds })}`
+                      : ''}
                   </p>
-                )}
-                {exercise && exercise.instructions.length > 0 && (
-                  <details className="mt-1 text-sm text-text-muted">
-                    <summary className="cursor-pointer font-medium text-primary">
+                  {item.notes && (
+                    <p className="text-sm text-text-muted">
+                      {t('training.notes', { notes: item.notes })}
+                    </p>
+                  )}
+                  {canShowHowTo(exercise) && (
+                    <button
+                      type="button"
+                      onClick={() => setHowToItemId(item.id)}
+                      className="mt-1 min-h-10 text-sm font-medium text-primary underline"
+                    >
                       {t('training.exerciseInstructions')}
-                    </summary>
-                    <ol className="list-decimal pl-5">
-                      {exercise.instructions.map((step, index) => (
-                        <li key={index}>{step}</li>
-                      ))}
-                    </ol>
-                  </details>
-                )}
+                      <span className="sr-only">: {exerciseName}</span>
+                    </button>
+                  )}
+                </div>
               </div>
               <ol className="flex flex-col gap-2">
                 {Array.from({ length: item.sets }, (_, index) => {
@@ -382,6 +422,8 @@ export function SessionScreen({ container, sheet, workout, onFinished }: Session
           );
         })}
       </ol>
+
+      <HowToSheet exercise={howToExercise} notes={howToItem?.notes} onClose={closeHowTo} />
 
       <Button size="lg" block data-finish-workout onClick={() => setFinishOpen(true)}>
         {t('training.finishWorkout')}

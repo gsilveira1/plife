@@ -1,0 +1,32 @@
+/** pt-BR labels of the media manager: kinds, statuses, failure reasons, sizes, and errors. */
+import type { MediaFailReason, MediaKind, MediaStatus } from '@personallife/contracts';
+import { t, tError, type TranslationKey } from '../../i18n/index.ts';
+import { isHttpError, isNetworkError } from '../../services/http.ts';
+import { UploadError } from '../assessments/upload.ts';
+
+export const kindLabel = (kind: MediaKind) => t(`media.kind${kind}` as TranslationKey);
+export const statusLabel = (status: MediaStatus) => t(`media.status${status}` as TranslationKey);
+export const failReasonLabel = (reason: MediaFailReason | null) =>
+  t(`media.fail${reason ?? 'PROCESSING_ERROR'}` as TranslationKey);
+
+const MIB = 1024 * 1024;
+const GIB = 1024 * MIB;
+
+/** Binary units, like the quota of the plans (section 15.3): "12,5 MB", "2 GB". */
+export function formatBytes(bytes: number): string {
+  const format = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  if (bytes >= GIB) return `${format(bytes / GIB)} GB`;
+  return `${format(bytes / MIB)} MB`;
+}
+
+/** The pt-BR text of a failed upload or a failed API call. Null for an unknown error (report it). */
+export function mediaErrorText(error: unknown): string | null {
+  if (isHttpError(error)) return tError(error.code);
+  if (error instanceof UploadError) {
+    return error.reason === 'network'
+      ? t('media.errorUploadNetwork')
+      : t('media.errorUploadRejected');
+  }
+  if (isNetworkError(error)) return t('common.networkError');
+  return null;
+}

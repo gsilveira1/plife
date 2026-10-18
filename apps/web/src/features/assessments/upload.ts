@@ -32,9 +32,12 @@ export function isImageType(type: string): type is ImageType {
   return (IMAGE_TYPES as readonly string[]).includes(type);
 }
 
-/** Sends the bytes to the pre-signed URL with progress events. Resolves on 2xx. */
+/**
+ * Sends the bytes to the pre-signed URL with progress events. Resolves on 2xx. The exercise media upload
+ * uses it too (its target has the same `uploadUrl` and `headers`).
+ */
 export function putToSignedUrl(
-  target: UploadTarget,
+  target: Pick<UploadTarget, 'uploadUrl' | 'headers'>,
   file: Blob,
   onProgress?: (percent: number) => void,
   factory: () => XMLHttpRequest = () => new XMLHttpRequest(),

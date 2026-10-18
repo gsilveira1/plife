@@ -1,0 +1,224 @@
+import {
+  MAX_MEDIA_PER_EXERCISE,
+  MEDIA_CAPTION_MAX_LENGTH,
+  MEDIA_LIMITS,
+  parseYoutubeId,
+} from '@personallife/contracts';
+import { useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { Button } from '../../components/Button.tsx';
+import { Input } from '../../components/Input.tsx';
+import { t } from '../../i18n/index.ts';
+import { cn } from '../../utils/cn.ts';
+import { checkMediaFile, readVideoDuration } from './upload.ts';
+
+const MIB = 1024 * 1024;
+
+export interface MediaUploaderProps {
+  /** The number of items in the owner list (RN36: 6 at most). */
+  count: number;
+  /** Uploads one checked file. Rejects with the error of the API or of the storage. */
+  onUpload: (file: File, caption: string, onProgress: (percent: number) => void) => Promise<void>;
+  onYoutube: (url: string, caption: string) => Promise<void>;
+  /** Gives the pt-BR text of a failed call. */
+  errorText: (error: unknown) => string;
+  probeDuration?: (file: File) => Promise<number | null>;
+}
+
+interface Progress {
+  name: string;
+  percent: number;
+}
+
+/**
+ * Upload part of the media manager: drag and drop or the file picker, the optional caption, the RN42
+ * rights checkbox, and a YouTube link. The client checks (RN36, RN40) run before the upload.
+ */
+export function MediaUploader({
+  count,
+  onUpload,
+  onYoutube,
+  errorText,
+  probeDuration = readVideoDuration,
+}: MediaUploaderProps) {
+  const fileId = useId();
+  const rightsId = useId();
+  const rightsRef = useRef<HTMLInputElement>(null);
+  const [rights, setRights] = useState(false);
+  const [rightsError, setRightsError] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [youtube, setYoutube] = useState('');
+  const [youtubeError, setYoutubeError] = useState<string | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const full = count >= MAX_MEDIA_PER_EXERCISE;
+
+  /** RN42: nothing goes out before the rights checkbox. */
+  const rightsConfirmed = (): boolean => {
+    if (rights) return true;
+    setRightsError(true);
+    rightsRef.current?.focus();
+    return false;
+  };
+
+  const send = async (file: File) => {
+    setError(null);
+    if (!rightsConfirmed()) return;
+    const problem = await checkMediaFile(file, count, probeDuration);
+    if (problem) {
+      setError(t(problem.key, problem.values));
+      return;
+    }
+    setBusy(true);
+    setProgress({ name: file.name, percent: 0 });
+    try {
+      await onUpload(file, caption, (percent) => setProgress({ name: file.name, percent }));
+      setCaption('');
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  };
+
+  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) void send(file);
+  };
+
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file && !busy && !full) void send(file);
+  };
+
+  const addYoutube = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    if (parseYoutubeId(youtube) === null) {
+      setYoutubeError(t('media.youtubeInvalid'));
+      return;
+    }
+    setYoutubeError(undefined);
+    if (full) {
+      setError(t('media.errorLimit', { max: MAX_MEDIA_PER_EXERCISE }));
+      return;
+    }
+    if (!rightsConfirmed()) return;
+    setBusy(true);
+    try {
+      await onYoutube(youtube.trim(), caption);
+      setYoutube('');
+      setCaption('');
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {error && (
+        <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-col gap-1">
+        <div className="flex items-start gap-2">
+          <input
+            ref={rightsRef}
+            id={rightsId}
+            type="checkbox"
+            checked={rights}
+            aria-invalid={rightsError || undefined}
+            aria-describedby={rightsError ? `${rightsId}-error` : undefined}
+            onChange={(event) => {
+              setRights(event.target.checked);
+              if (event.target.checked) setRightsError(false);
+            }}
+            className="mt-0.5 size-5 shrink-0 accent-primary"
+          />
+          <label htmlFor={rightsId} className="text-sm text-text">
+            {t('media.rights')}
+          </label>
+        </div>
+        {rightsError && (
+          <p id={`${rightsId}-error`} className="text-sm text-danger">
+            {t('media.rightsRequired')}
+          </p>
+        )}
+      </div>
+      <Input
+        label={t('media.caption')}
+        hint={t('media.captionHint')}
+        value={caption}
+        maxLength={MEDIA_CAPTION_MAX_LENGTH}
+        onChange={(event) => setCaption(event.target.value)}
+      />
+      <div
+        data-dropzone
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        className={cn(
+          'flex flex-col items-center gap-2 rounded-card border-2 border-dashed p-4 text-center',
+          dragging ? 'border-primary bg-primary-soft' : 'border-border-strong',
+        )}
+      >
+        <p className="text-sm font-medium text-text">{t('media.dropzone')}</p>
+        <p className="text-xs text-text-muted">
+          {t('media.dropzoneHint', {
+            imageMb: MEDIA_LIMITS.image.maxBytes / MIB,
+            videoMb: MEDIA_LIMITS.video.maxBytes / MIB,
+            videoSeconds: MEDIA_LIMITS.video.maxDurationSec,
+          })}
+        </p>
+        <input
+          id={fileId}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime"
+          disabled={busy || full}
+          onChange={onPick}
+          className="peer sr-only"
+        />
+        <label
+          htmlFor={fileId}
+          className={cn(
+            'inline-flex min-h-11 cursor-pointer items-center rounded-card bg-primary px-4 font-semibold text-primary-fg',
+            'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus',
+            (busy || full) && 'cursor-not-allowed opacity-60',
+          )}
+        >
+          {t('media.chooseFile')}
+        </label>
+        {progress && (
+          <p role="status" className="text-sm text-text">
+            {t('media.uploading', { name: progress.name, percent: progress.percent })}
+          </p>
+        )}
+      </div>
+      <form onSubmit={(event) => void addYoutube(event)} noValidate className="flex flex-col gap-2">
+        <Input
+          label={t('media.youtubeLabel')}
+          type="url"
+          inputMode="url"
+          placeholder={t('media.youtubePlaceholder')}
+          value={youtube}
+          error={youtubeError}
+          onChange={(event) => setYoutube(event.target.value)}
+        />
+        <Button type="submit" variant="secondary" disabled={busy}>
+          {t('media.youtubeAdd')}
+        </Button>
+      </form>
+    </div>
+  );
+}

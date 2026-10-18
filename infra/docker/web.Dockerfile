@@ -11,7 +11,9 @@
 # Environment at start (envsubst fills the nginx template):
 #   API_UPSTREAM     Required. Base URL of the API, for example http://personallife-api.internal:3000.
 #   NGINX_RESOLVER   DNS resolver for API_UPSTREAM. Default 127.0.0.11 (Docker). Fly: [fdaa::3].
-#   CSP_CONNECT_SRC  Extra origins for connect-src of the CSP (OTLP endpoint, media bucket).
+#   CSP_CONNECT_SRC  Extra origins for connect-src of the CSP (OTLP endpoint).
+#   CSP_MEDIA_SRC    Origin of the CDN of the public exercise media (MEDIA_PUBLIC_BASE_URL of the API),
+#                    for media-src and connect-src. Empty when the API serves the media on the same origin.
 
 ARG NODE_IMAGE=node:24.22.0-alpine
 ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.30-alpine
@@ -40,9 +42,10 @@ RUN --mount=type=cache,id=personallife-pnpm-store,target=/pnpm/store \
 RUN pnpm --filter "@personallife/web..." run build
 
 FROM ${NGINX_IMAGE} AS runtime
-ENV NGINX_ENVSUBST_FILTER='^(API_UPSTREAM|NGINX_RESOLVER|CSP_CONNECT_SRC)$' \
+ENV NGINX_ENVSUBST_FILTER='^(API_UPSTREAM|NGINX_RESOLVER|CSP_CONNECT_SRC|CSP_MEDIA_SRC)$' \
     NGINX_RESOLVER=127.0.0.11 \
-    CSP_CONNECT_SRC=''
+    CSP_CONNECT_SRC='' \
+    CSP_MEDIA_SRC=''
 COPY --chmod=755 infra/docker/nginx-require-env.sh /docker-entrypoint.d/05-require-env.sh
 COPY --chmod=755 infra/docker/nginx-verify-config.sh /docker-entrypoint.d/25-verify-config.sh
 COPY infra/docker/nginx-security-headers.conf.template /etc/nginx/templates/snippets/security-headers.conf.template

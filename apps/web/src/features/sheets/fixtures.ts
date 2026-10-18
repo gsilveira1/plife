@@ -112,6 +112,8 @@ export function scriptedGet(overrides: Record<string, unknown> = {}) {
         nextCursor: null,
       });
     if (path.startsWith(`/v1/sheets/${SHEET_ID}`)) return Promise.resolve(draftSheet);
+    if (/^\/v1\/exercises\/[^/]+\/media$/.test(path))
+      return Promise.resolve({ tenant: [], platform: [], visibleOwner: null });
     if (path.startsWith('/v1/exercises'))
       return Promise.resolve({
         items: [

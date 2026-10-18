@@ -1,6 +1,6 @@
 import { SaveExerciseRequest, type Exercise, type MuscleGroup } from '@personallife/contracts';
 import { useNavigate } from '@tanstack/react-router';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { Input } from '../../components/Input.tsx';
@@ -8,7 +8,10 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { t, tError } from '../../i18n/index.ts';
 import { isHttpError, isNetworkError } from '../../services/http.ts';
-import { useUi } from '../../app/hooks.ts';
+import { getContainer } from '../../services/container.ts';
+import { useAuth, useUi } from '../../app/hooks.ts';
+import { tenantMediaApi } from '../exercise-media/api.ts';
+import { MediaManager } from '../exercise-media/MediaManager.tsx';
 import { useExercise, useSaveExercise } from './api.ts';
 import {
   categoryOptions,
@@ -31,6 +34,7 @@ interface FormState {
   primaryMuscles: MuscleGroup[];
   secondaryMuscles: MuscleGroup[];
   instructions: string;
+  /** Old field of the contract (expand phase, section 15.8). Kept, not shown: the "Mídia" section replaces it. */
   mediaUrl: string;
 }
 
@@ -154,6 +158,7 @@ export function ExerciseForm({ exerciseId }: ExerciseFormProps) {
       key={exerciseId ?? 'new'}
       exerciseId={exerciseId}
       initial={existing.data ? fromExercise(existing.data) : EMPTY}
+      exerciseName={existing.data?.name ?? ''}
     />
   );
 }
@@ -161,10 +166,14 @@ export function ExerciseForm({ exerciseId }: ExerciseFormProps) {
 function ExerciseFormInner({
   exerciseId,
   initial,
+  exerciseName,
 }: {
   exerciseId: string | undefined;
   initial: FormState;
+  exerciseName: string;
 }) {
+  const canWriteMedia = useAuth((s) => s.can('exercise-media:write'));
+  const mediaApi = useMemo(() => tenantMediaApi(getContainer().http), []);
   const [state, setState] = useState<FormState>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const formRef = useFocusFirstInvalid(errors);
@@ -284,15 +293,6 @@ function ExerciseFormInner({
             className="w-full rounded-card border border-border bg-surface-raised p-3 text-base text-text"
           />
         </div>
-        <Input
-          label={t('sheets.exercises.formMediaUrl')}
-          hint={t('sheets.exercises.formMediaUrlHint')}
-          type="url"
-          inputMode="url"
-          value={state.mediaUrl}
-          error={errors['mediaUrl']}
-          onChange={(e) => set('mediaUrl', e.target.value)}
-        />
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="ghost" onClick={() => void navigate({ to: '/exercises' })}>
             {t('common.cancel')}
@@ -306,6 +306,18 @@ function ExerciseFormInner({
           </Button>
         </div>
       </form>
+      {exerciseId && (
+        <div className="mt-6">
+          <MediaManager
+            api={mediaApi}
+            exerciseId={exerciseId}
+            exerciseName={exerciseName}
+            isPlatformExercise={false}
+            canWrite={canWriteMedia}
+            headingLevel={2}
+          />
+        </div>
+      )}
     </>
   );
 }

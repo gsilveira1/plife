@@ -19,6 +19,8 @@ kill_timeout = "10s"
   # Fly private DNS resolver.
   NGINX_RESOLVER = "[fdaa::3]"
   CSP_CONNECT_SRC = ""
+  # Origin of the CDN of the exercise media (MEDIA_PUBLIC_BASE_URL of the API). Empty = same origin.
+  CSP_MEDIA_SRC = ""
 
 [http_service]
   internal_port = 8080

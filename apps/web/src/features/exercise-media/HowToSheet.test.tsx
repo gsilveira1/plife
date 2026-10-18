@@ -1,0 +1,225 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectNoA11yViolations } from '../../test/axe.ts';
+import { imageMedia, repdbPair, variantUrl, videoMedia, youtubeMedia } from './fixtures.ts';
+import { HowToSheet, type HowToExercise } from './HowToSheet.tsx';
+import { ALTERNATE_MS } from './MediaViewer.tsx';
+
+const originalMatchMedia = window.matchMedia;
+
+function setReducedMotion(reduced: boolean): void {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: reduced && query.includes('prefers-reduced-motion'),
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
+function setOnline(online: boolean): void {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => online });
+  window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+}
+
+function exercise(overrides: Partial<HowToExercise> = {}): HowToExercise {
+  return {
+    id: 'ex-1',
+    name: 'Agachamento livre',
+    instructions: ['Afaste os pés.', 'Desça até 90 graus.'],
+    media: [],
+    ...overrides,
+  };
+}
+
+beforeEach(() => setReducedMotion(false));
+
+afterEach(() => {
+  window.matchMedia = originalMatchMedia;
+  setOnline(true);
+  vi.useRealTimers();
+});
+
+describe('HowToSheet', () => {
+  it('shows the media, the steps, the trainer note in focus, and the credit of the platform media', async () => {
+    const { container } = render(
+      <HowToSheet
+        exercise={exercise({
+          media: [imageMedia('a', { attribution: 'Exercise data by RepDB (repdb.co)' })],
+        })}
+        notes="Mantenha a coluna neutra."
+        onClose={() => undefined}
+      />,
+    );
+    const sheet = screen.getByRole('dialog', { name: 'Como fazer: Agachamento livre' });
+    expect(within(sheet).getByRole('img', { name: 'Agachamento livre' })).toHaveAttribute(
+      'src',
+      variantUrl('a', 'full'),
+    );
+    const steps = within(sheet).getByRole('region', { name: 'Passo a passo' });
+    expect(
+      within(steps)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Afaste os pés.', 'Desça até 90 graus.']);
+    const note = within(sheet).getByRole('region', { name: 'Observação do seu personal' });
+    expect(note).toHaveTextContent('Mantenha a coluna neutra.');
+    const credit = within(sheet).getByRole('link', { name: 'Exercise data by RepDB (repdb.co)' });
+    expect(credit).toHaveAttribute('href', 'https://repdb.co');
+    await expectNoA11yViolations(container);
+  });
+
+  it('has no credit and no note when the media is of the trainer and the sheet has no note', () => {
+    const { container } = render(
+      <HowToSheet exercise={exercise({ media: [imageMedia('a')] })} onClose={() => undefined} />,
+    );
+    expect(container.querySelector('[data-media-credit]')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Observação do seu personal' })).toBeNull();
+  });
+
+  it('alternates the start and end poses every second, and the user can pause the motion', () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <HowToSheet exercise={exercise({ media: repdbPair('p') })} onClose={() => undefined} />,
+    );
+    const [start, end] = Array.from(container.querySelectorAll('img'));
+    expect(start).toHaveAttribute('alt', 'Agachamento livre, Posição inicial');
+    expect(end).toHaveAttribute('alt', 'Agachamento livre, Posição final');
+    expect(start).toBeVisible();
+    expect(end).not.toBeVisible();
+    act(() => vi.advanceTimersByTime(ALTERNATE_MS));
+    expect(start).not.toBeVisible();
+    expect(end).toBeVisible();
+    act(() => vi.advanceTimersByTime(ALTERNATE_MS));
+    expect(start).toBeVisible();
+    act(() => screen.getByRole('button', { name: 'Pausar animação' }).click());
+    act(() => vi.advanceTimersByTime(ALTERNATE_MS * 3));
+    expect(start).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retomar animação' })).toBeInTheDocument();
+  });
+
+  it('with reduced motion: no alternation, and the video does not play by itself (poster and play button)', async () => {
+    setReducedMotion(true);
+    const play = vi.fn().mockResolvedValue(undefined);
+    const spy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
+    const { container, rerender } = render(
+      <HowToSheet exercise={exercise({ media: repdbPair('p') })} onClose={() => undefined} />,
+    );
+    expect(container.querySelector('[data-media-alternating]')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Agachamento livre, Posição inicial' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Agachamento livre, Posição final' })).toBeVisible();
+
+    rerender(
+      <HowToSheet
+        exercise={exercise({ id: 'ex-2', media: [videoMedia('v')] })}
+        onClose={() => undefined}
+      />,
+    );
+    const video = container.querySelector('video')!;
+    expect(video.autoplay).toBe(false);
+    expect(video).toHaveAttribute('poster', variantUrl('v', 'poster'));
+    expect(video).toHaveAttribute('muted');
+    expect(video).toHaveAttribute('playsinline');
+    await userEvent.click(screen.getByRole('button', { name: 'Reproduzir vídeo' }));
+    expect(play).toHaveBeenCalled();
+    expect(video).toHaveAttribute('controls');
+    spy.mockRestore();
+  });
+
+  it('plays the video muted, in a loop, inline, and by itself without reduced motion', () => {
+    const { container } = render(
+      <HowToSheet exercise={exercise({ media: [videoMedia('v')] })} onClose={() => undefined} />,
+    );
+    const video = container.querySelector('video')!;
+    expect(video.autoplay).toBe(true);
+    expect(video.loop).toBe(true);
+    expect(video.muted).toBe(true);
+    expect(video).toHaveAttribute('playsinline');
+    expect(video).toHaveAttribute('src', variantUrl('v', 'video'));
+  });
+
+  it('moves between the images of the carousel with the buttons', async () => {
+    render(
+      <HowToSheet
+        exercise={exercise({
+          media: [imageMedia('a', { position: 0 }), imageMedia('b', { position: 1 })],
+        })}
+        onClose={() => undefined}
+      />,
+    );
+    expect(screen.getByText('1 de 2', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mídia anterior' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Próxima mídia' }));
+    expect(screen.getByText('2 de 2', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Próxima mídia' })).toBeDisabled();
+  });
+
+  it('plays YouTube through youtube-nocookie.com online, and shows the thumbnail and a notice offline', () => {
+    const { container, rerender } = render(
+      <HowToSheet
+        exercise={exercise({ media: [youtubeMedia('dQw4w9WgXcQ')] })}
+        onClose={() => undefined}
+      />,
+    );
+    const frame = container.querySelector('iframe')!;
+    expect(frame).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    expect(frame).toHaveAttribute('title', 'Agachamento livre');
+    act(() => setOnline(false));
+    rerender(
+      <HowToSheet
+        exercise={exercise({ media: [youtubeMedia('dQw4w9WgXcQ')] })}
+        onClose={() => undefined}
+      />,
+    );
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(screen.getByText('Precisa de internet para ver este vídeo')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Agachamento livre' })).toHaveAttribute(
+      'src',
+      'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    );
+  });
+
+  it('moves the focus into the sheet, keeps Tab inside, closes on Escape, and gives the focus back', async () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Abrir
+          </button>
+          <button type="button">Marcar série 1 como feita</button>
+          <HowToSheet
+            exercise={
+              open
+                ? exercise({
+                    media: [imageMedia('a', { position: 0 }), imageMedia('b', { position: 1 })],
+                  })
+                : null
+            }
+            onClose={() => setOpen(false)}
+          />
+        </>
+      );
+    }
+    render(<Harness />);
+    const opener = screen.getByRole('button', { name: 'Abrir' });
+    await userEvent.click(opener);
+    const close = screen.getByRole('button', { name: 'Fechar janela' });
+    expect(close).toHaveFocus();
+    // The sheet does not block the page: the set button behind it stays usable with a pointer.
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'false');
+    expect(screen.getByRole('button', { name: 'Marcar série 1 como feita' })).toBeEnabled();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Próxima mídia' })).toHaveFocus();
+    await userEvent.tab();
+    expect(close).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+});

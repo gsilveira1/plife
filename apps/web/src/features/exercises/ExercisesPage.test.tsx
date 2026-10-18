@@ -8,9 +8,21 @@ import { fakeHttp, makeContainer, renderRoutes, type FakeHttp } from './test-uti
 
 let http: FakeHttp;
 
+const EMPTY_MEDIA = { tenant: [], platform: [], visibleOwner: null };
+const STORAGE = { usedBytes: 0, limitBytes: 200 * 1024 * 1024, plan: 'FREE' };
+
+/** GET answers `value`, except the media routes of the "Mídia" section. */
+function answer(value: unknown) {
+  http.get.mockImplementation(async (path: string) => {
+    if (path.endsWith('/media')) return EMPTY_MEDIA;
+    if (path === '/v1/tenant/storage') return STORAGE;
+    return value;
+  });
+}
+
 beforeEach(() => {
   http = fakeHttp();
-  http.get.mockResolvedValue({ items: [EX_PLATFORM, EX_TENANT], nextCursor: null });
+  answer({ items: [EX_PLATFORM, EX_TENANT], nextCursor: null });
 });
 
 describe('ExercisesPage', () => {
@@ -30,6 +42,13 @@ describe('ExercisesPage', () => {
     expect(screen.getByText('Desça a barra até o peito.')).toBeInTheDocument();
     // A platform row has no edit link.
     expect(screen.queryByRole('link', { name: 'Editar', hidden: true })).not.toBeInTheDocument();
+    // The "Mídia" section (section 15.4) replaces the old link of `mediaUrl`.
+    expect(await screen.findByText('Mídia da biblioteca')).toBeInTheDocument();
+    expect(http.get).toHaveBeenCalledWith(
+      `/v1/exercises/${EX_PLATFORM.id}/media`,
+      expect.objectContaining({ schema: expect.anything() }),
+    );
+    expect(screen.queryByText('Ver mídia')).not.toBeInTheDocument();
     await expectNoA11yViolations(dom);
   });
 
@@ -147,10 +166,18 @@ describe('ExerciseForm', () => {
   });
 
   it('edits a tenant exercise with PUT and refuses a platform row', async () => {
-    http.get.mockResolvedValue(EX_TENANT);
+    answer(EX_TENANT);
     http.put.mockResolvedValue(EX_TENANT);
-    renderRoutes(makeContainer(http), exercisesRoutes, `/exercises/${EX_TENANT.id}/edit`);
+    renderRoutes(
+      makeContainer(http, ['exercise:read', 'exercise:write', 'exercise-media:write']),
+      exercisesRoutes,
+      `/exercises/${EX_TENANT.id}/edit`,
+    );
     expect(await screen.findByDisplayValue('Agachamento na caixa')).toBeInTheDocument();
+    // The old media link field is hidden; the "Mídia" section is below the form.
+    expect(screen.queryByLabelText('Link de vídeo ou imagem')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Mídia' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Escolher arquivo')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Salvar exercício' }));
     await waitFor(() =>
       expect(http.put).toHaveBeenCalledWith(
@@ -159,7 +186,7 @@ describe('ExerciseForm', () => {
         expect.anything(),
       ),
     );
-    http.get.mockResolvedValue(EX_PLATFORM);
+    answer(EX_PLATFORM);
     renderRoutes(makeContainer(http), exercisesRoutes, `/exercises/${EX_PLATFORM.id}/edit`);
     expect(
       await screen.findByText('Exercícios da biblioteca são editados só pela plataforma.'),

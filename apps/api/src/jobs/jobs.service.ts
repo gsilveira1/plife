@@ -43,9 +43,10 @@ const runtimeErrors = meter.createCounter('personallife.jobs.runtime_errors', {
  * - on shutdown it stops the workers and waits for the active jobs (drain), before Prisma disconnects;
  * - if pg-boss cannot start, the API continues without jobs (graceful degradation), with an error log and
  *   the metric `personallife.jobs.runtime_errors`. Finding P2-A3: after a transient error (a lost
- *   connection) it starts again with a backoff, until `JOBS_START_RETRY_LIMIT`. After the limit, or after
- *   a permanent error, the state stays `failed`, `personallife.jobs.start_exhausted` gives the alert, and
- *   `/health/ready` answers 503 when this process runs the scheduled jobs.
+ *   connection) it starts again with a backoff. At `JOBS_START_RETRY_LIMIT`, or after a permanent error,
+ *   `personallife.jobs.start_exhausted` gives the alert. After the limit, it continues to start again at
+ *   the longest delay (5 minutes), because the API serves traffic without its jobs. `/health/ready` reports
+ *   the state but stays 200: one API machine must not lose all its traffic for a job problem.
  * Patch 1: it registers the scheduled tenant jobs only when `JOBS_ROLE` is `api` or `all`. The media jobs
  * belong to `MediaJobsService` (the worker).
  * Patch 2: with the same roles it also runs the event jobs of `EventJobs` (`auth.mail`), and it attaches its
@@ -90,7 +91,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       return;
     }
     this.setState('starting');
-    const retrier: StartRetrier = new StartRetrier(startRetryPolicy(this.config), {
+    const retrier: StartRetrier = new StartRetrier(startRetryPolicy(this.config, { untilStopped: true }), {
       start: (): Promise<void> => this.start(retrier),
       onFailure: (error, failure) => this.onStartFailure(error, failure),
       onOutcome: (outcome) => this.setState(stateOf(outcome)),
@@ -175,11 +176,13 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       'start',
       error,
     );
-    if (!failure.retry) {
+    if (!failure.retry || failure.exhausted) {
       countStartGiveUp('jobs', failure.exhausted ? 'limit' : 'permanent');
       this.logger.error(
-        { attempts: failure.attempt, exhausted: failure.exhausted },
-        'job runner start stopped: no new start (alert)',
+        { attempts: failure.attempt, exhausted: failure.exhausted, retry: failure.retry },
+        failure.retry
+          ? 'job runner start is at the retry limit: new starts continue every 5 minutes (alert)'
+          : 'job runner start stopped: no new start (alert)',
       );
     }
   }

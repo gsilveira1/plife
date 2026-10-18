@@ -122,11 +122,16 @@ describe('job runner start retries and readiness (finding P2-A3)', () => {
       await db?.drop();
     });
 
-    it('is not ready while the runner waits for a new start, and live stays up', async () => {
+    it('is not ready while the database is down, reports the runner, and live stays up', async () => {
+      // The proxy also carries the API connection here, so the database check fails (503). The test with a
+      // permanent error shows the `degraded` answer (200) when only the runner does not run.
       expect(jobs.state).toBe('starting');
       await request(app.http).get('/health/live').expect(200);
       const ready = await request(app.http).get('/health/ready').expect(503);
-      expect(ready.body).toMatchObject({ status: 'error', checks: { jobs: 'starting' } });
+      expect(ready.body).toMatchObject({
+        status: 'error',
+        checks: { database: 'error', jobs: 'starting' },
+      });
     });
 
     it('starts the runner again when the database works, and then it is ready', async () => {
@@ -159,12 +164,12 @@ describe('job runner start retries and readiness (finding P2-A3)', () => {
       await db?.drop();
     });
 
-    it('does not retry, and readiness fails with the runner state', async () => {
+    it('does not retry, and readiness stays 200 with the degraded runner state', async () => {
       expect(jobs.state).toBe('failed');
       await request(app.http).get('/health/live').expect(200);
-      const ready = await request(app.http).get('/health/ready').expect(503);
+      const ready = await request(app.http).get('/health/ready').expect(200);
       expect(ready.body).toEqual({
-        status: 'error',
+        status: 'degraded',
         checks: { database: 'ok', jobs: 'failed' },
       });
     });

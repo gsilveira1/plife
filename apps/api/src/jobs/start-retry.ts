@@ -8,15 +8,23 @@ export interface StartRetryPolicy {
   retryLimit: number;
   /** The delay before the first new start. The delay doubles for each new start. */
   retryDelaySeconds: number;
+  /**
+   * True: after the retry limit, a transient error still gives a new start, at the longest delay, until
+   * `stop()`. The failure at the limit has `exhausted: true` (one alert). The API runner uses it, because
+   * the API serves traffic without its jobs (graceful degradation). False: the starts stop at the limit.
+   */
+  untilStopped?: boolean;
 }
 
 /** The start policy of the app config. */
 export function startRetryPolicy(
   config: Pick<AppConfig, 'JOBS_START_RETRY_LIMIT' | 'JOBS_START_RETRY_DELAY_SECONDS'>,
+  options: { untilStopped?: boolean } = {},
 ): StartRetryPolicy {
   return {
     retryLimit: config.JOBS_START_RETRY_LIMIT,
     retryDelaySeconds: config.JOBS_START_RETRY_DELAY_SECONDS,
+    untilStopped: options.untilStopped ?? false,
   };
 }
 
@@ -42,7 +50,10 @@ export interface StartFailure {
   /** True when a new start follows after `delayMs`. */
   retry: boolean;
   delayMs: number;
-  /** True when the error is transient but the retry limit stops the new starts. */
+  /**
+   * True when the error is transient and this start is the last one in the retry limit. With
+   * `untilStopped`, it is true one time only, and the new starts continue (`retry` stays true).
+   */
   exhausted: boolean;
 }
 
@@ -66,6 +77,7 @@ export class StartRetrier {
   private timer: NodeJS.Timeout | undefined;
   private running: Promise<StartOutcome> | undefined;
   private stopped = false;
+  private limitReported = false;
   private resolveSettled: (outcome: 'running' | 'failed') => void = () => undefined;
   /** The end of the start sequence: `running`, or `failed` (no new start, or a stop). */
   readonly settled: Promise<'running' | 'failed'>;
@@ -110,8 +122,10 @@ export class StartRetrier {
       return this.settle('running');
     } catch (error) {
       const transient = classifyError(error) === 'transient';
-      const exhausted = transient && this.attempts > this.policy.retryLimit;
-      const retry = transient && !exhausted && !this.stopped;
+      const pastLimit = transient && this.attempts > this.policy.retryLimit;
+      const exhausted = pastLimit && !this.limitReported;
+      if (exhausted) this.limitReported = true;
+      const retry = transient && !this.stopped && (!pastLimit || this.policy.untilStopped === true);
       const delayMs = retry ? startRetryDelayMs(this.policy, this.attempts) : 0;
       this.hooks.onFailure(error, { attempt: this.attempts, retry, delayMs, exhausted });
       if (!retry) return this.settle('failed');

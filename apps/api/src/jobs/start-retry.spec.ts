@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StartRetrier, startRetryDelayMs, stateOf } from './start-retry';
-import type { StartFailure, StartOutcome } from './start-retry';
+import type { StartFailure, StartOutcome, StartRetryPolicy } from './start-retry';
 
 const refused = () => Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
-const POLICY = { retryLimit: 3, retryDelaySeconds: 2 };
+const POLICY: StartRetryPolicy = { retryLimit: 3, retryDelaySeconds: 2 };
 
 function subject(start: () => Promise<void>, policy = POLICY) {
   const failures: StartFailure[] = [];
@@ -70,6 +70,30 @@ describe('StartRetrier (finding P2-A3)', () => {
     await expect(retrier.settled).resolves.toBe('failed');
     expect(outcomes.at(-1)).toBe('failed');
     expect(failures.at(-1)).toEqual({ attempt: 4, retry: false, delayMs: 0, exhausted: true });
+  });
+
+  it('with untilStopped, reports the limit one time and continues at the longest delay', async () => {
+    const start = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(refused())
+      .mockRejectedValueOnce(refused())
+      .mockRejectedValueOnce(refused())
+      .mockRejectedValueOnce(refused())
+      .mockRejectedValueOnce(refused())
+      .mockResolvedValue(undefined);
+    const { retrier, failures, outcomes } = subject(start, { ...POLICY, untilStopped: true });
+    await retrier.begin();
+    await vi.advanceTimersByTimeAsync(2000 + 4000 + 8000 + 16_000 + 32_000);
+    expect(start).toHaveBeenCalledTimes(6);
+    expect(failures.map((f) => [f.attempt, f.retry, f.exhausted])).toEqual([
+      [1, true, false],
+      [2, true, false],
+      [3, true, false],
+      [4, true, true],
+      [5, true, false],
+    ]);
+    await expect(retrier.settled).resolves.toBe('running');
+    expect(outcomes.at(-1)).toBe('running');
   });
 
   it('does not start again after a permanent error', async () => {

@@ -25,9 +25,10 @@ export class HealthController {
   }
 
   /**
-   * The process can serve traffic: the database answers, and (finding P2-A3) each job runner that this
-   * process must run is `running`. Otherwise 503, so the platform stops the traffic to this machine and a
-   * rolling deploy stops at the new version.
+   * The process can serve traffic when the database answers (else 503). Finding P2-A3: the body also
+   * reports each job runner that this process must run. A runner that is not `running` gives the status
+   * `degraded` with 200, not 503: the HTTP routes work without the jobs, and one API machine must not lose
+   * all its traffic for a job problem. The metric `personallife.jobs.start_exhausted` gives the alert.
    */
   @Public()
   @Get('ready')
@@ -43,13 +44,15 @@ export class HealthController {
       checks['database'] = 'error';
       this.logger.error({ ...errorSummary(error) }, 'readiness check failed: database');
     }
+    let degraded = false;
     for (const runner of this.runners.checks()) {
       checks[runner.check] = runner.state;
-      if (!runner.ready) {
-        ready = false;
-        this.logger.warn({ check: runner.check, state: runner.state }, 'readiness check failed');
+      if (!runner.running) {
+        degraded = true;
+        this.logger.warn({ check: runner.check, state: runner.state }, 'readiness: job runner degraded');
       }
     }
-    response.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'error', checks });
+    const status = !ready ? 'error' : degraded ? 'degraded' : 'ok';
+    response.status(ready ? 200 : 503).json({ status, checks });
   }
 }

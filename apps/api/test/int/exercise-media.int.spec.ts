@@ -252,6 +252,37 @@ describe('exercise media API (patch 1)', () => {
     expect(row.rawKey).toBeNull();
   });
 
+  it('R-S3: a tenant has a maximum of 10 items in PENDING or PROCESSING (409 MEDIA_LIMIT_REACHED, IN_FLIGHT)', async () => {
+    const busy = await registerTrainer(app.http, 'media-in-flight');
+    const first = await newPlatformExercise('Em processamento 1');
+    const second = await newPlatformExercise('Em processamento 2');
+    const third = await newPlatformExercise('Em processamento 3');
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i += 1) {
+      const created = await requestUpload(busy.accessToken, i < 6 ? first : second, 10).expect(201);
+      ids.push(created.body.mediaId);
+    }
+    // A FAILED item and a READY item do not count.
+    await insertReadyImage(busy.tenantId, third, { status: 'FAILED', bytes: 0 });
+    await insertReadyImage(busy.tenantId, third, { position: 1 });
+
+    const refused = await requestUpload(busy.accessToken, third, 10).expect(409);
+    expect(refused.body.code).toBe('MEDIA_LIMIT_REACHED');
+    expect(refused.body.reason).toBe('IN_FLIGHT');
+    expect(refused.body.limit).toBe(10);
+    // YouTube items are READY at once and need no worker.
+    await addYoutube(busy.accessToken, third, 90).expect(201);
+
+    // The PROCESSING state also counts; a deleted item frees its place (no worker time).
+    await db.owner.exerciseMedia.update({ where: { id: ids[0]! }, data: { status: 'PROCESSING' } });
+    await request(app.http)
+      .delete(media(second, `/${ids[9]!}`))
+      .set(auth(busy.accessToken))
+      .expect(204);
+    await requestUpload(busy.accessToken, third, 10).expect(201);
+    await requestUpload(busy.accessToken, third, 10).expect(409);
+  });
+
   it('upload: RN40 and RN42 refusals are validation errors', async () => {
     const tooLarge = await request(app.http)
       .post(media(platformExercise, '/uploads'))

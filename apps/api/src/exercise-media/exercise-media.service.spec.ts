@@ -61,6 +61,7 @@ function setup(row: ExerciseMediaRow | null = pendingRow()) {
     lockOwner: vi.fn(async () => undefined),
     findTargetExercise: vi.fn(async () => ({ id: EXERCISE, tenantId: null })),
     countActive: vi.fn(async () => 0),
+    countInFlight: vi.fn(async () => 0),
     maxPosition: vi.fn(async () => null),
     usedBytes: vi.fn(async () => 0),
     planOf: vi.fn(async () => 'FREE' as const),
@@ -93,6 +94,7 @@ function setup(row: ExerciseMediaRow | null = pendingRow()) {
   const config = {
     mediaPublicBaseUrl: 'https://cdn.test/media',
     MEDIA_SIGNED_URL_TTL_SECONDS: 900,
+    MEDIA_MAX_IN_FLIGHT_PER_TENANT: 10,
   } as AppConfig;
   const service = new ExerciseMediaService(
     repository as unknown as ExerciseMediaRepository,
@@ -154,6 +156,27 @@ describe('ExerciseMediaService.createUpload', () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
+  it('R-S3: refuses a new upload when the tenant has the maximum of items in processing', async () => {
+    const { service, scope, repository } = setup();
+    repository.countInFlight.mockResolvedValue(10);
+    const error = await domainErrorOf(service.createUpload(scope, EXERCISE, upload));
+    expect(error.code).toBe('MEDIA_LIMIT_REACHED');
+    expect(error.extensions['reason']).toBe('IN_FLIGHT');
+    expect(repository.countInFlight).toHaveBeenCalledWith({}, TENANT);
+    // The check runs under the lock of the owner, like RN36 and the quota.
+    expect(repository.lockOwner.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.countInFlight.mock.invocationCallOrder[0]!,
+    );
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('R-S3: accepts an upload below the limit of items in processing', async () => {
+    const { service, scope, repository } = setup();
+    repository.countInFlight.mockResolvedValue(9);
+    await service.createUpload(scope, EXERCISE, upload);
+    expect(repository.create).toHaveBeenCalled();
+  });
+
   it('counts the used bytes and refuses a file over the quota of the plan', async () => {
     const { service, scope, repository } = setup();
     repository.usedBytes.mockResolvedValue(STORAGE_QUOTA_BYTES_BY_PLAN.FREE - 999);
@@ -168,6 +191,8 @@ describe('ExerciseMediaService.createUpload', () => {
     const platform: MediaOwnerScope = { ...scope, owner: 'PLATFORM', tenantId: null };
     await service.createUpload(platform, EXERCISE, upload);
     expect(repository.usedBytes).not.toHaveBeenCalled();
+    // The RepDB import makes many PENDING platform items: no limit of items in processing either.
+    expect(repository.countInFlight).not.toHaveBeenCalled();
     expect(repository.create.mock.calls[0]![1]).toMatchObject({ tenantId: null });
   });
 

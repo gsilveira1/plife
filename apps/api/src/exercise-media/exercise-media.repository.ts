@@ -45,6 +45,16 @@ export class ExerciseMediaRepository {
     return db.exerciseMedia.count({ where: { exerciseId, tenantId, deletedAt: null } });
   }
 
+  /**
+   * R-S3: the items of the tenant that wait for the worker or that the worker processes now. A deleted
+   * item does not count: the worker skips it (the claim needs `deletedAt IS NULL`).
+   */
+  countInFlight(db: TenantTx, tenantId: string): Promise<number> {
+    return db.exerciseMedia.count({
+      where: { tenantId, deletedAt: null, status: { in: ['PENDING', 'PROCESSING'] } },
+    });
+  }
+
   async maxPosition(db: TenantTx, exerciseId: string, tenantId: OwnerId): Promise<number | null> {
     const result = await db.exerciseMedia.aggregate({
       where: { exerciseId, tenantId, deletedAt: null },

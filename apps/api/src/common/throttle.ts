@@ -8,7 +8,8 @@ export const AUTH_THROTTLE = {
 
 /**
  * Patch 1 (section 15.7): the rate limit of the exercise media upload routes (upload, confirm, YouTube).
- * The limit comes from `THROTTLE_MEDIA_UPLOAD_LIMIT` (requests for each IP and minute).
+ * The limit comes from `THROTTLE_MEDIA_UPLOAD_LIMIT` (requests for each IP and minute). R-S3: the routes
+ * also have a limit for each tenant (`MediaUploadThrottle` in `media-upload-throttle.guard.ts`).
  */
 export const MEDIA_UPLOAD_THROTTLE = {
   name: 'default',

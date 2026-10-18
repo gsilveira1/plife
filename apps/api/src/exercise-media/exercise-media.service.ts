@@ -34,6 +34,7 @@ import { ExerciseMediaReader } from './exercise-media.reader';
 import { ExerciseMediaRepository } from './exercise-media.repository';
 import {
   assertFileSize,
+  assertInFlightFree,
   assertMediaSlotFree,
   assertOrderMatches,
   assertQuota,
@@ -73,7 +74,8 @@ export class ExerciseMediaService {
   ) {}
 
   /**
-   * `POST .../media/uploads`: RN36, RN40, the quota of the plan (tenant only), and RN42 (the contract
+   * `POST .../media/uploads`: RN36, RN40, the limit of items in processing and the quota of the plan
+   * (tenant only, R-S3 and section 15.3, under the lock of the owner), and RN42 (the contract
    * needs `rightsConfirmed: true`). Creates the PENDING item and gives a pre-signed PUT into the raw
    * bucket, signed for the exact size. Until the worker writes the variants, `bytes` holds the declared size.
    */
@@ -88,6 +90,10 @@ export class ExerciseMediaService {
       const result = await scope.transaction(async (db) => {
         await this.prepareNewItem(db, scope, exerciseId);
         if (scope.tenantId !== null) {
+          assertInFlightFree(
+            await this.repository.countInFlight(db, scope.tenantId),
+            this.config.MEDIA_MAX_IN_FLIGHT_PER_TENANT,
+          );
           assertQuota(await this.quotaIn(db, scope.tenantId), input.sizeBytes);
         }
         const mediaId = randomUUID();

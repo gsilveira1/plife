@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DomainError } from '../common/errors/domain-error';
 import {
   assertFileSize,
+  assertInFlightFree,
   assertMediaSlotFree,
   assertOrderMatches,
   assertQuota,
@@ -25,6 +26,19 @@ function errorOf(fn: () => void): DomainError {
 const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
 const C = '00000000-0000-4000-8000-00000000000c';
+
+describe('R-S3: maximum of items in PENDING or PROCESSING for each tenant', () => {
+  it('accepts an upload below the limit', () => {
+    expect(() => assertInFlightFree(9, 10)).not.toThrow();
+  });
+
+  it('refuses at the limit with MEDIA_LIMIT_REACHED (409) and the reason IN_FLIGHT', () => {
+    const error = errorOf(() => assertInFlightFree(10, 10));
+    expect(error.code).toBe('MEDIA_LIMIT_REACHED');
+    expect(error.status).toBe(409);
+    expect(error.extensions).toEqual({ reason: 'IN_FLIGHT', limit: 10 });
+  });
+});
 
 describe('RN36: maximum of 6 items for each exercise and owner', () => {
   it('accepts the sixth item', () => {

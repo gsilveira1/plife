@@ -76,4 +76,27 @@ describe('rate limit of the sensitive public routes', () => {
     // The list route keeps the default limit.
     await request(app.http).get(`/v1/exercises/${unknownExercise}/media`).set(auth).expect(404);
   });
+
+  it('R-S3: limits the exercise media upload routes for each tenant, also from many IPs', async () => {
+    const session = await registerTrainer(app.http, 'throttle-media-tenant');
+    const auth = { Authorization: `Bearer ${session.accessToken}` };
+    const unknownExercise = '00000000-0000-4000-8000-000000000002';
+    const body = { contentType: 'image/jpeg', sizeBytes: 10, rightsConfirmed: true };
+    // `trust proxy` is 1, so each request comes from a different client IP.
+    const from = (n: number) => ({ ...auth, 'X-Forwarded-For': `198.51.100.${n}` });
+    for (let i = 0; i < 3; i += 1) {
+      await request(app.http)
+        .post(`/v1/exercises/${unknownExercise}/media/uploads`)
+        .set(from(i + 1))
+        .send(body)
+        .expect(404);
+    }
+    const limited = await request(app.http)
+      .post(`/v1/exercises/${unknownExercise}/media/youtube`)
+      .set(from(10))
+      .send({ url: 'https://youtu.be/dQw4w9WgXcQ', rightsConfirmed: true })
+      .expect(429);
+    expect(limited.body.code).toBe('RATE_LIMITED');
+    expect(limited.headers['retry-after']).toBeDefined();
+  });
 });

@@ -82,17 +82,8 @@ export function ServicePlanTab({ container, client, newPlanHref }: ServicePlanTa
   );
 }
 
-function CurrentPlan({
-  container,
-  clientId,
-  current,
-  canWrite,
-}: {
-  container: Container;
-  clientId: string;
-  current: ClientServicePlan | null;
-  canWrite: boolean;
-}) {
+/** The end of the current plan ("encerrar plano"): the mutation, the dialog state, and the toasts. */
+function useEndPlan(container: Container, clientId: string) {
   const end = useEndClientServicePlan(container, clientId);
   const [open, setOpen] = useState(false);
   const toast = container.uiStore.getState().pushToast;
@@ -109,6 +100,52 @@ function CurrentPlan({
         container.telemetry.trackError(error, { component: 'ServicePlanTab.end' });
     }
   }
+  return { open, setOpen, pending: end.isPending, handleEnd };
+}
+
+/** The confirmation of the end of the plan. */
+function EndPlanDialog({ planName, endPlan }: { planName: string; endPlan: EndPlan }) {
+  const { open, setOpen, pending, handleEnd } = endPlan;
+  return (
+    <Modal
+      open={open}
+      title={t('servicePlans.client.endConfirmTitle', { name: planName })}
+      onClose={() => setOpen(false)}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => setOpen(false)}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            variant="danger"
+            loading={pending}
+            loadingLabel={t('servicePlans.client.ending')}
+            onClick={() => void handleEnd()}
+          >
+            {t('servicePlans.client.endConfirmAction')}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-text">{t('servicePlans.client.endConfirmBody')}</p>
+    </Modal>
+  );
+}
+
+type EndPlan = ReturnType<typeof useEndPlan>;
+
+function CurrentPlan({
+  container,
+  clientId,
+  current,
+  canWrite,
+}: {
+  container: Container;
+  clientId: string;
+  current: ClientServicePlan | null;
+  canWrite: boolean;
+}) {
+  const endPlan = useEndPlan(container, clientId);
 
   if (!current) {
     return (
@@ -136,33 +173,12 @@ function CurrentPlan({
       </p>
       {canWrite && (
         <div>
-          <Button variant="secondary" onClick={() => setOpen(true)}>
+          <Button variant="secondary" onClick={() => endPlan.setOpen(true)}>
             {t('servicePlans.client.endAction')}
           </Button>
         </div>
       )}
-      <Modal
-        open={open}
-        title={t('servicePlans.client.endConfirmTitle', { name: current.planName })}
-        onClose={() => setOpen(false)}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="danger"
-              loading={end.isPending}
-              loadingLabel={t('servicePlans.client.ending')}
-              onClick={() => void handleEnd()}
-            >
-              {t('servicePlans.client.endConfirmAction')}
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-text">{t('servicePlans.client.endConfirmBody')}</p>
-      </Modal>
+      <EndPlanDialog planName={current.planName} endPlan={endPlan} />
     </section>
   );
 }

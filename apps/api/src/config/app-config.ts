@@ -90,6 +90,21 @@ const EnvSchema = z
     S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     /** Path-style addressing (`<endpoint>/<bucket>/<key>`). MinIO needs `true`; Tigris and AWS accept both. */
     S3_FORCE_PATH_STYLE: bool.default(true),
+    /** Patch 1 (section 15.3): private bucket of the raw exercise media originals (`media-raw`). Required when MEDIA_STORAGE=s3. */
+    MEDIA_RAW_BUCKET: z.string().min(1).optional(),
+    /** Patch 1: public-read bucket of the processed exercise media (`media-public`, behind the CDN). Required when MEDIA_STORAGE=s3. */
+    MEDIA_PUBLIC_BUCKET: z.string().min(1).optional(),
+    /**
+     * Patch 1: base URL of the CDN in front of the public bucket, for example `https://media.example.com`.
+     * Required when MEDIA_STORAGE=s3. Default in local mode: `<PUBLIC_API_URL>/v1/media/local/public`.
+     */
+    MEDIA_PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /** Patch 1: path of the `ffmpeg` binary of the media worker. Default: `ffmpeg` from the PATH. */
+    FFMPEG_PATH: z.string().min(1).optional(),
+    /** Patch 1: days that the raw original stays after the processing (section 15.3). */
+    MEDIA_RAW_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+    /** Patch 1: days that the public objects of a deleted item stay, for offline devices (section 15.3). */
+    MEDIA_DELETED_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
     /** Admin console (wave 2): local file of the exercise base for the import; without it the API downloads `EXERCISES_IMPORT_URL`. */
     SEED_EXERCISES_FILE: z.string().min(1).optional(),
     EXERCISES_IMPORT_URL: z
@@ -121,6 +136,9 @@ const EnvSchema = z
         'S3_BUCKET',
         'S3_ACCESS_KEY_ID',
         'S3_SECRET_ACCESS_KEY',
+        'MEDIA_RAW_BUCKET',
+        'MEDIA_PUBLIC_BUCKET',
+        'MEDIA_PUBLIC_BASE_URL',
       ] as const) {
         if (!env[name])
           ctx.addIssue({
@@ -129,6 +147,18 @@ const EnvSchema = z
             message: `${name} is required when MEDIA_STORAGE=s3`,
           });
       }
+    }
+    // The public bucket must never be a private bucket: posture photos and raw originals are not public.
+    if (
+      env.MEDIA_PUBLIC_BUCKET &&
+      (env.MEDIA_PUBLIC_BUCKET === env.S3_BUCKET ||
+        env.MEDIA_PUBLIC_BUCKET === env.MEDIA_RAW_BUCKET)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MEDIA_PUBLIC_BUCKET'],
+        message: 'MEDIA_PUBLIC_BUCKET must differ from S3_BUCKET and MEDIA_RAW_BUCKET',
+      });
     }
     if (env.MEDIA_STORAGE === 'local' && env.NODE_ENV === 'production') {
       ctx.addIssue({
@@ -146,9 +176,14 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   corsOrigins: string[];
   /** `PUBLIC_API_URL` or `http://localhost:<PORT>`, without a trailing slash. */
   publicApiUrl: string;
+  /** `MEDIA_PUBLIC_BASE_URL`, or the local public route in local mode, without a trailing slash. */
+  mediaPublicBaseUrl: string;
 };
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
+
+/** The route of `LocalMediaController` that serves the public bucket in local mode. */
+export const LOCAL_PUBLIC_MEDIA_PATH = '/v1/media/local/public';
 
 /** `KEY=` in an env file gives an empty string. Remove it, so that the variable counts as not set. */
 function withoutEmptyValues(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -170,11 +205,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .filter((origin) => origin.length > 0),
   );
   corsOrigins.add(new URL(config.PUBLIC_WEB_URL).origin);
+  const publicApiUrl = (config.PUBLIC_API_URL ?? `http://localhost:${config.PORT}`).replace(
+    /\/$/,
+    '',
+  );
   return {
     ...config,
     isProduction: config.NODE_ENV === 'production',
     jobsEnabled: config.JOBS_ENABLED ?? config.NODE_ENV !== 'test',
     corsOrigins: [...corsOrigins],
-    publicApiUrl: (config.PUBLIC_API_URL ?? `http://localhost:${config.PORT}`).replace(/\/$/, ''),
+    publicApiUrl,
+    mediaPublicBaseUrl: (
+      config.MEDIA_PUBLIC_BASE_URL ?? `${publicApiUrl}${LOCAL_PUBLIC_MEDIA_PATH}`
+    ).replace(/\/$/, ''),
   };
 }

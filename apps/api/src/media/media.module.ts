@@ -14,9 +14,21 @@ import { S3ObjectStorage } from './s3-object-storage';
 export function createObjectStorage(config: AppConfig): ObjectStoragePort {
   const logger = getLogger('media');
   if (config.MEDIA_STORAGE === 's3') {
-    logger.info({ bucket: config.S3_BUCKET, endpoint: config.S3_ENDPOINT }, 'media storage: s3');
+    logger.info(
+      {
+        bucket: config.S3_BUCKET,
+        rawBucket: config.MEDIA_RAW_BUCKET,
+        publicBucket: config.MEDIA_PUBLIC_BUCKET,
+        endpoint: config.S3_ENDPOINT,
+      },
+      'media storage: s3',
+    );
     return new S3ObjectStorage({
-      bucket: config.S3_BUCKET!,
+      buckets: {
+        private: config.S3_BUCKET!,
+        raw: config.MEDIA_RAW_BUCKET,
+        public: config.MEDIA_PUBLIC_BUCKET,
+      },
       region: config.S3_REGION!,
       endpoint: config.S3_ENDPOINT,
       accessKeyId: config.S3_ACCESS_KEY_ID!,

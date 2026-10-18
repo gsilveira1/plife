@@ -94,3 +94,53 @@ export function parseTenantData(data: unknown): TenantJobData | null {
   if (tenantId === null) return { tenantId: null, window };
   return typeof tenantId === 'string' && UUID.test(tenantId) ? { tenantId, window } : null;
 }
+
+// ---------------------------------------------------------------------------
+// Patch 1 (section 15.3): event jobs. The API sends one job for each item when a trainer or an admin
+// confirms an upload. These jobs have no cron and no fan-out, so they are not in `JOB_TYPES`.
+// ---------------------------------------------------------------------------
+
+/** The job that processes one exercise media item (sharp + ffmpeg). The media worker owns the handler. */
+export const MEDIA_PROCESS_JOB = 'media.process';
+
+export interface MediaProcessQueues {
+  queue: string;
+  deadLetter: string;
+}
+
+export const MEDIA_PROCESS_QUEUES: MediaProcessQueues = {
+  queue: MEDIA_PROCESS_JOB,
+  deadLetter: `${MEDIA_PROCESS_JOB}.dlq`,
+};
+
+/**
+ * The payload of `media.process`. `tenantId` is the owner of the item (`null` = platform media). The worker
+ * needs it before it reads the row: RLS shows a tenant row only inside its tenant context, and the
+ * platform rows are written through the admin connection.
+ */
+export interface MediaProcessJobData {
+  mediaId: string;
+  tenantId: JobTarget;
+}
+
+/** The singleton key of `media.process`: one job for each item. A second confirm of the item inserts nothing. */
+export function mediaProcessSingletonKey(mediaId: string): string {
+  return `${MEDIA_PROCESS_JOB}:${mediaId}`;
+}
+
+/** The job id and the singleton key to send `media.process` for one item (atomic claim, CLAUDE.md 1.D). */
+export function mediaProcessJobKeys(mediaId: string): { id: string; singletonKey: string } {
+  const singletonKey = mediaProcessSingletonKey(mediaId);
+  return { id: jobIdOf(singletonKey), singletonKey };
+}
+
+/** Parses the payload of `media.process`. Returns `null` when the payload is not valid. */
+export function parseMediaProcessData(data: unknown): MediaProcessJobData | null {
+  if (data === null || typeof data !== 'object') return null;
+  const record = data as Record<string, unknown>;
+  const mediaId = record['mediaId'];
+  const tenantId = record['tenantId'];
+  if (typeof mediaId !== 'string' || !UUID.test(mediaId)) return null;
+  if (tenantId === null) return { mediaId, tenantId: null };
+  return typeof tenantId === 'string' && UUID.test(tenantId) ? { mediaId, tenantId } : null;
+}

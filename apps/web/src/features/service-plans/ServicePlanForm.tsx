@@ -12,7 +12,8 @@ import type { Telemetry } from '../../services/telemetry.ts';
 import { useFormSubmit } from '../clients/useFormSubmit.ts';
 import { useHydrated } from '../clients/useHydrated.ts';
 import { PERIODS, centsToInput, periodLabel } from './format.ts';
-import { readPlanForm, validateCreate, validateUpdate } from './validation.ts';
+import type { FieldErrors } from '../clients/validation.ts';
+import { readPlanForm, validateCreate, validateUpdate, type PlanFormValues } from './validation.ts';
 
 export type ServicePlanFormProps =
   | {
@@ -32,6 +33,126 @@ export type ServicePlanFormProps =
 const FIELD_CLASS = 'min-h-12 rounded-card border bg-surface-raised px-3 text-base text-text';
 
 /**
+ * Checks the values of the form with the contract of the mode. Returns the field errors, or the call
+ * that sends the request.
+ */
+function planSubmission(
+  props: ServicePlanFormProps,
+  values: PlanFormValues,
+): { ok: false; errors: FieldErrors } | { ok: true; send: () => Promise<void> } {
+  if (props.mode === 'create') {
+    const parsed = validateCreate(values);
+    if (!parsed.ok) return parsed;
+    const data = parsed.data;
+    return { ok: true, send: () => props.onSubmit(data) };
+  }
+  const parsed = validateUpdate(values, props.plan);
+  if (!parsed.ok) return parsed;
+  const data = parsed.data;
+  return { ok: true, send: () => props.onSubmit(data) };
+}
+
+/** The optional description, with its hint or its error. */
+function DescriptionField({ defaultValue, error }: { defaultValue: string; error?: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor="service-plan-description" className="text-sm font-medium text-text">
+        {t('servicePlans.form.description')}
+      </label>
+      <textarea
+        id="service-plan-description"
+        name="description"
+        rows={3}
+        maxLength={500}
+        defaultValue={defaultValue}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={
+          error ? 'service-plan-description-error' : 'service-plan-description-hint'
+        }
+        className={`${FIELD_CLASS} py-2 ${error ? 'border-danger' : 'border-border-strong'}`}
+      />
+      {error ? (
+        <p id="service-plan-description-error" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : (
+        <p id="service-plan-description-hint" className="text-sm text-text-muted">
+          {t('servicePlans.form.descriptionHint')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The billing period (RN44). */
+function PeriodField({ defaultValue, error }: { defaultValue: string; error?: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor="service-plan-period" className="text-sm font-medium text-text">
+        {t('servicePlans.form.period')}
+      </label>
+      <select
+        id="service-plan-period"
+        name="period"
+        required
+        defaultValue={defaultValue}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? 'service-plan-period-error' : undefined}
+        className={`${FIELD_CLASS} ${error ? 'border-danger' : 'border-border-strong'}`}
+      >
+        <option value="">{t('servicePlans.form.periodRequired')}</option>
+        {PERIODS.map((period) => (
+          <option key={period} value={period}>
+            {periodLabel(period)}
+          </option>
+        ))}
+      </select>
+      {error && (
+        <p id="service-plan-period-error" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface PlanFormFooterProps {
+  mode: ServicePlanFormProps['mode'];
+  hydrated: boolean;
+  busy: boolean;
+  formError: string | null;
+  onCancel: () => void;
+}
+
+/** The form error, the submit button, and the cancel button. */
+function PlanFormFooter({ mode, hydrated, busy, formError, onCancel }: PlanFormFooterProps) {
+  return (
+    <>
+      {formError && (
+        <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
+          {formError}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button
+          type="submit"
+          disabled={!hydrated}
+          loading={busy}
+          loadingLabel={t('servicePlans.form.saving')}
+        >
+          {mode === 'create'
+            ? t('servicePlans.form.submitCreate')
+            : t('servicePlans.form.submitEdit')}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {t('common.cancel')}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/**
  * Create and edit form of a service plan (RN44). Uncontrolled inputs, validation with the contracts schemas
  * on submit, and the price in the pt-BR format ("300,00").
  */
@@ -44,24 +165,12 @@ export function ServicePlanForm(props: ServicePlanFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = readPlanForm(event.currentTarget);
-    if (props.mode === 'create') {
-      const parsed = validateCreate(values);
-      if (!parsed.ok) {
-        await submit.run(async () => undefined, parsed.errors);
-        return;
-      }
-      const data = parsed.data;
-      await submit.run(() => props.onSubmit(data));
+    const result = planSubmission(props, readPlanForm(event.currentTarget));
+    if (!result.ok) {
+      await submit.run(async () => undefined, result.errors);
       return;
     }
-    const parsed = validateUpdate(values, props.plan);
-    if (!parsed.ok) {
-      await submit.run(async () => undefined, parsed.errors);
-      return;
-    }
-    const data = parsed.data;
-    await submit.run(() => props.onSubmit(data));
+    await submit.run(result.send);
   }
 
   return (
@@ -75,32 +184,7 @@ export function ServicePlanForm(props: ServicePlanFormProps) {
         defaultValue={plan?.name ?? ''}
         error={errors.name}
       />
-      <div className="flex flex-col gap-1">
-        <label htmlFor="service-plan-description" className="text-sm font-medium text-text">
-          {t('servicePlans.form.description')}
-        </label>
-        <textarea
-          id="service-plan-description"
-          name="description"
-          rows={3}
-          maxLength={500}
-          defaultValue={plan?.description ?? ''}
-          aria-invalid={errors.description ? true : undefined}
-          aria-describedby={
-            errors.description ? 'service-plan-description-error' : 'service-plan-description-hint'
-          }
-          className={`${FIELD_CLASS} py-2 ${errors.description ? 'border-danger' : 'border-border-strong'}`}
-        />
-        {errors.description ? (
-          <p id="service-plan-description-error" className="text-sm text-danger">
-            {errors.description}
-          </p>
-        ) : (
-          <p id="service-plan-description-hint" className="text-sm text-text-muted">
-            {t('servicePlans.form.descriptionHint')}
-          </p>
-        )}
-      </div>
+      <DescriptionField defaultValue={plan?.description ?? ''} error={errors.description} />
       <Input
         name="price"
         label={t('servicePlans.form.price')}
@@ -111,52 +195,14 @@ export function ServicePlanForm(props: ServicePlanFormProps) {
         defaultValue={plan ? centsToInput(plan.priceCents) : ''}
         error={errors.priceCents}
       />
-      <div className="flex flex-col gap-1">
-        <label htmlFor="service-plan-period" className="text-sm font-medium text-text">
-          {t('servicePlans.form.period')}
-        </label>
-        <select
-          id="service-plan-period"
-          name="period"
-          required
-          defaultValue={plan?.period ?? ''}
-          aria-invalid={errors.period ? true : undefined}
-          aria-describedby={errors.period ? 'service-plan-period-error' : undefined}
-          className={`${FIELD_CLASS} ${errors.period ? 'border-danger' : 'border-border-strong'}`}
-        >
-          <option value="">{t('servicePlans.form.periodRequired')}</option>
-          {PERIODS.map((period) => (
-            <option key={period} value={period}>
-              {periodLabel(period)}
-            </option>
-          ))}
-        </select>
-        {errors.period && (
-          <p id="service-plan-period-error" className="text-sm text-danger">
-            {errors.period}
-          </p>
-        )}
-      </div>
-      {submit.formError && (
-        <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger-soft-fg">
-          {submit.formError}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-3">
-        <Button
-          type="submit"
-          disabled={!hydrated}
-          loading={submit.busy}
-          loadingLabel={t('servicePlans.form.saving')}
-        >
-          {props.mode === 'create'
-            ? t('servicePlans.form.submitCreate')
-            : t('servicePlans.form.submitEdit')}
-        </Button>
-        <Button type="button" variant="ghost" onClick={props.onCancel}>
-          {t('common.cancel')}
-        </Button>
-      </div>
+      <PeriodField defaultValue={plan?.period ?? ''} error={errors.period} />
+      <PlanFormFooter
+        mode={props.mode}
+        hydrated={hydrated}
+        busy={submit.busy}
+        formError={submit.formError}
+        onCancel={props.onCancel}
+      />
     </form>
   );
 }

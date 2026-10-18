@@ -99,6 +99,7 @@ const sheet: SheetWithExercises = {
       primaryMuscles: [],
       instructions: [],
       mediaUrl: null,
+      media: [],
     },
     {
       id: EX2,
@@ -107,6 +108,7 @@ const sheet: SheetWithExercises = {
       primaryMuscles: [],
       instructions: [],
       mediaUrl: null,
+      media: [],
     },
   ],
 };

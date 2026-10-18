@@ -68,6 +68,7 @@ export const draftSheet: SheetWithExercises = {
       primaryMuscles: ['CHEST'],
       instructions: [],
       mediaUrl: null,
+      media: [],
     },
   ],
 };

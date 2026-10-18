@@ -4,15 +4,8 @@ import { ValidationError } from '../common/errors/domain-error';
 import type { Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { decodeCursor, encodeCursor } from '../exercises/cursor';
+import { SHEET_INCLUDE } from './sheet.mapper';
 import type { SheetRow, SheetSummaryRow } from './sheet.mapper';
-
-/** Workouts and items ordered by `order`, as the mapper expects. */
-export const SHEET_INCLUDE = {
-  workouts: {
-    orderBy: { order: 'asc' },
-    include: { items: { orderBy: { order: 'asc' } } },
-  },
-} satisfies Prisma.WorkoutSheetInclude;
 
 const SUMMARY_INCLUDE = {
   _count: { select: { workouts: true } },

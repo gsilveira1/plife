@@ -30,6 +30,7 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantPrisma } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
+import type { SheetRow } from '../workout-sheets/sheet.mapper';
 import { decodeSessionCursor, encodeSessionCursor } from './domain/cursor';
 import {
   daysBefore,
@@ -47,7 +48,6 @@ import {
   sheetAcceptsSessionAt,
 } from './domain/session-rules';
 import { SheetReadRepository } from './sheet-read.repository';
-import type { SheetRow } from './sheet-read.repository';
 import {
   SESSION_INCLUDE,
   SESSION_SUMMARY_INCLUDE,

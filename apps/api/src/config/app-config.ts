@@ -1,3 +1,4 @@
+import { REPDB_EXERCISES_URL } from '@personallife/contracts';
 import { z } from 'zod';
 
 /**
@@ -105,13 +106,12 @@ const EnvSchema = z
     MEDIA_RAW_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
     /** Patch 1: days that the public objects of a deleted item stay, for offline devices (section 15.3). */
     MEDIA_DELETED_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
-    /** Admin console (wave 2): local file of the exercise base for the import; without it the API downloads `EXERCISES_IMPORT_URL`. */
+    /** Admin console: local copy of the RepDB `exercises.json` for the import; without it the API downloads `EXERCISES_IMPORT_URL`. */
     SEED_EXERCISES_FILE: z.string().min(1).optional(),
-    EXERCISES_IMPORT_URL: z
-      .url()
-      .default(
-        'https://raw.githubusercontent.com/gugeldev/exercicios-bd-ptbr/main/exercises/exercises-ptbr-full-translation.json',
-      ),
+    /** Patch 1 (section 8.3): the RepDB file of the pinned commit. */
+    EXERCISES_IMPORT_URL: z.url().default(REPDB_EXERCISES_URL),
+    /** Patch 1: the pt-BR overlay of the RepDB text. Default: `prisma/seeds/data/repdb-ptbr.json` of the repository. */
+    EXERCISES_PTBR_FILE: z.string().min(1).optional(),
     /** Job runner (pg-boss, finding A6). Default: `true`, but `false` when `NODE_ENV=test`. */
     JOBS_ENABLED: bool.optional(),
     /** Retries of a job after a transient error. Then the job goes to the dead-letter queue. */

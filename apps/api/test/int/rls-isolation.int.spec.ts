@@ -363,7 +363,7 @@ describe('row level security on every tenant table (RC04)', () => {
         (await c.query(`SELECT count(*) AS n FROM "exercises" WHERE "tenantId" IS NULL`)).rows[0].n,
       ),
     );
-    expect(exercises).toBe(20);
+    expect(exercises).toBe(6);
     const roles = await withTenant(appPool, TENANT_B, async (c) =>
       Number(
         (await c.query(`SELECT count(*) AS n FROM "roles" WHERE "tenantId" IS NULL`)).rows[0].n,

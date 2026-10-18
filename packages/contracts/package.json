@@ -83,6 +83,11 @@
       "import": "./dist/exercise-media.js",
       "default": "./dist/exercise-media.js"
     },
+    "./repdb-mapping": {
+      "types": "./dist/repdb-mapping.d.ts",
+      "import": "./dist/repdb-mapping.js",
+      "default": "./dist/repdb-mapping.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -1,5 +1,5 @@
 # language: pt
-# Section 8.3: the platform library (CC0 base) plus the exercises of each tenant.
+# Section 8.3: the platform library (RepDB, pt-BR) plus the exercises of each tenant.
 @exercicios
 Funcionalidade: Biblioteca de exercícios
   Como treinador

@@ -15,6 +15,7 @@ export const EX_PLATFORM: Exercise = {
   instructions: ['Deite no banco.', 'Desça a barra até o peito.'],
   mediaUrl: null,
   nameEn: 'Bench press',
+  description: null,
   tips: [],
   tags: [],
   met: null,

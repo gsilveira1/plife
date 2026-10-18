@@ -116,6 +116,7 @@ describe('sheet mapper', () => {
       instructions: ['Deite'],
       mediaUrl: null,
       nameEn: null,
+      description: null,
       tips: [],
       tags: [],
       met: null,

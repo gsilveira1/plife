@@ -6283,6 +6283,10 @@
                   "default": null,
                   "type": ["string", "null"]
                 },
+                "description": {
+                  "default": null,
+                  "type": ["string", "null"]
+                },
                 "tips": {
                   "default": [],
                   "type": "array",
@@ -6485,6 +6489,11 @@
               "maxLength": 500
             }
           },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "nullable": true
+          },
           "tags": {
             "maxItems": 20,
             "type": "array",
@@ -6627,6 +6636,13 @@
             }
           },
           "nameEn": {
+            "default": null,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
             "default": null,
             "type": "array",
             "items": {

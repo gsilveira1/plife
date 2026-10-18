@@ -23,7 +23,8 @@
     "db:seed:exercises": "pnpm --filter @personallife/prisma seed:exercises",
     "db:seed:dev": "pnpm --filter @personallife/prisma seed:dev",
     "db:migrate:status": "prisma migrate status --config ../../prisma/prisma.config.ts",
-    "jobs:run": "node dist/scripts/run-job.js"
+    "jobs:run": "node dist/scripts/run-job.js",
+    "media:import-repdb": "node dist/scripts/import-repdb-media.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1152.0",

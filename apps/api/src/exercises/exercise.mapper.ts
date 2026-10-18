@@ -23,6 +23,7 @@ export function toExerciseDto(row: Exercise): ExerciseDto {
     instructions: row.instructions,
     mediaUrl: row.mediaUrl,
     nameEn: row.nameEn,
+    description: row.description,
     tips: row.tips,
     tags: row.tags,
     met: row.met === null ? null : row.met.toNumber(),
@@ -51,13 +52,14 @@ export function toSheetExerciseDto(row: Exercise): SheetExerciseDto {
 }
 
 /**
- * The patch 1 fields of a save request (tips, tags, isUnilateral). A field that the request does not
- * send is not in the result, so an update keeps the stored value.
+ * The patch 1 fields of a save request (description, tips, tags, isUnilateral). A field that the request
+ * does not send is not in the result, so an update keeps the stored value. An empty description is null.
  */
 export function optionalExerciseFields(
   input: SaveExerciseRequest,
-): Partial<Pick<Exercise, 'tips' | 'tags' | 'isUnilateral'>> {
+): Partial<Pick<Exercise, 'description' | 'tips' | 'tags' | 'isUnilateral'>> {
   return {
+    ...(input.description === undefined ? {} : { description: input.description || null }),
     ...(input.tips === undefined ? {} : { tips: input.tips }),
     ...(input.tags === undefined ? {} : { tags: input.tags }),
     ...(input.isUnilateral === undefined ? {} : { isUnilateral: input.isUnilateral }),

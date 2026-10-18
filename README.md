@@ -94,6 +94,8 @@ The command prints `jobId: null` when a primary job of the same type is already 
 
 ## Licence credits
 
-- The default exercise library comes from a CC0 (public domain) exercise database. The import script in `prisma/` maps it to the taxonomy of `@personallife/contracts`.
+- The default exercise library and its images come from the free tier of RepDB (https://repdb.co, "RepDB Free Tier License v1.0", copy in `prisma/seeds/licenses/repdb-free-v1.0.md`). The license requires the visible credit "Exercise data by RepDB (repdb.co)" and forbids the redistribution of the data or of the pt-BR translation as a dataset. Two idempotent steps import it:
+  1. Text: `pnpm db:seed` (or `pnpm --filter @personallife/api db:seed:exercises`). It reads `exercises.json` of the pinned commit, merges the pt-BR overlay `prisma/seeds/data/repdb-ptbr.json`, and maps the fields to the taxonomy of `@personallife/contracts`. `pnpm --filter @personallife/prisma seed:exercises:check` maps the full file without a database.
+  2. Images: `pnpm --filter @personallife/api build && pnpm --filter @personallife/api media:import-repdb`. It checks the license hash, puts the originals into the raw bucket, creates the platform media rows, and sends `media.process` to the media worker.
 - The default anamnesis template follows the structure of the PAR-Q+ (Physical Activity Readiness Questionnaire for Everyone). The PAR-Q+ is a copyright of the PAR-Q+ Collaboration; the text in the product is an adaptation, not a copy of the questionnaire.
 - Product code: private, all rights reserved.

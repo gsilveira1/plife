@@ -1,4 +1,9 @@
-import { MAX_MEDIA_PER_EXERCISE, MEDIA_LIMITS, parseYoutubeId } from '@personallife/contracts';
+import {
+  MAX_MEDIA_PER_EXERCISE,
+  MEDIA_CAPTION_MAX_LENGTH,
+  MEDIA_LIMITS,
+  parseYoutubeId,
+} from '@personallife/contracts';
 import { useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
@@ -152,7 +157,7 @@ export function MediaUploader({
         label={t('media.caption')}
         hint={t('media.captionHint')}
         value={caption}
-        maxLength={120}
+        maxLength={MEDIA_CAPTION_MAX_LENGTH}
         onChange={(event) => setCaption(event.target.value)}
       />
       <div

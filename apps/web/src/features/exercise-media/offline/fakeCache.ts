@@ -4,7 +4,10 @@ export class FakeCache {
   readonly entries = new Map<string, Response>();
   putError: Error | null = null;
 
-  async match(request: RequestInfo | URL): Promise<Response | undefined> {
+  async match(
+    request: RequestInfo | URL,
+    _options?: CacheQueryOptions,
+  ): Promise<Response | undefined> {
     return this.entries.get(urlOf(request))?.clone();
   }
 

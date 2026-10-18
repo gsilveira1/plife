@@ -107,6 +107,8 @@ export default defineConfig({
               expiration: { maxEntries: MEDIA_CACHE_MAX_ENTRIES, purgeOnQuotaError: true },
               cacheableResponse: { statuses: [200] },
               rangeRequests: true,
+              // A CDN can send `Vary: Origin`: the CORS pre-download and the no-cors <img> must match.
+              matchOptions: { ignoreVary: true },
             },
           },
           {

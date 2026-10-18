@@ -99,7 +99,8 @@ export async function predownloadAssets(
   const stopped = () => result.quotaExceeded || options.signal?.aborted === true;
 
   async function one(asset: PlannedAsset): Promise<void> {
-    if (await cache.match(asset.url)) {
+    // `ignoreVary`: a CDN can send `Vary: Origin`; the image requests of the page have no Origin.
+    if (await cache.match(asset.url, { ignoreVary: true })) {
       result.hits += 1;
       result.cachedBytes += asset.bytes;
       return;

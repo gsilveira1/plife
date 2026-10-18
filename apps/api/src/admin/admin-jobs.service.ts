@@ -134,7 +134,7 @@ export class AdminJobsService {
   /** The jobs of the API queues, newest first. An unknown `queue` filter gives 404. */
   async list(query: ListAdminJobsQuery): Promise<AdminJobPage> {
     const queues = query.queue ? [this.requireQueue(query.queue).name] : [...this.byName.keys()];
-    const page = await this.store.list(queues, query);
+    const page = await this.store.list(queues, query, this.clock.now());
     return { items: page.items.map(toAdminJob), nextCursor: page.nextCursor };
   }
 

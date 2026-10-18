@@ -313,7 +313,11 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
   it('finding P2-A4: the list reads the time index of the job table in order, with no sort', async () => {
     const session = await db.ownerPool.connect();
     try {
-      await session.query('SET enable_seqscan = off');
+      // The test table is small, so the planner selects a scan and a sort by default. Without these plans
+      // it uses an index that gives the order, when one exists.
+      await session.query(
+        'SET enable_seqscan = off; SET enable_bitmapscan = off; SET enable_sort = off',
+      );
       const plan = await session.query<{ 'QUERY PLAN': string }>(
         `EXPLAIN SELECT id FROM pgboss.job
          WHERE name IN ('auth.mail', 'media.process') AND created_on >= $1::timestamptz

@@ -7,6 +7,7 @@ import { loadConfig } from '../config/app-config';
 import type { JobsService } from '../jobs/jobs.service';
 import type { AdminJobCommands, AdminJobsBoss } from './admin-jobs-boss';
 import { affectedOf, commandConflict } from './admin-jobs-boss';
+import { listFrom } from './admin-jobs-store';
 import type { AdminJobsStore, JobDetailRow } from './admin-jobs-store';
 import { ACTION_STATES, AdminJobsService, failureOutcome } from './admin-jobs.service';
 import type { PlatformPrisma } from './platform-prisma';
@@ -259,6 +260,13 @@ describe('helpers', () => {
   it('allows a retry only for failed jobs and a cancel only for jobs that do not run', () => {
     expect(ACTION_STATES.retry).toEqual(['failed']);
     expect(ACTION_STATES.cancel).toEqual(['created', 'retry']);
+  });
+
+  it('gives every job list a time range of 7 days when the query has no from date (P2-A4)', () => {
+    const now = new Date('2026-10-18T12:00:00.000Z');
+    expect(listFrom({}, now)).toBe('2026-10-11T12:00:00.000Z');
+    expect(listFrom({ to: '2026-10-01T00:00:00.000Z' }, now)).toBe('2026-09-24T00:00:00.000Z');
+    expect(listFrom({ from: '2026-01-01T00:00:00.000Z' }, now)).toBe('2026-01-01T00:00:00.000Z');
   });
 
   it('maps a unique violation of a pg-boss command to 409 JOB_STATE_CONFLICT', () => {

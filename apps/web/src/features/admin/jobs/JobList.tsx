@@ -126,6 +126,7 @@ function JobFilterForm({ queueNames, filter }: JobFilterFormProps) {
         {...bind('from')}
         type="datetime-local"
         label={t('adminConsole.jobsFrom')}
+        hint={t('adminConsole.jobsFromHint')}
         error={errors['from']}
       />
       <Input

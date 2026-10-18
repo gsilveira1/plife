@@ -166,6 +166,7 @@ export const adminConsole = {
     jobsTenant: 'Tenant (id)',
     jobsFrom: 'Criado a partir de',
     jobsTo: 'Criado até',
+    jobsFromHint: 'Sem data, a lista mostra as tarefas dos últimos 7 dias.',
     jobsFilter: 'Filtrar',
     jobsInvalidTenant: 'Informe um id de tenant válido.',
     jobsInvalidDate: 'Informe uma data válida.',

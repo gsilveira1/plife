@@ -14,18 +14,19 @@ NestJS 11 modular monolith of PersonalLife (architecture section 7). This packag
 
 ## Scripts
 
-| Script                                                                         | Purpose                                                                                                                          |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `dev`, `build`, `start`                                                        | `nest start --watch`, `nest build` (tsc, CommonJS), `node dist/main.js`                                                          |
-| `lint`, `typecheck`                                                            | ESLint flat config of `@personallife/config`; `tsc --noEmit`                                                                     |
-| `test`                                                                         | Unit tests (Vitest with SWC for the decorators)                                                                                  |
-| `test:int`                                                                     | Integration tests (Vitest, Supertest, Testcontainers). Needs Docker.                                                             |
-| `db:migrate`, `db:migrate:status`                                              | `prisma migrate deploy` / `status` with the root config (`prisma` is a runtime dependency, for the release command of the image) |
-| `db:jobs:install`, `db:release`                                                | Installs or migrates the pg-boss schema from `dist` (migration role); `db:release` runs `db:migrate` and then `db:jobs:install`  |
-| `jobs:run <type> [window]`                                                     | Sends the primary job of a scheduled job by hand (see the root README, "Operations: scheduled jobs")                             |
-| `db:generate`, `db:migrate:dev`, `db:seed`, `db:seed:exercises`, `db:seed:dev` | Delegate to the `@personallife/prisma` workspace package (needs pnpm)                                                            |
-| `openapi`                                                                      | Builds and writes `apps/api/openapi.json` (the CI diffs it)                                                                      |
-| `gen:keys`                                                                     | Prints an RS256 key pair and a master key for `.env`                                                                             |
+| Script                                                                         | Purpose                                                                                                                                               |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dev`, `build`, `start`                                                        | `nest start --watch`, `nest build` (tsc, CommonJS), `node dist/main.js`                                                                               |
+| `lint`, `typecheck`                                                            | ESLint flat config of `@personallife/config`; `tsc --noEmit`                                                                                          |
+| `test`                                                                         | Unit tests (Vitest with SWC for the decorators)                                                                                                       |
+| `test:int`                                                                     | Integration tests (Vitest, Supertest, Testcontainers). Needs Docker.                                                                                  |
+| `db:migrate`, `db:migrate:status`                                              | `prisma migrate deploy` / `status` with the root config (`prisma` is a runtime dependency, for the release command of the image)                      |
+| `db:jobs:install`, `db:release`                                                | Installs or migrates the pg-boss schema from `dist` (migration role); `db:release` runs `db:migrate` and then `db:jobs:install`                       |
+| `jobs:run <type> [window]`                                                     | Sends the primary job of a scheduled job by hand (see the root README, "Operations: scheduled jobs")                                                  |
+| `db:generate`, `db:migrate:dev`, `db:seed`, `db:seed:exercises`, `db:seed:dev` | Delegate to the `@personallife/prisma` workspace package (needs pnpm)                                                                                 |
+| `media:import-repdb`                                                           | Image import of the RepDB library from `dist` (section 15.2.1). Run it after the text import. Exit code 2: an exercise failed; 3: the license changed |
+| `openapi`                                                                      | Builds and writes `apps/api/openapi.json` (the CI diffs it)                                                                                           |
+| `gen:keys`                                                                     | Prints an RS256 key pair and a master key for `.env`                                                                                                  |
 
 ## Module layout and build
 

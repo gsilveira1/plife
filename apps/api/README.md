@@ -17,6 +17,7 @@ NestJS 11 modular monolith of PersonalLife (architecture section 7). This packag
 | Script                                                                         | Purpose                                                                                                                          |
 | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `dev`, `build`, `start`                                                        | `nest start --watch`, `nest build` (tsc, CommonJS), `node dist/main.js`                                                          |
+| `dev:worker`, `start:worker`                                                   | The media worker: `nest start --watch --entryFile worker`, `node dist/worker.js` (see "Media worker")                            |
 | `lint`, `typecheck`                                                            | ESLint flat config of `@personallife/config`; `tsc --noEmit`                                                                     |
 | `test`                                                                         | Unit tests (Vitest with SWC for the decorators)                                                                                  |
 | `test:int`                                                                     | Integration tests (Vitest, Supertest, Testcontainers). Needs Docker.                                                             |
@@ -77,6 +78,33 @@ The `Consent` table keeps one row for each acceptance (`termsVersion`, `healthDa
 
 - Unit (`src/**/*.spec.ts`): the lock rules, the refresh rotation verdicts, the policies, the idempotency hash, the tenant argument rewrite (checked against `schema.prisma`).
 - Integration (`test/int/*.int.spec.ts`): one PostgreSQL container for the run (random port); the global setup generates the clients, migrates, and seeds a template database; each file clones it. Covered: RLS on every table with `tenantId` (list read from the generated client), the role x route matrix (routes listed from the Nest container), the auth flows, the magic links, and the rate limit.
+
+## Media worker (patch 1, section 15.3)
+
+The worker processes the exercise media: `node dist/worker.js` (Fly process group `worker`, same image as the API).
+It boots a Nest application context with no HTTP server (`WorkerAppModule`) and runs these pg-boss queues:
+
+| Queue                 | Work                                                                                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `media.process`       | One item (`{ mediaId, tenantId }`). Atomic claim (PENDING to PROCESSING), content check, sharp (images) or ffmpeg (video, animated GIF), public variants, READY or FAILED.          |
+| `media.sweep-pending` | Hourly. Sends `media.process` again for PENDING items older than `MEDIA_PENDING_SWEEP_AFTER_MINUTES` and for stale PROCESSING items. Reports the items stuck for 15 minutes.        |
+| `media.purge-raw`     | Daily. Deletes the raw originals `MEDIA_RAW_RETENTION_DAYS` after the processing and clears `rawKey`.                                                                               |
+| `media.purge-deleted` | Daily. For items soft-deleted `MEDIA_DELETED_RETENTION_DAYS` ago: deletes the public objects when no other item needs the same `sha256`, then deletes the raw original and the row. |
+
+Rules:
+
+- **Roles.** `JOBS_ROLE=api` runs the scheduled tenant jobs only. `worker` runs the media jobs only. `all` (default) runs both in one process: then `app.module.ts` must import `MediaWorkerModule`. `dist/worker.js` always uses `worker`.
+- **ffmpeg.** `FFMPEG_PATH`, else the dev dependency `ffmpeg-static` outside production, else `ffmpeg` on the PATH. The worker checks the binary at start (libx264, HEVC, H.264, and GIF decoders). In the worker process a start problem (no ffmpeg, no `DATABASE_URL_ADMIN`, no pg-boss schema) stops the process with exit code 1. In the API process (`all`) the API continues without the media jobs (error log and `personallife.media.worker.runtime_errors`).
+- **Content check.** The worker reads the real type from the first bytes. The declared type (the extension of the raw key) must agree (MP4 and QuickTime are one family). A mismatch is `UNSUPPORTED_TYPE`.
+- **Images.** Auto-rotate, all metadata removed (EXIF GPS), WebP 320 px (thumb) and 960 px (full) on the longest side, never enlarged. RepDB platform items (`source = repdb-free`): only the thumb; the 512 px original is the full image (copied when it is a clean WebP). A still GIF is an image; an animated GIF becomes a VIDEO (MP4 + poster).
+- **Video.** MP4 H.264, 1280x720 at most, 1.5 Mbit/s, 30 fps at most, no audio, `+faststart`, yuv420p, and a WebP poster of the first frame. More than 60 s is `TOO_LONG`. The input uses a forced demuxer and only the `file` protocol.
+- **Limits.** Each ffmpeg and sharp step has `MEDIA_PROCESS_TIMEOUT_SECONDS`. Each ffmpeg process has `MEDIA_FFMPEG_MEMORY_MB` of virtual memory (`ulimit -v`) and 2 threads. sharp refuses more than 64 megapixels (`TOO_LARGE`). Each job uses its own temporary directory, removed in `finally`.
+- **Storage.** Variants go to the public bucket as `ex/<sha256 of the original>/<variant>.<ext>` with the immutable cache header. A key that exists is not written again. `bytes` is the sum of the stored variants.
+- **Connections.** A tenant item uses the tenant client (RLS). A platform item, the sweep selection, and the `sha256` rule use the admin connection through `PlatformPrisma` (`DATABASE_URL_ADMIN` is required).
+- **Retries.** Only transient errors retry (database errors of `job-errors.ts`, and storage time-outs, throttling, and 5xx), with `JOBS_RETRY_LIMIT`. Before a retry the item goes back to PENDING. A bad file is a permanent FAILED and the job completes. An unexpected error, or the last retry, gives FAILED (`PROCESSING_ERROR`) and the dead-letter queue `media.process.dlq`.
+- **Queue.** `media.process` has the policy `exclusive` with the singleton key `media.process:<mediaId>`: one live job for each item. `ensureMediaProcessQueues` creates it (the deploy step, the API sender, and the worker). The worker then updates its retry options.
+- **Telemetry.** Span `media.process` (`media.kind`, `media.owner`, `media.outcome`). Metrics: `personallife.media.processed`, `personallife.media.failed` (`media.fail_reason`), `personallife.media.time_to_ready`, `personallife.media.process.duration`, `personallife.media.stored_bytes` (`tenant.id`), `personallife.media.stuck_items` (gauge, alert when it is more than 0), `personallife.media.purge_failures`. The pending sweep also writes the log `alert=media.stuck`.
+- **Shutdown.** SIGTERM drains the active jobs for `JOBS_SHUTDOWN_TIMEOUT_SECONDS`. A job that does not end in time stays PROCESSING; pg-boss expires it after 15 minutes and retries it, or the pending sweep sends it again.
 
 ## Error codes
 

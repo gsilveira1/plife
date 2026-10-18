@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   ClientPage,
+  ExerciseMedia,
+  ExerciseMediaListResponse,
   LinkSheetResponse,
   Sheet,
+  TenantStorageUsage,
   TokenResponse,
   TrainingSession,
 } from '@personallife/contracts';
@@ -81,7 +84,7 @@ describe('ENDPOINT_CATALOGUE', () => {
 });
 
 describe('createApi', () => {
-  it('exposes the ten groups', () => {
+  it('exposes the eleven groups', () => {
     const { http } = fakeHttp();
     const api = createApi(http);
     expect(Object.keys(api).sort()).toEqual(
@@ -91,6 +94,7 @@ describe('createApi', () => {
         'assessments',
         'auth',
         'clients',
+        'exerciseMedia',
         'exercises',
         'link',
         'links',
@@ -126,6 +130,25 @@ describe('createApi', () => {
     expect(request).toHaveBeenCalledWith('GET', '/v1/clients', {
       query: { q: 'ana', limit: 10 },
       schema: ClientPage,
+    });
+  });
+
+  it('patch 1: the exercise media routes fill the exercise id and the media id', async () => {
+    const { http, request } = fakeHttp();
+    const api = createApi(http);
+    await api.exerciseMedia.complete('e1', 'm1');
+    await api.exerciseMedia.remove('e1', 'm1');
+    await api.admin.libraryMediaList('e2');
+    await api.exerciseMedia.storage();
+    expect(request).toHaveBeenNthCalledWith(1, 'POST', '/v1/exercises/e1/media/m1/complete', {
+      schema: ExerciseMedia,
+    });
+    expect(request).toHaveBeenNthCalledWith(2, 'DELETE', '/v1/exercises/e1/media/m1', {});
+    expect(request).toHaveBeenNthCalledWith(3, 'GET', '/v1/admin/exercise-library/e2/media', {
+      schema: ExerciseMediaListResponse,
+    });
+    expect(request).toHaveBeenNthCalledWith(4, 'GET', '/v1/tenant/storage', {
+      schema: TenantStorageUsage,
     });
   });
 
@@ -189,14 +212,18 @@ describe('createApi', () => {
   it('every function of every group calls request with a catalogued route', async () => {
     const { http, request } = fakeHttp();
     const api = createApi(http);
-    const catalogued = new Set(ENDPOINT_CATALOGUE.map((e) => `${e.method} ${e.path}`));
+    // Every path parameter becomes `:id`, so a route with two parameters (patch 1) also matches.
+    const catalogued = new Set(
+      ENDPOINT_CATALOGUE.map((e) => `${e.method} ${e.path.replace(/:\w+/g, ':id')}`),
+    );
     let count = 0;
     for (const group of Object.values(api)) {
       for (const fn of Object.values(
         group as Record<string, (...args: unknown[]) => Promise<unknown>>,
       )) {
         request.mockClear();
-        await fn('p1', {}, 'idem');
+        // The second argument is a body, a query, or a second path parameter (the fake ignores bodies).
+        await fn('p1', 'p1', 'idem');
         count += 1;
         const [method, path] = request.mock.calls[0] as unknown as [string, string];
         const template = path.replace(/\/p1(?=\/|$)/g, '/:id');

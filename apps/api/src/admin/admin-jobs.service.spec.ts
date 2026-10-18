@@ -6,7 +6,8 @@ import { ConflictError, DomainError, NotFoundError } from '../common/errors/doma
 import { loadConfig } from '../config/app-config';
 import type { JobsService } from '../jobs/jobs.service';
 import type { AdminJobCommands, AdminJobsBoss } from './admin-jobs-boss';
-import { affectedOf } from './admin-jobs-boss';
+import { affectedOf, commandConflict } from './admin-jobs-boss';
+import { listFrom } from './admin-jobs-store';
 import type { AdminJobsStore, JobDetailRow } from './admin-jobs-store';
 import { ACTION_STATES, AdminJobsService, failureOutcome } from './admin-jobs.service';
 import type { PlatformPrisma } from './platform-prisma';
@@ -60,7 +61,9 @@ function setup(
     queueExists: vi.fn(() => Promise.resolve(true)),
     retry: vi.fn(() => Promise.resolve(options.affected ?? 1)),
     cancel: vi.fn(() => Promise.resolve(options.affected ?? 1)),
-    sendPrimary: vi.fn((_queue: string, _data: unknown, id: string) => Promise.resolve(id)),
+    sendPrimary: vi.fn((_type: string, _window: string | undefined, id: string) =>
+      Promise.resolve(id),
+    ),
   };
   const boss = {
     enabled: options.enabled ?? true,
@@ -115,7 +118,7 @@ describe('AdminJobsService actions', () => {
     },
   );
 
-  it.each([['completed'], ['cancelled'], ['failed']] as const)(
+  it.each([['completed'], ['cancelled'], ['failed'], ['active']] as const)(
     'refuses to cancel a %s job with 409',
     async (state) => {
       const { service, commands } = setup({ states: [state] });
@@ -126,7 +129,7 @@ describe('AdminJobsService actions', () => {
     },
   );
 
-  it.each([['created'], ['retry'], ['active']] as const)('cancels a %s job', async (state) => {
+  it.each([['created'], ['retry']] as const)('cancels a %s job', async (state) => {
     const { service, commands, audit } = setup({ states: [state, 'cancelled'] });
     const result = await service.cancel(ADMIN, QUEUE, JOB_ID, REASON);
     expect(commands.cancel).toHaveBeenCalledWith(QUEUE, JOB_ID);
@@ -184,7 +187,7 @@ describe('AdminJobsService run now', () => {
     });
     expect(commands.sendPrimary).toHaveBeenCalledWith(
       'clients.anonymize',
-      { window: 'manual-1' },
+      'manual-1',
       expect.any(String),
     );
     expect(result.queue).toBe('clients.anonymize');
@@ -203,7 +206,11 @@ describe('AdminJobsService run now', () => {
     const { service, commands } = setup();
     vi.mocked(commands.sendPrimary).mockResolvedValueOnce(null);
     const result = await service.run(ADMIN, { jobType: 'media.purge-raw', reason: REASON });
-    expect(commands.sendPrimary).toHaveBeenCalledWith('media.purge-raw', {}, expect.any(String));
+    expect(commands.sendPrimary).toHaveBeenCalledWith(
+      'media.purge-raw',
+      undefined,
+      expect.any(String),
+    );
     expect(result.jobId).toBeNull();
   });
 
@@ -256,8 +263,21 @@ describe('helpers', () => {
     expect(() => affectedOf(null)).toThrow(/affected/);
   });
 
-  it('allows a retry only for failed jobs and a cancel only for jobs that did not end', () => {
+  it('allows a retry only for failed jobs and a cancel only for jobs that do not run', () => {
     expect(ACTION_STATES.retry).toEqual(['failed']);
-    expect(ACTION_STATES.cancel).toEqual(['created', 'retry', 'active']);
+    expect(ACTION_STATES.cancel).toEqual(['created', 'retry']);
+  });
+
+  it('gives every job list a time range of 7 days when the query has no from date (P2-A4)', () => {
+    const now = new Date('2026-10-18T12:00:00.000Z');
+    expect(listFrom({}, now)).toBe('2026-10-11T12:00:00.000Z');
+    expect(listFrom({ to: '2026-10-01T00:00:00.000Z' }, now)).toBe('2026-09-24T00:00:00.000Z');
+    expect(listFrom({ from: '2026-01-01T00:00:00.000Z' }, now)).toBe('2026-01-01T00:00:00.000Z');
+  });
+
+  it('maps a unique violation of a pg-boss command to 409 JOB_STATE_CONFLICT', () => {
+    const unique = Object.assign(new Error('duplicate key value'), { code: '23505' });
+    expect(commandConflict(unique)).toMatchObject({ code: 'JOB_STATE_CONFLICT', status: 409 });
+    expect(commandConflict(new Error('boom'))).toBeNull();
   });
 });

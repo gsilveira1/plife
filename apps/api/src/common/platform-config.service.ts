@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { metrics } from '@opentelemetry/api';
 import { DEFAULT_PLAN_LIMITS, DEFAULT_PLAN_PRICES, PlatformConfig } from '@personallife/contracts';
-import type { Plan } from '@personallife/contracts';
+import type { Plan, PlatformConfig as PlatformConfigType } from '@personallife/contracts';
+import type { Logger } from 'pino';
 import { PrismaService } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { Clock } from './clock';
@@ -26,11 +27,46 @@ export interface EffectivePlatformConfig {
   planPrices: Record<Plan, number | null>;
 }
 
+/** The configuration that the API applies when the row is missing or invalid. */
+export function effectiveDefaults(): EffectivePlatformConfig {
+  return {
+    planLimits: { ...DEFAULT_PLAN_LIMITS },
+    termsVersion: null,
+    planPrices: { ...DEFAULT_PLAN_PRICES },
+  };
+}
+
+/**
+ * The one parser of the stored `platform_config` value (finding P2-A9). A missing row gives `defaults()`.
+ * An invalid row also gives `defaults()`, with an error log and `personallife.platform_config.invalid`.
+ * A row without prices (before patch 2) reads as `DEFAULT_PLAN_PRICES`. The caller gives its defaults:
+ * the tenant features apply no terms version (`effectiveDefaults`), and the admin console shows the
+ * current terms version in its form.
+ */
+export function parsePlatformConfig<D extends EffectivePlatformConfig>(
+  raw: unknown,
+  defaults: () => D,
+  logger: Logger,
+): PlatformConfigType | D {
+  if (raw === undefined || raw === null) return defaults();
+  const parsed = PlatformConfig.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  invalidPlatformConfigCounter.add(1);
+  logger.error(
+    {
+      key: PLATFORM_CONFIG_KEY,
+      issues: parsed.error.issues.map((issue) => issue.path.join('.')),
+    },
+    'platform config row is invalid: the defaults apply',
+  );
+  return defaults();
+}
+
 /**
  * The only reader of `platform_config` for the tenant features (review finding A5): plan limits (RN36, RN37),
  * the dashboard, and the terms version of the consent (RN20). It keeps one parsed value for
  * `PLATFORM_CONFIG_TTL_MS`. An invalid row never opens a limit: the defaults of the contracts apply,
- * and the service writes a warning and increments `personallife.platform_config.invalid`.
+ * and `parsePlatformConfig` writes an error and increments `personallife.platform_config.invalid`.
  */
 @Injectable()
 export class PlatformConfigService {
@@ -72,31 +108,11 @@ export class PlatformConfigService {
     const row = await this.prisma.base.platformConfig.findUnique({
       where: { key: PLATFORM_CONFIG_KEY },
     });
-    const value = this.parse(row?.value);
+    const value = parsePlatformConfig(row?.value, effectiveDefaults, this.logger);
     // A save during the read makes this value old: give it to the caller, but do not keep it.
     if (generation === this.generation) {
       this.cached = { value, expiresAt: this.clock.now().getTime() + PLATFORM_CONFIG_TTL_MS };
     }
     return value;
-  }
-
-  private parse(raw: unknown): EffectivePlatformConfig {
-    const defaults = {
-      planLimits: { ...DEFAULT_PLAN_LIMITS },
-      termsVersion: null,
-      planPrices: { ...DEFAULT_PLAN_PRICES },
-    };
-    if (raw === undefined || raw === null) return defaults;
-    const parsed = PlatformConfig.safeParse(raw);
-    if (parsed.success) return parsed.data;
-    invalidPlatformConfigCounter.add(1);
-    this.logger.warn(
-      {
-        key: PLATFORM_CONFIG_KEY,
-        issues: parsed.error.issues.map((issue) => issue.path.join('.')),
-      },
-      'platform config row is invalid: the default plan limits apply',
-    );
-    return defaults;
   }
 }

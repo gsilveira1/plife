@@ -7,7 +7,8 @@ import {
   invalidPlatformConfigCounter,
   type PlatformConfigService,
 } from '../common/platform-config.service';
-import { ConfigService, PLATFORM_CONFIG_KEY } from './config.service';
+import { PLATFORM_CONFIG_KEY } from '../common/platform-config.service';
+import { ConfigService } from './config.service';
 import type { PlatformPrisma } from './platform-prisma';
 
 const ADMIN: UserPrincipal = {

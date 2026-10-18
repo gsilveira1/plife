@@ -58,12 +58,14 @@ describe('actionErrors', () => {
 describe('actionErrorMessage', () => {
   it('gives the texts of the panel for its codes', () => {
     expect(actionErrorMessage(problem(409, 'JOB_STATE_CONFLICT'))).toBe(
-      'O estado do job mudou. Atualize a lista e tente de novo.',
+      'O estado da tarefa mudou. Atualize a lista e tente de novo.',
     );
     expect(actionErrorMessage(problem(503, 'JOBS_DISABLED'))).toBe(
-      'Os jobs estão desligados neste ambiente.',
+      'As tarefas estão desligadas neste ambiente.',
     );
-    expect(actionErrorMessage(problem(404, 'NOT_FOUND'))).toBe('O job ou a fila não existe mais.');
+    expect(actionErrorMessage(problem(404, 'NOT_FOUND'))).toBe(
+      'A tarefa ou a fila não existe mais.',
+    );
     expect(actionErrorMessage(new NetworkError('offline'))).toBe(
       'Sem conexão com o servidor. Verifique sua internet.',
     );
@@ -81,7 +83,7 @@ describe('formatPayload and the state rules', () => {
   });
 
   it('has the same action states as the API and a token class for each state', () => {
-    expect(ACTION_STATES).toEqual({ retry: ['failed'], cancel: ['created', 'retry', 'active'] });
+    expect(ACTION_STATES).toEqual({ retry: ['failed'], cancel: ['created', 'retry'] });
     for (const value of Object.values(STATE_CLASS)) expect(value).not.toMatch(/#|rgb|hsl\(/);
   });
 });

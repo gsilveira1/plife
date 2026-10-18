@@ -5,8 +5,10 @@ import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { createBoss } from '../jobs/boss';
 import type { PgBoss } from '../jobs/boss';
-import type { PrimaryJobData } from '../jobs/job-definitions';
-import { errorSummary } from '../jobs/job-errors';
+import { sendPrimary } from '../jobs/enqueue';
+import type { JobType } from '../jobs/job-definitions';
+import { ConflictError } from '../common/errors/domain-error';
+import { errorCodes, errorSummary } from '../jobs/job-errors';
 import { getLogger } from '../telemetry/logger';
 
 const clientErrors = metrics
@@ -28,6 +30,31 @@ export function affectedOf(response: unknown): number {
   return affected;
 }
 
+/** PostgreSQL `unique_violation`. */
+const UNIQUE_VIOLATION = '23505';
+
+/**
+ * A pg-boss command that breaks a unique index of the job table (for example `job_i6` of the policy
+ * `exclusive`: a retry of a failed job while a live job has the same singleton key) is a state conflict
+ * (409), not a server error. Returns null for any other error.
+ */
+export function commandConflict(error: unknown): ConflictError | null {
+  if (!errorCodes(error).includes(UNIQUE_VIOLATION)) return null;
+  return new ConflictError(
+    'Another live job of the queue has the same singleton key: wait for its end',
+    'JOB_STATE_CONFLICT',
+  );
+}
+
+/** Runs a pg-boss command and maps a unique violation to 409 `JOB_STATE_CONFLICT`. */
+async function mapConflict<T>(command: () => Promise<T>): Promise<T> {
+  try {
+    return await command();
+  } catch (error) {
+    throw commandConflict(error) ?? error;
+  }
+}
+
 /** The pg-boss commands of the jobs panel. The service depends on this interface, so tests can fake it. */
 export interface AdminJobCommands {
   queueExists(queue: string): Promise<boolean>;
@@ -35,8 +62,11 @@ export interface AdminJobCommands {
   retry(queue: string, id: string): Promise<number>;
   /** Returns the number of jobs that pg-boss changed (0 or 1). */
   cancel(queue: string, id: string): Promise<number>;
-  /** Returns `id`, or null when pg-boss inserted nothing (a job with the same policy key exists). */
-  sendPrimary(queue: string, data: PrimaryJobData, id: string): Promise<string | null>;
+  /**
+   * Sends the primary job of `type` with the job id `id` (`sendPrimary` of `jobs/enqueue.ts`). Returns
+   * `id`, or null when pg-boss inserted nothing (a job with the same policy key exists).
+   */
+  sendPrimary(type: JobType, window: string | undefined, id: string): Promise<string | null>;
 }
 
 /**
@@ -63,13 +93,13 @@ export class AdminJobsBoss implements OnModuleDestroy {
         return Boolean(await boss.getQueue(queue));
       },
       async retry(queue, id) {
-        return affectedOf(await boss.retry(queue, id));
+        return affectedOf(await mapConflict(() => boss.retry(queue, id)));
       },
       async cancel(queue, id) {
-        return affectedOf(await boss.cancel(queue, id));
+        return affectedOf(await mapConflict(() => boss.cancel(queue, id)));
       },
-      async sendPrimary(queue, data, id) {
-        return boss.send(queue, data, { id });
+      async sendPrimary(type, window, id) {
+        return sendPrimary(boss, type, window, id);
       },
     };
   }

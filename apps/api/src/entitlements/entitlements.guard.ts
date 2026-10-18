@@ -13,8 +13,7 @@ import { PrismaService } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { REQUIRE_ENTITLEMENT_KEY } from './decorators';
 import { EntitlementsService } from './entitlements.service';
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isUuid } from '../common/uuid';
 
 /**
  * Applies `@RequireEntitlement(feature)` (RN29). Runs after the global `PermissionsGuard`, so the principal
@@ -42,7 +41,7 @@ export class EntitlementsGuard implements CanActivate {
     const tenantId = principal.tenantId;
     if (!tenantId) throw new ForbiddenError('No active tenant');
     const clientId = principal.kind === 'link' ? principal.clientId : request.params?.['id'];
-    if (typeof clientId !== 'string' || !UUID_PATTERN.test(clientId))
+    if (!isUuid(clientId))
       throw new ValidationError('Client id must be a UUID', [
         { path: 'id', message: 'Must be a UUID' },
       ]);

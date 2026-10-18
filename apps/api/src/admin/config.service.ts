@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { DEFAULT_PLAN_LIMITS, DEFAULT_PLAN_PRICES, PlatformConfig } from '@personallife/contracts';
 import type {
   PlatformConfig as PlatformConfigType,
   UpdatePlatformConfigRequest,
@@ -7,43 +6,26 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
 import {
-  invalidPlatformConfigCounter,
+  PLATFORM_CONFIG_KEY,
   PlatformConfigService,
+  effectiveDefaults,
+  parsePlatformConfig,
 } from '../common/platform-config.service';
 import { getLogger } from '../telemetry/logger';
 import { PlatformPrisma } from './platform-prisma';
 
-export const PLATFORM_CONFIG_KEY = 'default';
+/** The terms version that the form of the admin console shows when the row is missing or invalid. */
 const DEFAULT_TERMS_VERSION = '2026-10';
 
 type Logger = ReturnType<typeof getLogger>;
 
 function defaultConfig(): PlatformConfigType {
-  return {
-    planLimits: { ...DEFAULT_PLAN_LIMITS },
-    termsVersion: DEFAULT_TERMS_VERSION,
-    planPrices: { ...DEFAULT_PLAN_PRICES },
-  };
+  return { ...effectiveDefaults(), termsVersion: DEFAULT_TERMS_VERSION };
 }
 
-/**
- * Parses the stored value. A missing row gives the defaults. An invalid row also gives the defaults,
- * but the function writes an error and increments `personallife.platform_config.invalid`.
- * A row without prices (before patch 2) reads as `DEFAULT_PLAN_PRICES`.
- */
+/** The stored value for the admin console: `parsePlatformConfig` with the defaults of the form. */
 export function storedConfigOf(raw: unknown, logger: Logger): PlatformConfigType {
-  if (raw === undefined || raw === null) return defaultConfig();
-  const parsed = PlatformConfig.safeParse(raw);
-  if (parsed.success) return parsed.data;
-  invalidPlatformConfigCounter.add(1);
-  logger.error(
-    {
-      key: PLATFORM_CONFIG_KEY,
-      issues: parsed.error.issues.map((issue) => issue.path.join('.')),
-    },
-    'platform config row is invalid: the admin console shows the defaults',
-  );
-  return defaultConfig();
+  return parsePlatformConfig(raw, defaultConfig, logger);
 }
 
 /**

@@ -186,6 +186,13 @@ Fly scrapes `[metrics]` of `personallife-db` into its Prometheus. Add the Fly Pr
 
 The scripts also post to `ALERT_WEBHOOK_URL` (Discord) when a backup or a restore test fails.
 
+The API and the worker send their metrics through the OTel collector to Grafana Cloud. Create these alert rules there, with the Discord contact point:
+
+| Alert                                   | Expression                                                                      | Severity |
+| --------------------------------------- | ------------------------------------------------------------------------------- | -------- |
+| Job runner stopped (finding P2-A3)      | `increase(personallife_jobs_start_exhausted_total[15m]) > 0`                    | critical |
+| Job runner start errors (finding P2-A3) | `increase(personallife_jobs_runtime_errors_total{jobs_phase="start"}[15m]) > 3` | warning  |
+
 ## 7. LGPD note on backup copies
 
 The database, the API, and the primary backup bucket are in the region `gru` (Sao Paulo). The data stays in Brazil.

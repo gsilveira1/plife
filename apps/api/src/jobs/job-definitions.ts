@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isUuid } from '../common/uuid';
 
 /** The schema of pg-boss. The migration `jobs-runner_pgboss_schema` creates it. */
 export const JOBS_SCHEMA = 'pgboss';
@@ -130,8 +131,6 @@ export function parsePrimaryData(data: unknown): PrimaryJobData | null {
   return typeof window === 'string' && WINDOW_PATTERN.test(window) ? { window } : null;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Parses the payload of a child job. Returns `null` when the payload is not valid. */
 export function parseTenantData(data: unknown): TenantJobData | null {
   if (data === null || typeof data !== 'object') return null;
@@ -140,7 +139,7 @@ export function parseTenantData(data: unknown): TenantJobData | null {
   const window = record['window'];
   if (typeof window !== 'string' || !WINDOW_PATTERN.test(window)) return null;
   if (tenantId === null) return { tenantId: null, window };
-  return typeof tenantId === 'string' && UUID.test(tenantId) ? { tenantId, window } : null;
+  return isUuid(tenantId) ? { tenantId, window } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,9 +201,9 @@ export function parseMediaProcessData(data: unknown): MediaProcessJobData | null
   const record = data as Record<string, unknown>;
   const mediaId = record['mediaId'];
   const tenantId = record['tenantId'];
-  if (typeof mediaId !== 'string' || !UUID.test(mediaId)) return null;
+  if (!isUuid(mediaId)) return null;
   if (tenantId === null) return { mediaId, tenantId: null };
-  return typeof tenantId === 'string' && UUID.test(tenantId) ? { mediaId, tenantId } : null;
+  return isUuid(tenantId) ? { mediaId, tenantId } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -263,6 +262,6 @@ export function parseAuthMailData(data: unknown): AuthMailJobData | null {
   const subjectId = record['subjectId'];
   if (typeof kind !== 'string' || !(AUTH_MAIL_KINDS as readonly string[]).includes(kind))
     return null;
-  if (typeof subjectId !== 'string' || !UUID.test(subjectId)) return null;
+  if (!isUuid(subjectId)) return null;
   return { kind: kind as AuthMailKind, subjectId };
 }

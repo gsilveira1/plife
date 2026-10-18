@@ -285,6 +285,53 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
     expect(await jobCount()).toBe(before);
   });
 
+  it('finding P2-A4: without dates, the list shows the jobs of the last 7 days only', async () => {
+    const oldId = randomUUID();
+    const queue = 'media.purge-deleted.tenant';
+    await insertJobs([
+      {
+        id: oldId,
+        name: queue,
+        state: 'completed',
+        data: { tenantId: randomUUID(), window: 'old' },
+        createdOn: new Date(Date.now() - 8 * 86_400_000),
+        completedOn: new Date(Date.now() - 8 * 86_400_000),
+      },
+    ]);
+    const ids = async (query: Record<string, string>) =>
+      (
+        await request(app.http).get('/v1/admin/jobs').query(query).set(asAdmin()).expect(200)
+      ).body.items.map((job: { id: string }) => job.id) as string[];
+    expect(await ids({ queue })).not.toContain(oldId);
+    // An explicit range shows the old job. A `to` date alone gives the 7 days before it.
+    const from = new Date(Date.now() - 9 * 86_400_000).toISOString();
+    expect(await ids({ queue, from })).toContain(oldId);
+    const to = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    expect(await ids({ queue, to })).toEqual([oldId]);
+  });
+
+  it('finding P2-A4: the list reads the time index of the job table in order, with no sort', async () => {
+    const session = await db.ownerPool.connect();
+    try {
+      // The test table is small, so the planner selects a scan and a sort by default. Without these plans
+      // it uses an index that gives the order, when one exists.
+      await session.query(
+        'SET enable_seqscan = off; SET enable_bitmapscan = off; SET enable_sort = off',
+      );
+      const plan = await session.query<{ 'QUERY PLAN': string }>(
+        `EXPLAIN SELECT id FROM pgboss.job
+         WHERE name IN ('auth.mail', 'media.process') AND created_on >= $1::timestamptz
+         ORDER BY created_on DESC, id DESC LIMIT 21`,
+        [new Date(Date.now() - 7 * 86_400_000)],
+      );
+      const text = plan.rows.map((row) => row['QUERY PLAN']).join('\n');
+      expect(text).toMatch(/Index Scan using job_common_created_on_id_idx/);
+      expect(text).not.toMatch(/Sort/);
+    } finally {
+      session.release();
+    }
+  });
+
   it('gives the detail with the redaction at all depths and the size limit', async () => {
     const failed = await request(app.http)
       .get(`/v1/admin/jobs/${QUEUE}/${ids.failed}`)
@@ -387,8 +434,8 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
     expect(short.body.code).toBe('VALIDATION_FAILED');
   });
 
-  it('cancels only a created, retry, or active job', async () => {
-    for (const id of [ids.created, ids.active, ids.failed]) {
+  it('cancels only a created or retry job', async () => {
+    for (const id of [ids.created, ids.failed]) {
       const response = await request(app.http)
         .post(`/v1/admin/jobs/${QUEUE}/${id}/cancel`)
         .set(asAdmin())
@@ -398,9 +445,7 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
       expect(response.body.auditId).toEqual(expect.any(String));
     }
     const rows = await auditRows('admin.jobs.cancel');
-    expect(rows.map((row) => row.targetId).sort()).toEqual(
-      [ids.created, ids.active, ids.failed].sort(),
-    );
+    expect(rows.map((row) => row.targetId).sort()).toEqual([ids.created, ids.failed].sort());
     // `failed` was in `retry` after the retry test.
     expect(rows.find((row) => row.targetId === ids.failed)?.reason).toBe(
       `${QUEUE} (retry): ${REASON}`,
@@ -414,7 +459,56 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
         .expect(409);
       expect(refused.body.code).toBe('JOB_STATE_CONFLICT');
     }
-    expect(await auditRows('admin.jobs.cancel')).toHaveLength(3);
+    expect(await auditRows('admin.jobs.cancel')).toHaveLength(2);
+  });
+
+  it('refuses to cancel an active job, because its handler does not stop (an e-mail still goes out)', async () => {
+    const refused = await request(app.http)
+      .post(`/v1/admin/jobs/${QUEUE}/${ids.active}/cancel`)
+      .set(asAdmin())
+      .send({ reason: REASON })
+      .expect(409);
+    expect(refused.body.code).toBe('JOB_STATE_CONFLICT');
+    expect(refused.body.detail).toMatch(/active/);
+    const row = await probe.getJobById(QUEUE, ids.active);
+    expect(row?.state).toBe('active');
+    expect(
+      (await auditRows('admin.jobs.cancel')).some((audit) => audit.targetId === ids.active),
+    ).toBe(false);
+  });
+
+  it('answers 409 when a retry meets a live job with the same singleton key (policy exclusive)', async () => {
+    // A failed `media.process` job of one item, and the job that the pending sweep sent for the same item.
+    const key = `media.process:${randomUUID()}`;
+    const failedId = randomUUID();
+    const liveId = randomUUID();
+    for (const [id, state] of [
+      [failedId, 'failed'],
+      [liveId, 'created'],
+    ] as const) {
+      await db.ownerPool.query(
+        `INSERT INTO pgboss.job (id, name, data, state, policy, singleton_key, retry_limit, start_after,
+           completed_on)
+         VALUES ($1, 'media.process', $2, $3::pgboss.job_state, 'exclusive', $4, 2, $5, $6)`,
+        [
+          id,
+          JSON.stringify({ mediaId: key.slice('media.process:'.length) }),
+          state,
+          key,
+          new Date(Date.now() + 86_400_000),
+          state === 'failed' ? new Date() : null,
+        ],
+      );
+    }
+    const before = (await auditRows('admin.jobs.retry')).length;
+    const refused = await request(app.http)
+      .post(`/v1/admin/jobs/media.process/${failedId}/retry`)
+      .set(asAdmin())
+      .send({ reason: REASON })
+      .expect(409);
+    expect(refused.body.code).toBe('JOB_STATE_CONFLICT');
+    expect((await probe.getJobById('media.process', failedId))?.state).toBe('failed');
+    expect(await auditRows('admin.jobs.retry')).toHaveLength(before);
   });
 
   it('runs a primary job now, with the optional window, and audits each run', async () => {

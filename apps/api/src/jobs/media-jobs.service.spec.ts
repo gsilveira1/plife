@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Clock } from '../common/clock';
+import { RunnerHealth } from '../common/health/runner-health';
 import { loadConfig } from '../config/app-config';
 import { FfmpegUnavailableError } from '../media/processing/ffmpeg-binary';
 import type { MediaPipeline } from '../media/processing/media-pipeline';
@@ -35,6 +36,7 @@ function service(
     processing,
     {} as MediaSweepsService,
     METRICS,
+    new RunnerHealth(),
     strict,
   );
 }
@@ -96,6 +98,30 @@ describe('MediaJobsService start rules', () => {
       await expect(subject.trigger('media.sweep-pending')).rejects.toThrow(/not running/);
       await expect(subject.onModuleDestroy()).resolves.toBeUndefined();
     }
+  });
+
+  it('P2-A3: the strict worker starts again after a transient error, then exits after a permanent one', async () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+    const init = vi
+      .fn()
+      .mockRejectedValueOnce(refused)
+      .mockRejectedValueOnce(new FfmpegUnavailableError([{ source: 'PATH', problem: 'ENOENT' }]));
+    const worker = service(
+      { JOBS_ROLE: 'worker', JOBS_START_RETRY_DELAY_SECONDS: '1' },
+      true,
+      init,
+    );
+    await expect(worker.onApplicationBootstrap()).rejects.toBeInstanceOf(FfmpegUnavailableError);
+    expect(init).toHaveBeenCalledTimes(2);
+    expect(worker.state).toBe('failed');
+  });
+
+  it('P2-A3: in the API process it waits for a new start after a transient error (no blocked boot)', async () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+    const api = service({ JOBS_ROLE: 'all' }, false, vi.fn().mockRejectedValue(refused));
+    await expect(api.onApplicationBootstrap()).resolves.toBeUndefined();
+    expect(api.state).toBe('starting');
+    await api.onModuleDestroy();
   });
 
   it('refuses a manual trigger when it is not running', async () => {

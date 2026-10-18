@@ -60,6 +60,7 @@ describe('exercise library (section 8.3)', () => {
       secondaryMuscles: ['SHOULDERS', 'LATS', 'CHEST'],
       tags: ['core_focus'],
       isUnilateral: false,
+      bodyPart: 'CORE',
       active: true,
     });
     expect(Number(wheel.met)).toBe(6);
@@ -94,7 +95,12 @@ describe('exercise library (section 8.3)', () => {
     const kettlebell = await db.owner.exercise.findUniqueOrThrow({
       where: { source_sourceId: { source: REPDB_SOURCE, sourceId: 'double-kettlebell-clean' } },
     });
-    expect(kettlebell).toMatchObject({ level: 'EXPERT', equipment: 'KETTLEBELLS' });
+    expect(kettlebell).toMatchObject({
+      level: 'EXPERT',
+      equipment: 'KETTLEBELLS',
+      bodyPart: 'SHOULDERS',
+    });
+    expect(clean.bodyPart).toBe('FULL_BODY');
   });
 
   it('lists the platform rows with a keyset page by name and id', async () => {
@@ -254,6 +260,66 @@ describe('exercise library (section 8.3)', () => {
     await db.owner.exercise.deleteMany({
       where: { id: { in: [platform.id, own.body.id, ...pageRows.map((row) => row.id)] } },
     });
+  });
+
+  it('patch 2: filters by bodyPart, and the save keeps or clears the body part of a tenant row', async () => {
+    const core = await request(app.http)
+      .get('/v1/exercises')
+      .query({ bodyPart: 'CORE' })
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(core.body.items.map((e: { name: string }) => e.name)).toEqual([
+      'Abdominal com roda',
+      'Abdominal tradicional',
+    ]);
+    expect(core.body.items.every((e: { bodyPart: string }) => e.bodyPart === 'CORE')).toBe(true);
+    const coreSearch = await request(app.http)
+      .get('/v1/exercises')
+      .query({ bodyPart: 'CORE', q: 'roda' })
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(coreSearch.body.items.map((e: { name: string }) => e.name)).toEqual([
+      'Abdominal com roda',
+    ]);
+    const invalid = await request(app.http)
+      .get('/v1/exercises')
+      .query({ bodyPart: 'NECK' })
+      .set(auth(trainer.accessToken))
+      .expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_FAILED');
+
+    const created = await request(app.http)
+      .post('/v1/exercises')
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Crucifixo no cabo (P2)', bodyPart: 'CHEST' })
+      .expect(201);
+    expect(created.body.bodyPart).toBe('CHEST');
+    const id: string = created.body.id;
+    const chest = await request(app.http)
+      .get('/v1/exercises')
+      .query({ bodyPart: 'CHEST', scope: 'tenant' })
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(chest.body.items.map((e: { id: string }) => e.id)).toEqual([id]);
+    const kept = await request(app.http)
+      .put(`/v1/exercises/${id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Crucifixo no cabo alto (P2)' })
+      .expect(200);
+    expect(kept.body.bodyPart).toBe('CHEST');
+    const cleared = await request(app.http)
+      .put(`/v1/exercises/${id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Crucifixo no cabo alto (P2)', bodyPart: null })
+      .expect(200);
+    expect(cleared.body.bodyPart).toBeNull();
+    const refused = await request(app.http)
+      .put(`/v1/exercises/${id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Crucifixo no cabo alto (P2)', bodyPart: 'NECK' })
+      .expect(400);
+    expect(refused.body.code).toBe('VALIDATION_FAILED');
+    await db.owner.exercise.delete({ where: { id } });
   });
 
   it('tenant CRUD: create, read, update, scope filters, and the other tenant never sees the row', async () => {

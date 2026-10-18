@@ -44,6 +44,7 @@ export class ExerciseLibraryService {
       where: {
         tenantId: null,
         ...(query.includeInactive ? {} : { active: true }),
+        ...(query.bodyPart ? { bodyPart: query.bodyPart } : {}),
         ...search,
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],

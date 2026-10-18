@@ -109,7 +109,11 @@ describe('importExerciseRows', () => {
     const db = { exercise: { upsert } } as unknown as Pick<PrismaClient, 'exercise'>;
     const report = await importExerciseRows(
       db,
-      [{ id: 'a', name_en: 'A', equipment: 'cable' }, { id: 'b' }, { id: 'c', name_en: 'C' }],
+      [
+        { id: 'a', name_en: 'A', equipment: 'cable', body_part: 'upper_arms' },
+        { id: 'b' },
+        { id: 'c', name_en: 'C' },
+      ],
       translations,
       logger,
     );
@@ -121,15 +125,24 @@ describe('importExerciseRows', () => {
     });
     expect(upsert.mock.calls[0]![0]).toMatchObject({
       where: { source_sourceId: { source: REPDB_SOURCE, sourceId: 'a' } },
-      create: { tenantId: null, name: 'Exercício A', nameEn: 'A', equipment: 'CABLE' },
+      create: {
+        tenantId: null,
+        name: 'Exercício A',
+        nameEn: 'A',
+        equipment: 'CABLE',
+        bodyPart: 'UPPER_ARMS',
+      },
       update: {
         name: 'Exercício A',
+        bodyPart: 'UPPER_ARMS',
         description: 'Descrição A',
         instructions: ['Passo 1'],
         tips: ['Dica'],
       },
     });
     expect(upsert.mock.calls[0]![0].update).not.toHaveProperty('active');
+    // A row without body_part writes null, so a new import clears an old value (patch 2).
+    expect(upsert.mock.calls[1]![0].update).toMatchObject({ bodyPart: null });
   });
 
   it('stops on a database error inside a transaction', async () => {

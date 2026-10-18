@@ -29,6 +29,7 @@ export class ExercisesRepository {
     if (query.category) and.push({ category: query.category });
     if (query.level) and.push({ level: query.level });
     if (query.equipment) and.push({ equipment: query.equipment });
+    if (query.bodyPart) and.push({ bodyPart: query.bodyPart });
     if (query.muscle)
       and.push({
         OR: [

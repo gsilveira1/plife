@@ -56,16 +56,18 @@ export function toSheetExerciseDto(
 }
 
 /**
- * The patch 1 fields of a save request (description, tips, tags, isUnilateral). A field that the request
- * does not send is not in the result, so an update keeps the stored value. An empty description is null.
+ * The optional fields of a save request: description, tips, tags, isUnilateral (patch 1) and bodyPart
+ * (patch 2). A field that the request does not send is not in the result, so an update keeps the stored
+ * value. An empty description is null. A null bodyPart clears the stored value.
  */
 export function optionalExerciseFields(
   input: SaveExerciseRequest,
-): Partial<Pick<Exercise, 'description' | 'tips' | 'tags' | 'isUnilateral'>> {
+): Partial<Pick<Exercise, 'description' | 'tips' | 'tags' | 'isUnilateral' | 'bodyPart'>> {
   return {
     ...(input.description === undefined ? {} : { description: input.description || null }),
     ...(input.tips === undefined ? {} : { tips: input.tips }),
     ...(input.tags === undefined ? {} : { tags: input.tags }),
     ...(input.isUnilateral === undefined ? {} : { isUnilateral: input.isUnilateral }),
+    ...(input.bodyPart === undefined ? {} : { bodyPart: input.bodyPart }),
   };
 }

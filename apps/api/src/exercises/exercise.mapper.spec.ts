@@ -79,4 +79,13 @@ describe('exercise mapper (patch 1 fields)', () => {
     expect(save({ description: '   ' })).toEqual({ description: null });
     expect(toExerciseDto({ ...row, description: null }).description).toBeNull();
   });
+
+  it('writes the body part only when the request sends it; null clears it (patch 2)', () => {
+    const save = (body: object) =>
+      optionalExerciseFields(SaveExerciseRequest.parse({ name: 'Remada', ...body }));
+    expect(save({})).not.toHaveProperty('bodyPart');
+    expect(save({ bodyPart: 'BACK' })).toEqual({ bodyPart: 'BACK' });
+    expect(save({ bodyPart: null })).toEqual({ bodyPart: null });
+    expect(SaveExerciseRequest.safeParse({ name: 'Remada', bodyPart: 'NECK' }).success).toBe(false);
+  });
 });

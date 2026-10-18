@@ -32,8 +32,11 @@ export interface PredownloadState {
 }
 
 export interface UseMediaPredownloadOptions {
-  /** The active sheet, or null when there is none. Keep the reference stable between equal reads. */
-  sheet: PlannerSheet | null;
+  /**
+   * The active sheet, null when the server says that there is none, or undefined while the sheet is not
+   * known (loading or error). Keep the reference stable between equal reads.
+   */
+  sheet: PlannerSheet | null | undefined;
   workoutOfDayId: string | null;
   online: boolean;
   telemetry: Telemetry;
@@ -88,8 +91,16 @@ export function useMediaPredownload({
   const [state, setState] = useState<PredownloadState>(IDLE);
   /** The last "Baixar tudo agora" request. A new sheet starts without it. */
   const [forceRequest, setForceRequest] = useState<ForceRequest | null>(null);
-  const force = sheet !== null && forceRequest?.sheet === sheet;
+  const force = !!sheet && forceRequest?.sheet === sheet;
   const forceCount = force ? forceRequest.count : 0;
+
+  // R-A16: no active sheet (the trainer archived it): the media of the old sheet leaves the cache.
+  useEffect(() => {
+    if (sheet !== null || !online || !hasCacheApi(deps)) return;
+    pruneMediaCache(new Set(), deps).catch((error: unknown) => {
+      telemetry.trackError(error, { component: 'media.prune' });
+    });
+  }, [sheet, online, telemetry, deps]);
 
   useEffect(() => {
     if (!sheet || !online || !hasCacheApi(deps)) return;

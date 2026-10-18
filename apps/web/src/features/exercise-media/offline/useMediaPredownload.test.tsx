@@ -292,6 +292,32 @@ describe('useMediaPredownload with OfflineMediaNotice', () => {
     await screen.findByText('Mídia pronta para usar offline', { selector: '[role="status"]' });
   });
 
+  it('empties the media cache when the client has no active sheet, online only (R-A16)', async () => {
+    const { storage, telemetry, deps } = setup();
+    const cache = await storage.open(MEDIA_CACHE_NAME);
+    cache.entries.set(variantUrl('a', 'thumb'), new Response('old'));
+    // Unknown (the sheet is loading): the cache stays.
+    const { rerender } = render(
+      <Harness sheet={undefined} workoutOfDayId={null} online telemetry={telemetry} deps={deps} />,
+    );
+    rerender(
+      <Harness
+        sheet={null}
+        workoutOfDayId={null}
+        online={false}
+        telemetry={telemetry}
+        deps={deps}
+      />,
+    );
+    await Promise.resolve();
+    expect(await cachedUrls(storage)).toEqual([variantUrl('a', 'thumb')]);
+    // The server says that there is no active sheet: the media of the old sheet goes away.
+    rerender(
+      <Harness sheet={null} workoutOfDayId={null} online telemetry={telemetry} deps={deps} />,
+    );
+    await waitFor(async () => expect(await cachedUrls(storage)).toEqual([]));
+  });
+
   it('shows nothing for a sheet without media', async () => {
     const { telemetry, deps, fetchMock } = setup();
     render(

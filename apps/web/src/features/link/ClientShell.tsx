@@ -58,7 +58,8 @@ export function ClientShell({ container, token }: ClientShellProps) {
   const lastSent = useSync((s) => s.lastResult?.sent ?? 0);
   // Section 15.5: the media of the active sheet goes to the offline cache in the background.
   const media = useMediaPredownload({
-    sheet: sheet.data?.sheet ?? null,
+    // Undefined while the sheet loads; null only when the server says that there is no active sheet.
+    sheet: sheet.data ? sheet.data.sheet : undefined,
     workoutOfDayId: sheet.data?.nextWorkoutId ?? null,
     online: sync.online,
     telemetry: container.telemetry,

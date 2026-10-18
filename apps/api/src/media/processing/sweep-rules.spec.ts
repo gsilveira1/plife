@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
+import { rawMediaKey } from '../media-keys';
 import {
+  lateUploadBefore,
   objectsStillUsedWhere,
+  ownedRawKey,
   pendingSweepWhere,
   publicKeysOf,
   purgeDeletedWhere,
   purgeRawWhere,
   stuckWhere,
+  uploadMissingBefore,
 } from './sweep-rules';
 
 const NOW = new Date('2026-10-18T12:00:00.000Z');
 const SHA = 'a'.repeat(64);
 const MEDIA = '22222222-2222-4222-8222-222222222222';
+const TENANT = '11111111-1111-4111-8111-111111111111';
 const OPTIONS = { now: NOW, pendingAfterMinutes: 60, staleMinutes: 15 };
+const PURGE = { now: NOW, retentionDays: 30, signedUrlTtlSeconds: 900 };
 
 describe('pendingSweepWhere', () => {
   it('selects the old PENDING items with a raw key and the stale PROCESSING items', () => {
@@ -50,17 +56,40 @@ describe('stuckWhere', () => {
   });
 });
 
+describe('upload windows (R-S1, R-A3)', () => {
+  it('gives a late PUT the signed URL TTL plus 60 minutes', () => {
+    expect(lateUploadBefore(NOW, 900)).toEqual(new Date('2026-10-18T10:45:00.000Z'));
+  });
+
+  it('declares an upload missing 5 minutes after the end of the signed URL', () => {
+    expect(uploadMissingBefore(NOW, 900)).toEqual(new Date('2026-10-18T11:40:00.000Z'));
+  });
+});
+
 describe('purge rules', () => {
-  it('deletes the raw original MEDIA_RAW_RETENTION_DAYS after the processing', () => {
-    expect(purgeRawWhere(NOW, 30)).toEqual({
+  it('deletes the raw original after the retention, and of the deleted and FAILED items after the late PUT time', () => {
+    expect(purgeRawWhere(PURGE)).toEqual({
       rawKey: { not: null },
-      processedAt: { lte: new Date('2026-09-18T12:00:00.000Z') },
+      OR: [
+        { processedAt: { lte: new Date('2026-09-18T12:00:00.000Z') } },
+        {
+          createdAt: { lt: new Date('2026-10-18T10:45:00.000Z') },
+          OR: [{ deletedAt: { not: null } }, { status: 'FAILED' }],
+        },
+      ],
     });
   });
 
-  it('purges the items soft-deleted MEDIA_DELETED_RETENTION_DAYS ago', () => {
-    expect(purgeDeletedWhere(NOW, 30)).toEqual({
-      deletedAt: { lte: new Date('2026-09-18T12:00:00.000Z') },
+  it('purges the items soft-deleted before the retention, and the deleted items that never became READY', () => {
+    expect(purgeDeletedWhere(PURGE)).toEqual({
+      OR: [
+        { deletedAt: { lte: new Date('2026-09-18T12:00:00.000Z') } },
+        {
+          deletedAt: { not: null },
+          status: { in: ['PENDING', 'FAILED'] },
+          createdAt: { lt: new Date('2026-10-18T10:45:00.000Z') },
+        },
+      ],
     });
   });
 });
@@ -79,6 +108,18 @@ describe('objectsStillUsedWhere (the sha256 rule)', () => {
   it('also keeps them while a different deleted item is still in its retention window', () => {
     const where = objectsStillUsedWhere(SHA, MEDIA, cutoff);
     expect(where.OR).toContainEqual({ deletedAt: { gt: cutoff } });
+  });
+});
+
+describe('ownedRawKey', () => {
+  it('gives the key only when it names an object of the row', () => {
+    const key = rawMediaKey(TENANT, MEDIA, 'image/png');
+    expect(ownedRawKey({ id: MEDIA, tenantId: TENANT, rawKey: key })).toBe(key);
+    expect(ownedRawKey({ id: MEDIA, tenantId: null, rawKey: key })).toBeNull();
+    const other = rawMediaKey(TENANT, '44444444-4444-4444-8444-444444444444', 'image/png');
+    expect(ownedRawKey({ id: MEDIA, tenantId: TENANT, rawKey: other })).toBeNull();
+    expect(ownedRawKey({ id: MEDIA, tenantId: TENANT, rawKey: 'not/a/key' })).toBeNull();
+    expect(ownedRawKey({ id: MEDIA, tenantId: TENANT, rawKey: null })).toBeNull();
   });
 });
 

@@ -13,10 +13,12 @@ import type { MediaDb } from './media-row-store';
 import { MEDIA_METRICS } from './media-telemetry';
 import type { MediaMetrics } from './media-telemetry';
 import { storageCall } from './storage-errors';
+import type { PendingSweepOptions, PurgeOptions } from './sweep-rules';
 import {
   STUCK_ALERT_MINUTES,
   cutoffOf,
   objectsStillUsedWhere,
+  ownedRawKey,
   pendingSweepWhere,
   publicKeysOf,
   purgeDeletedWhere,
@@ -95,18 +97,22 @@ export class MediaSweepsService {
       case 'media.sweep-pending':
         return pendingSweepWhere(this.pendingOptions(now));
       case 'media.purge-raw':
-        return purgeRawWhere(now, this.config.MEDIA_RAW_RETENTION_DAYS);
+        return purgeRawWhere(this.purgeOptions(now, this.config.MEDIA_RAW_RETENTION_DAYS));
       case 'media.purge-deleted':
-        return purgeDeletedWhere(now, this.config.MEDIA_DELETED_RETENTION_DAYS);
+        return purgeDeletedWhere(this.purgeOptions(now, this.config.MEDIA_DELETED_RETENTION_DAYS));
     }
   }
 
-  private pendingOptions(now: Date) {
+  private pendingOptions(now: Date): PendingSweepOptions {
     return {
       now,
       pendingAfterMinutes: this.config.MEDIA_PENDING_SWEEP_AFTER_MINUTES,
       staleMinutes: this.config.MEDIA_PROCESSING_STALE_MINUTES,
     };
+  }
+
+  private purgeOptions(now: Date, retentionDays: number): PurgeOptions {
+    return { now, retentionDays, signedUrlTtlSeconds: this.config.MEDIA_SIGNED_URL_TTL_SECONDS };
   }
 
   /** Section 15.7: the gauge and the log of the alert for the items stuck for more than 15 minutes. */
@@ -161,12 +167,17 @@ export class MediaSweepsService {
     return { found, enqueued, skipped: found - enqueued };
   }
 
-  /** Deletes the raw originals after the retention and clears `rawKey`. */
+  /**
+   * Deletes the raw originals and clears `rawKey`: after the retention of a processed item, and (R-S1)
+   * for the deleted and FAILED items when no signed PUT can write the object again.
+   */
   private async purgeRaw(context: SweepContext): Promise<Record<string, number>> {
     const db = this.databases.of(context.target);
-    const where = purgeRawWhere(context.now, this.config.MEDIA_RAW_RETENTION_DAYS);
+    const where = purgeRawWhere(
+      this.purgeOptions(context.now, this.config.MEDIA_RAW_RETENTION_DAYS),
+    );
     return this.eachItem(db, where, context, 'raw', async (row) => {
-      await this.deleteRaw(row);
+      await this.deleteRaw(row, context.target);
       await db.exerciseMedia.updateMany({
         where: { id: row.id, tenantId: context.target, rawKey: row.rawKey },
         data: { rawKey: null },
@@ -175,13 +186,15 @@ export class MediaSweepsService {
   }
 
   /**
-   * Deletes the public objects of the items soft-deleted before the retention, only when no other item
-   * (any tenant) still needs them, then deletes the raw original and the row.
+   * Hard-deletes the items soft-deleted before the retention, and (R-S1) the deleted items that never
+   * became READY. The public objects are deleted only when no other item (any tenant) still needs them.
+   * Then the raw original and the row are deleted.
    */
   private async purgeDeleted(context: SweepContext): Promise<Record<string, number>> {
     const db = this.databases.of(context.target);
-    const cutoff = cutoffOf(context.now, this.config.MEDIA_DELETED_RETENTION_DAYS);
-    const where = purgeDeletedWhere(context.now, this.config.MEDIA_DELETED_RETENTION_DAYS);
+    const options = this.purgeOptions(context.now, this.config.MEDIA_DELETED_RETENTION_DAYS);
+    const where = purgeDeletedWhere(options);
+    const cutoff = cutoffOf(context.now, options.retentionDays);
     let objectsKept = 0;
     const counts = await this.eachItem(db, where, context, 'public', async (row) => {
       if (row.sha256) {
@@ -196,20 +209,22 @@ export class MediaSweepsService {
           objectsKept += 1;
         }
       }
-      await this.deleteRaw(row);
+      await this.deleteRaw(row, context.target);
       await db.exerciseMedia.deleteMany({
-        where: { id: row.id, tenantId: context.target, deletedAt: { lte: cutoff } },
+        where: { id: row.id, tenantId: context.target, ...where },
       });
     });
     return { ...counts, objectsKept };
   }
 
-  private async deleteRaw(row: SweepRow): Promise<void> {
-    const key = row.rawKey;
-    if (!key) return;
-    if (!parseRawMediaKey(key)) {
-      // A key of an unknown shape points to no object of the raw bucket: only the column is cleared.
-      this.logger.warn({ mediaId: row.id }, 'raw key with an unknown shape; no object deleted');
+  private async deleteRaw(row: SweepRow, target: JobTarget): Promise<void> {
+    if (!row.rawKey) return;
+    const key = ownedRawKey({ id: row.id, tenantId: target, rawKey: row.rawKey });
+    if (!key) {
+      // A key of an unknown shape, or the key of a different item, is not an object of this row:
+      // only the column is cleared.
+      const reason = parseRawMediaKey(row.rawKey) ? 'other item' : 'unknown shape';
+      this.logger.warn({ mediaId: row.id, reason }, 'raw key not of this item; no object deleted');
       return;
     }
     await storageCall('raw.delete', () => this.storage.deleteObject(key, 'raw'));

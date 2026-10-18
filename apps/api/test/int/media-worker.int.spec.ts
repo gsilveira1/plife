@@ -239,11 +239,21 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
     tenantId: string | null,
     contentType: ExerciseMediaContentType,
     body: Buffer,
-    extra: { kind?: 'IMAGE' | 'VIDEO'; source?: string; createdAt?: Date } = {},
+    extra: {
+      kind?: 'IMAGE' | 'VIDEO';
+      source?: string;
+      createdAt?: Date;
+      status?: 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED';
+      deletedAt?: Date;
+      processedAt?: Date;
+      sha256?: string;
+      /** No raw object: the PUT to the signed URL never arrived. */
+      noObject?: boolean;
+    } = {},
   ): Promise<string> {
     const id = randomUUID();
     const rawKey = rawMediaKey(tenantId, id, contentType);
-    await storage.putObject({ bucket: 'raw', key: rawKey, body, contentType });
+    if (!extra.noObject) await storage.putObject({ bucket: 'raw', key: rawKey, body, contentType });
     await db.owner.exerciseMedia.create({
       data: {
         id,
@@ -254,9 +264,17 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
         rawKey,
         source: extra.source ?? null,
         ...(extra.createdAt ? { createdAt: extra.createdAt } : {}),
+        ...(extra.status ? { status: extra.status } : {}),
+        ...(extra.deletedAt ? { deletedAt: extra.deletedAt } : {}),
+        ...(extra.processedAt ? { processedAt: extra.processedAt } : {}),
+        ...(extra.sha256 ? { sha256: extra.sha256 } : {}),
       },
     });
     return id;
+  }
+
+  async function mediaRow(id: string) {
+    return db.owner.exerciseMedia.findUnique({ where: { id } });
   }
 
   async function send(mediaId: string, tenantId: string | null): Promise<string | null> {
@@ -378,6 +396,9 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
     expect([row.status, row.failReason]).toEqual(['FAILED', 'UNSUPPORTED_TYPE']);
     expect(row.variants).toBeNull();
     expect(row.processedAt).not.toBeNull();
+    // R-S1: the raw original of a FAILED item is deleted at once. The key stays for a late PUT.
+    expect(row.rawKey).not.toBeNull();
+    expect(await storage.headObject('raw', row.rawKey!)).toBeNull();
   });
 
   it('marks a video longer than 60 s FAILED (TOO_LONG, RN40)', async () => {
@@ -548,6 +569,68 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
     }, 'the old item is hard-deleted');
     expect(await storage.headObject('public', thumbKey)).not.toBeNull();
     expect(await db.owner.exerciseMedia.findUnique({ where: { id: recentId } })).not.toBeNull();
+  });
+
+  it('media.purge-raw deletes the raw objects of FAILED and deleted items after the signed URL time (R-S1)', async () => {
+    const old = new Date(Date.now() - 2 * 3600 * 1000);
+    // FAILED one minute ago: the object of a late PUT (made after the delete of the worker).
+    const failedId = await upload(tenantA, 'image/png', samples.smallPng, {
+      createdAt: old,
+      status: 'FAILED',
+      processedAt: new Date(),
+    });
+    const deletedId = await upload(tenantA, 'image/png', samples.smallPng, {
+      createdAt: old,
+      deletedAt: new Date(),
+    });
+    // A signed PUT can still arrive for this row: the purge keeps its key.
+    const youngId = await upload(tenantA, 'image/png', samples.smallPng, {
+      deletedAt: new Date(),
+    });
+    const keys = await Promise.all(
+      [failedId, deletedId, youngId].map(async (id) => (await mediaRow(id))!.rawKey!),
+    );
+    await jobs.trigger('media.purge-raw', 'int-raw-late');
+    await waitFor(async () => {
+      const rows = await Promise.all([failedId, deletedId].map(mediaRow));
+      return rows.every((row) => row?.rawKey === null) ? true : undefined;
+    }, 'the raw keys of the FAILED and deleted items are cleared');
+    expect(await storage.headObject('raw', keys[0]!)).toBeNull();
+    expect(await storage.headObject('raw', keys[1]!)).toBeNull();
+    expect((await mediaRow(youngId))!.rawKey).toBe(keys[2]);
+  });
+
+  it('media.purge-deleted hard-deletes a deleted item that never became READY with no 30-day wait (R-S1)', async () => {
+    const old = new Date(Date.now() - 2 * 3600 * 1000);
+    const yesterday = new Date(Date.now() - DAY_MS);
+    const pendingId = await upload(tenantB, 'image/png', samples.smallPng, {
+      createdAt: old,
+      deletedAt: yesterday,
+    });
+    const failedId = await upload(tenantB, 'image/png', samples.smallPng, {
+      createdAt: old,
+      deletedAt: yesterday,
+      status: 'FAILED',
+      processedAt: old,
+    });
+    // A READY item keeps its 30 days (offline devices can still show it).
+    const readyId = await upload(tenantB, 'image/png', samples.smallPng, {
+      createdAt: old,
+      deletedAt: yesterday,
+      status: 'READY',
+      processedAt: old,
+    });
+    // A signed PUT can still arrive for this row.
+    const youngId = await upload(tenantB, 'image/png', samples.smallPng, { deletedAt: yesterday });
+    const pendingKey = (await mediaRow(pendingId))!.rawKey!;
+    await jobs.trigger('media.purge-deleted', 'int-deleted-never-ready');
+    await waitFor(async () => {
+      const rows = await Promise.all([pendingId, failedId].map(mediaRow));
+      return rows.every((row) => row === null) ? true : undefined;
+    }, 'the deleted items that never became READY are hard-deleted');
+    expect(await storage.headObject('raw', pendingKey)).toBeNull();
+    expect(await mediaRow(readyId)).not.toBeNull();
+    expect(await mediaRow(youngId)).not.toBeNull();
   });
 
   it('stops pg-boss when the context closes (drain)', async () => {

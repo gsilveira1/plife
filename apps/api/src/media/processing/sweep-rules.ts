@@ -107,17 +107,52 @@ export function cutoffOf(now: Date, days: number): Date {
   return new Date(now.getTime() - days * DAY_MS);
 }
 
-/** `media.purge-raw`: the raw originals of the items processed `MEDIA_RAW_RETENTION_DAYS` ago or before. */
-export function purgeRawWhere(now: Date, retentionDays: number): Prisma.ExerciseMediaWhereInput {
-  return { rawKey: { not: null }, processedAt: { lte: cutoffOf(now, retentionDays) } };
+/** The options of the purge rules. */
+export interface PurgeOptions {
+  now: Date;
+  /** `MEDIA_RAW_RETENTION_DAYS` or `MEDIA_DELETED_RETENTION_DAYS`. */
+  retentionDays: number;
+  /** `MEDIA_SIGNED_URL_TTL_SECONDS`: the rows created before the TTL plus a margin get no more PUT. */
+  signedUrlTtlSeconds: number;
 }
 
-/** `media.purge-deleted`: the items soft-deleted `MEDIA_DELETED_RETENTION_DAYS` ago or before. */
-export function purgeDeletedWhere(
-  now: Date,
-  retentionDays: number,
-): Prisma.ExerciseMediaWhereInput {
-  return { deletedAt: { lte: cutoffOf(now, retentionDays) } };
+/**
+ * `media.purge-raw`: the raw originals to delete:
+ * - the items processed `MEDIA_RAW_RETENTION_DAYS` ago or before;
+ * - R-S1: the soft-deleted items and the FAILED items, when no signed PUT can write the object again.
+ *   They never become public, so the raw original has no use. The purge deletes the key also when the
+ *   object is not there (no error), so it also removes the object of a late PUT after a delete.
+ */
+export function purgeRawWhere(options: PurgeOptions): Prisma.ExerciseMediaWhereInput {
+  return {
+    rawKey: { not: null },
+    OR: [
+      { processedAt: { lte: cutoffOf(options.now, options.retentionDays) } },
+      {
+        createdAt: { lt: lateUploadBefore(options.now, options.signedUrlTtlSeconds) },
+        OR: [{ deletedAt: { not: null } }, { status: 'FAILED' }],
+      },
+    ],
+  };
+}
+
+/**
+ * `media.purge-deleted`: the items to hard-delete:
+ * - the items soft-deleted `MEDIA_DELETED_RETENTION_DAYS` ago or before;
+ * - R-S1: the soft-deleted items that never became READY (PENDING or FAILED), when no signed PUT can
+ *   write the raw object again. No device shows them offline, so they need no retention.
+ */
+export function purgeDeletedWhere(options: PurgeOptions): Prisma.ExerciseMediaWhereInput {
+  return {
+    OR: [
+      { deletedAt: { lte: cutoffOf(options.now, options.retentionDays) } },
+      {
+        deletedAt: { not: null },
+        status: { in: ['PENDING', 'FAILED'] },
+        createdAt: { lt: lateUploadBefore(options.now, options.signedUrlTtlSeconds) },
+      },
+    ],
+  };
 }
 
 /**

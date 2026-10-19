@@ -13,7 +13,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
     .setDescription(
       'CRM for personal trainers. Errors follow RFC 9457 Problem Details with a `code` member.',
     )
-    .setVersion('0.2.0')
+    .setVersion('0.3.0')
     .addBearerAuth()
     .build();
   return cleanupOpenApiDoc(SwaggerModule.createDocument(app, builder));

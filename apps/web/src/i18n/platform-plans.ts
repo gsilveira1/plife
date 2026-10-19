@@ -5,13 +5,6 @@
 export const platformPlans = {
   platformPlans: {
     title: 'Planos da plataforma',
-    /** P2-W18: the pt-BR names of the plan codes. */
-    planName: {
-      FREE: 'Grátis',
-      START: 'Inicial',
-      PRO: 'Profissional',
-      STUDIO: 'Estúdio',
-    },
     subtitle: 'Limites e preços mensais da assinatura do PersonalLife.',
     clientsLabel: 'Clientes ativos',
     clientsUpTo: 'até {count}',

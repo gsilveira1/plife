@@ -10,7 +10,6 @@ import { t, type TranslationKey } from '../../i18n/index.ts';
 import { getContainer } from '../../services/container.ts';
 import { formatPriceInput, parsePriceInput, type PriceParseError } from '../../utils/money.ts';
 import { useSubmit } from '../auth/useSubmit.ts';
-import { planLabel } from '../platform-plans/labels.ts';
 import type { FieldErrors } from '../auth/validation.ts';
 import { adminApi } from './api.ts';
 import { FormError, LoadError } from './fields.tsx';
@@ -142,7 +141,7 @@ function ConfigForm({ initial }: { initial: PlatformConfig }) {
           <Input
             key={plan}
             name={plan}
-            label={planLabel(plan)}
+            label={plan}
             inputMode="numeric"
             value={limits[plan]}
             onChange={(e) => setLimits({ ...limits, [plan]: e.target.value })}
@@ -159,7 +158,7 @@ function ConfigForm({ initial }: { initial: PlatformConfig }) {
           <Input
             key={plan}
             name={priceField(plan)}
-            label={t('adminConsole.configPriceLabel', { plan: planLabel(plan) })}
+            label={t('adminConsole.configPriceLabel', { plan })}
             inputMode="decimal"
             autoComplete="off"
             value={prices[plan]}

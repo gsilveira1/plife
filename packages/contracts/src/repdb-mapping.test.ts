@@ -10,8 +10,10 @@ import {
   REPDB_SOURCE,
   RepdbTranslationFile,
   mapRepdbExercise,
+  mapRepdbRows,
   parseRepdbDataset,
   repdbImagesOf,
+  repdbUpsertArgs,
 } from './index.js';
 import type { RawRepdbExercise, RepdbTranslation } from './index.js';
 
@@ -84,6 +86,7 @@ describe('mapRepdbExercise', () => {
       tags: ['core_focus'],
       met: 6,
       isUnilateral: false,
+      bodyPart: 'CORE',
     });
   });
 
@@ -139,6 +142,7 @@ describe('mapRepdbExercise', () => {
       tags: [],
       met: null,
       isUnilateral: false,
+      bodyPart: null,
     });
   });
 
@@ -406,6 +410,29 @@ describe('mapRepdbExercise', () => {
     },
   );
 
+  // Patch 2 (section 8.3): the nine values of the pinned commit.
+  it.each([
+    ['core', 'CORE'],
+    ['full_body', 'FULL_BODY'],
+    ['back', 'BACK'],
+    ['chest', 'CHEST'],
+    ['shoulders', 'SHOULDERS'],
+    ['upper_arms', 'UPPER_ARMS'],
+    ['lower_arms', 'LOWER_ARMS'],
+    ['upper_legs', 'UPPER_LEGS'],
+    ['Lower_Legs ', 'LOWER_LEGS'],
+  ])('maps the body part %s to %s', (value, expected) => {
+    expect(mapRepdbExercise(row({ body_part: value }), translation).exercise?.bodyPart).toBe(
+      expected,
+    );
+  });
+
+  it('reports an unknown body part and keeps the row', () => {
+    const result = mapRepdbExercise(row({ body_part: 'neck' }), translation);
+    expect(result.exercise?.bodyPart).toBeNull();
+    expect(result.unmapped).toEqual(['body_part=neck']);
+  });
+
   it('reads is_unilateral as a strict boolean', () => {
     expect(mapRepdbExercise(row({ is_unilateral: true }), translation).exercise?.isUnilateral).toBe(
       true,
@@ -508,4 +535,53 @@ describe('repdbImagesOf', () => {
       expect(repdbImagesOf(row({ images })).images).toEqual([]);
     },
   );
+});
+
+describe('mapRepdbRows (finding R-A12)', () => {
+  const translations: Record<string, RepdbTranslation> = {
+    'ab-wheel-rollout': {
+      name: 'Abdominal com roda',
+      instructions: ['Role a roda.'],
+      tips: [],
+    },
+  };
+
+  it('maps the rows lazily, with the translation of the trimmed id, and counts the rejected rows', () => {
+    const tally = { rejected: 0, unmappedValues: {} as Record<string, number> };
+    const rejected: [number, string | undefined][] = [];
+    const rows = [row({ id: ' ab-wheel-rollout ' }), row({ id: '' }), row({ id: 'crunches' })];
+    const mapped = mapRepdbRows(rows, translations, tally, (index, reason) =>
+      rejected.push([index, reason]),
+    );
+    const first = mapped.next();
+    expect(first.value).toMatchObject({ index: 0, untranslated: false });
+    expect(first.value && first.value.exercise.name).toBe('Abdominal com roda');
+    // Lazy: the next rows are not mapped yet.
+    expect(tally.rejected).toBe(0);
+    const rest = [...mapped];
+    expect(rest.map((item) => [item.index, item.untranslated])).toEqual([[2, true]]);
+    expect(rejected).toEqual([[1, 'missing id']]);
+    expect(tally).toEqual({ rejected: 1, unmappedValues: { 'translation=missing': 1 } });
+  });
+
+  it('does not take a translation from the prototype of the overlay object', () => {
+    const tally = { rejected: 0, unmappedValues: {} as Record<string, number> };
+    const [item] = [...mapRepdbRows([row({ id: 'constructor' })], {}, tally, () => undefined)];
+    expect(item?.untranslated).toBe(true);
+  });
+});
+
+describe('repdbUpsertArgs (finding R-A12)', () => {
+  it('upserts a platform row by source and source id, and never writes `active`', () => {
+    const exercise = mapRepdbExercise(row()).exercise!;
+    const args = repdbUpsertArgs(exercise);
+    const { source, sourceId, ...data } = exercise;
+    expect(args).toEqual({
+      where: { source_sourceId: { source, sourceId } },
+      create: { source, sourceId, tenantId: null, ...data },
+      update: data,
+    });
+    expect(args.update).not.toHaveProperty('active');
+    expect(args.create).not.toHaveProperty('active');
+  });
 });

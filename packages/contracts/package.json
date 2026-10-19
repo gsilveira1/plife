@@ -73,6 +73,16 @@
       "import": "./dist/admin.js",
       "default": "./dist/admin.js"
     },
+    "./admin-jobs": {
+      "types": "./dist/admin-jobs.d.ts",
+      "import": "./dist/admin-jobs.js",
+      "default": "./dist/admin-jobs.js"
+    },
+    "./service-plans": {
+      "types": "./dist/service-plans.d.ts",
+      "import": "./dist/service-plans.js",
+      "default": "./dist/service-plans.js"
+    },
     "./exercise-mapping": {
       "types": "./dist/exercise-mapping.d.ts",
       "import": "./dist/exercise-mapping.js",

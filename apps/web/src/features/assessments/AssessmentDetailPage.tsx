@@ -98,8 +98,12 @@ export function PostureDetail({ assessment }: { assessment: PostureAssessment })
       </section>
       <section className="rounded-card border border-border bg-surface-raised p-4">
         <h2 className="text-lg font-semibold text-text">{t('assessments.posture.photosTitle')}</h2>
-        {assessment.photos.length === 0 && (
-          <p className="text-sm text-text-muted">{t('assessments.posture.noPhotos')}</p>
+        {assessment.photosUnavailable ? (
+          <p className="text-sm text-text-muted">{t('assessments.posture.photosUnavailable')}</p>
+        ) : (
+          assessment.photos.length === 0 && (
+            <p className="text-sm text-text-muted">{t('assessments.posture.noPhotos')}</p>
+          )
         )}
         <ul className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
           {assessment.photos.map((photo, index) => (

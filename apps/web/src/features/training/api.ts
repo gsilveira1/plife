@@ -9,6 +9,7 @@ import {
   type StartSessionRequest,
 } from '@personallife/contracts';
 import { rereadById, type HttpClient } from '../../services/http.ts';
+import { queryString } from '../../services/query-string.ts';
 
 export const dashboardQueryKey = ['dashboard'] as const;
 
@@ -29,15 +30,6 @@ export const progressQueryKey = (clientId: string, exerciseId: string) =>
 
 export const SESSIONS_PAGE_SIZE = 20;
 
-function query(params: Record<string, string | number | undefined>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') search.set(key, String(value));
-  }
-  const text = search.toString();
-  return text ? `?${text}` : '';
-}
-
 export function fetchDashboard(http: HttpClient): Promise<TrainerDashboard> {
   return http.get('/v1/dashboard', { schema: TrainerDashboard });
 }
@@ -48,7 +40,7 @@ export function fetchClientSessions(
   filters: SessionFilters,
   cursor?: string,
 ): Promise<SessionPage> {
-  const qs = query({
+  const qs = queryString({
     limit: SESSIONS_PAGE_SIZE,
     cursor,
     sheetId: filters.sheetId,
@@ -67,7 +59,7 @@ export async function fetchActiveSheet(
   clientId: string,
 ): Promise<SheetWithExercises | null> {
   const page = await http.get(
-    `/v1/clients/${clientId}/sheets${query({ status: 'ACTIVE', limit: 1 })}`,
+    `/v1/clients/${clientId}/sheets${queryString({ status: 'ACTIVE', limit: 1 })}`,
     {
       schema: SheetPage,
     },
@@ -93,7 +85,7 @@ export function recordSession(
     reread: rereadById(async (id) => {
       const at = body.startedAt;
       const page = await http.get(
-        `/v1/clients/${clientId}/sessions${query({ sheetId: body.sheetId, from: at, to: at })}`,
+        `/v1/clients/${clientId}/sessions${queryString({ sheetId: body.sheetId, from: at, to: at })}`,
         { schema: SessionPage },
       );
       const session = page.items.find((item) => item.id === id);
@@ -108,7 +100,7 @@ export function fetchProgress(
   clientId: string,
   exerciseId: string,
 ): Promise<ProgressResponse> {
-  return http.get(`/v1/clients/${clientId}/progress${query({ exerciseId })}`, {
+  return http.get(`/v1/clients/${clientId}/progress${queryString({ exerciseId })}`, {
     schema: ProgressResponse,
   });
 }

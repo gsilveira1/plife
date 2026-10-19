@@ -61,3 +61,52 @@ describe('loadConfig: empty values (a copy of .env.example)', () => {
     );
   });
 });
+
+describe('loadConfig: e-mail transport (patch 2, section 16.4)', () => {
+  it('uses the log transport by default', () => {
+    const config = loadConfig({ ...BASE_ENV });
+    expect(config.MAIL_TRANSPORT).toBe('log');
+    expect(config.MAIL_SMTP_URL).toBeUndefined();
+    expect(config.REGISTRATION_TTL_HOURS).toBe(24);
+  });
+
+  it('accepts the SMTP transport with an SMTP URL', () => {
+    const config = loadConfig({
+      ...BASE_ENV,
+      MAIL_TRANSPORT: 'smtp',
+      MAIL_SMTP_URL: 'smtp://localhost:1025',
+    });
+    expect(config.MAIL_SMTP_URL).toBe('smtp://localhost:1025');
+  });
+
+  it('refuses the SMTP transport without an SMTP URL', () => {
+    expect(() => loadConfig({ ...BASE_ENV, MAIL_TRANSPORT: 'smtp' })).toThrow(
+      /MAIL_SMTP_URL is required when MAIL_TRANSPORT=smtp/,
+    );
+  });
+
+  it('refuses a URL that is not SMTP', () => {
+    expect(() =>
+      loadConfig({ ...BASE_ENV, MAIL_TRANSPORT: 'smtp', MAIL_SMTP_URL: 'http://localhost:8025' }),
+    ).toThrow(/MAIL_SMTP_URL/);
+  });
+});
+
+describe('loadConfig: MEDIA_ENABLED (patch 2, preview apps)', () => {
+  const PRODUCTION = { ...BASE_ENV, NODE_ENV: 'production' };
+
+  it('turns the media on by default and keeps the production checks', () => {
+    expect(loadConfig({ ...BASE_ENV }).MEDIA_ENABLED).toBe(true);
+    expect(() => loadConfig({ ...PRODUCTION })).toThrow(/MEDIA_STORAGE=local is not allowed/);
+    expect(() => loadConfig({ ...PRODUCTION, MEDIA_STORAGE: 's3' })).toThrow(
+      /S3_BUCKET is required/,
+    );
+  });
+
+  it('does not require the media settings when the media is off', () => {
+    expect(loadConfig({ ...PRODUCTION, MEDIA_ENABLED: 'false' }).MEDIA_ENABLED).toBe(false);
+    expect(
+      loadConfig({ ...PRODUCTION, MEDIA_ENABLED: 'false', MEDIA_STORAGE: 's3' }).MEDIA_ENABLED,
+    ).toBe(false);
+  });
+});

@@ -4,8 +4,9 @@ import {
   REPDB_COMMIT,
   REPDB_EXERCISES_URL,
   RepdbTranslationFile,
-  mapRepdbExercise,
+  mapRepdbRows,
   parseRepdbDataset,
+  repdbUpsertArgs,
 } from '@personallife/contracts';
 import type {
   MappedRepdbExercise,
@@ -115,24 +116,30 @@ export function planRepdbImport(
     unmappedValues: {},
   };
   const exercises: MappedRepdbExercise[] = [];
-  for (const [index, raw] of rows.entries()) {
-    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
-    const result = mapRepdbExercise(
-      raw,
-      Object.hasOwn(translations, id) ? translations[id] : undefined,
-    );
-    for (const value of result.unmapped) {
-      report.unmappedValues[value] = (report.unmappedValues[value] ?? 0) + 1;
-    }
-    if (!result.exercise) {
-      report.rejected += 1;
-      logger.warn('repdb: row rejected', { index, reason: result.error });
-      continue;
-    }
-    if (result.untranslated) report.untranslated += 1;
-    exercises.push(result.exercise);
+  const mapped = mapRepdbRows(rows, translations, report, (index, reason) =>
+    logger.warn('repdb: row rejected', { index, reason }),
+  );
+  for (const row of mapped) {
+    if (row.untranslated) report.untranslated += 1;
+    exercises.push(row.exercise);
   }
   return { report, exercises };
+}
+
+/** The key of `countBodyParts` for a row without a body part. */
+export const NO_BODY_PART = 'NONE';
+
+/**
+ * Counts the mapped rows for each body part (patch 2, section 8.3). The mapping check prints it, so a change
+ * of the pinned commit that removes `body_part` from many rows is visible before the import.
+ */
+export function countBodyParts(exercises: readonly MappedRepdbExercise[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const exercise of exercises) {
+    const key = exercise.bodyPart ?? NO_BODY_PART;
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
 }
 
 /**
@@ -148,18 +155,13 @@ export async function importRepdbExercises(
 ): Promise<RepdbImportReport> {
   const { report, exercises } = planRepdbImport(rows, translations, logger);
   for (const exercise of exercises) {
-    const { source, sourceId, ...data } = exercise;
     try {
-      await prisma.exercise.upsert({
-        where: { source_sourceId: { source, sourceId } },
-        create: { source, sourceId, tenantId: null, ...data },
-        update: data,
-      });
+      await prisma.exercise.upsert(repdbUpsertArgs(exercise));
       report.imported += 1;
     } catch (error) {
       report.rejected += 1;
       logger.warn('repdb: upsert failed', {
-        sourceId,
+        sourceId: exercise.sourceId,
         error: error instanceof Error ? error.message : String(error),
       });
     }

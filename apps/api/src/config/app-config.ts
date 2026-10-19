@@ -22,6 +22,18 @@ const cron = z
 export const JOB_GROUPS = ['scheduled', 'media'] as const;
 export type JobGroup = (typeof JOB_GROUPS)[number];
 
+/**
+ * R-A3: a PENDING item with no raw object this many minutes after the end of its signed URL has no
+ * upload. `media.sweep-pending` marks it FAILED (`UPLOAD_MISSING`). It is also the minimum margin between
+ * the signed URL time and `MEDIA_PENDING_SWEEP_AFTER_MINUTES`.
+ */
+export const MEDIA_UPLOAD_GRACE_MINUTES = 5;
+
+/** The shortest `MEDIA_PENDING_SWEEP_AFTER_MINUTES` for a signed URL time: the TTL plus the grace. */
+export function minPendingSweepMinutes(signedUrlTtlSeconds: number): number {
+  return Math.ceil(signedUrlTtlSeconds / 60) + MEDIA_UPLOAD_GRACE_MINUTES;
+}
+
 export const JOBS_ROLES = ['api', 'worker', 'all'] as const;
 export type JobsRole = (typeof JOBS_ROLES)[number];
 
@@ -36,6 +48,21 @@ export function jobGroupsOfRole(role: JobsRole): JobGroup[] {
       return ['scheduled', 'media'];
   }
 }
+
+/**
+ * The value of `deployment.environment` in `OTEL_RESOURCE_ATTRIBUTES` (`key=value` pairs, comma-separated),
+ * or null. `fly.api.toml` sets `production`, `deploy.yml` sets `staging`, and `preview.sh` sets `preview`.
+ */
+export function deploymentEnvironmentOf(attributes: string | undefined): string | null {
+  for (const pair of (attributes ?? '').split(',')) {
+    const [key, ...rest] = pair.split('=');
+    if (key?.trim() === 'deployment.environment') return rest.join('=').trim() || null;
+  }
+  return null;
+}
+
+/** Wave C (P2-S3): the limits of the auth e-mails when the variables are not set. */
+const AUTH_MAIL_LIMIT_DEFAULTS = { globalHourly: 200, ipDaily: 20, test: 100_000 } as const;
 
 const EnvSchema = z
   .object({
@@ -90,7 +117,36 @@ const EnvSchema = z
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
-    MAIL_TRANSPORT: z.enum(['log']).default('log'),
+    /**
+     * Patch 2 (section 16.4): `smtp` sends through `MAIL_SMTP_URL` (Mailpit in local runs, tests, and
+     * production until a real provider exists). `log` writes the e-mail to the log only.
+     */
+    MAIL_TRANSPORT: z.enum(['log', 'smtp']).default('log'),
+    /** Patch 2: for example `smtp://personallife-mailpit.internal:1025`. Required when MAIL_TRANSPORT=smtp. */
+    MAIL_SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
+    /** Patch 2: the sender of the auth e-mails. */
+    MAIL_FROM: z.string().min(3).default('PersonalLife <nao-responda@personallife.com.br>'),
+    /**
+     * Wave C (P2-A2): the `log` transport also writes the link of each e-mail to the log in production mode.
+     * Only a preview app can use it (`deployment.environment=preview` in `OTEL_RESOURCE_ATTRIBUTES`).
+     * Outside production the `log` transport always writes the link.
+     */
+    MAIL_LOG_LINKS: bool.default(false),
+    /** Standard OpenTelemetry resource attributes. The API reads `deployment.environment` from them. */
+    OTEL_RESOURCE_ATTRIBUTES: z.string().optional(),
+    /**
+     * Wave C (P2-S3): the auth e-mails of all the people together in one hour (the `auth.mail` job). Over the
+     * limit the job sends nothing, logs `alert=auth.mail_limit`, and increments
+     * `personallife.auth.mail_limited`. Default: 200, or 100000 when `NODE_ENV=test`.
+     */
+    AUTH_MAIL_GLOBAL_HOURLY_LIMIT: z.coerce.number().int().min(1).max(1_000_000).optional(),
+    /**
+     * Wave C (P2-S3): the sign-ups and the password reset requests of one IP address in one day. Over the
+     * limit the route still answers 202, but sends no e-mail. Default: 20, or 100000 when `NODE_ENV=test`.
+     */
+    AUTH_MAIL_IP_DAILY_LIMIT: z.coerce.number().int().min(1).max(1_000_000).optional(),
+    /** Patch 2 (S8): hours that a sign-up waits for the e-mail confirmation. */
+    REGISTRATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     /** Requests for each IP and minute on the sensitive public routes (login, refresh, unlock, forgot). */
     THROTTLE_AUTH_LIMIT: z.coerce.number().int().min(1).default(10),
     THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(1).default(300),
@@ -102,6 +158,11 @@ const EnvSchema = z
     MFA_ISSUER: z.string().default('PersonalLife'),
     /** Public base URL of this API. The local media storage builds its signed URLs from it. Default: `http://localhost:<PORT>`. */
     PUBLIC_API_URL: z.url().optional(),
+    /**
+     * Patch 2: `false` turns off the exercise media (preview apps without S3 and without the worker). The
+     * media routes answer 503 `MEDIA_DISABLED`, and the S3 settings are not required.
+     */
+    MEDIA_ENABLED: bool.default(true),
     /** Object storage of the media module (section 12): `s3` (Tigris, MinIO, AWS) or `local` (development and tests only). */
     MEDIA_STORAGE: z.enum(['local', 's3']).default('local'),
     /** Directory of the local object storage. */
@@ -120,7 +181,7 @@ const EnvSchema = z
     /** Patch 1: public-read bucket of the processed exercise media (`media-public`, behind the CDN). Required when MEDIA_STORAGE=s3. */
     MEDIA_PUBLIC_BUCKET: z.string().min(1).optional(),
     /**
-     * Patch 1: base URL of the CDN in front of the public bucket, for example `https://media.example.com`.
+     * Patch 1: base URL of the CDN in front of the public bucket, for example `https://media.personallife.com.br`.
      * Required when MEDIA_STORAGE=s3. Default in local mode: `<PUBLIC_API_URL>/v1/media/local/public`.
      */
     MEDIA_PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
@@ -136,8 +197,13 @@ const EnvSchema = z
     MEDIA_FFMPEG_MEMORY_MB: z.coerce.number().int().min(0).max(16_384).default(1024),
     /** Media worker: a PROCESSING item older than this is stale; a new job can claim it again. */
     MEDIA_PROCESSING_STALE_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
-    /** Media worker: the sweep sends `media.process` for a PENDING item older than this (the upload had time to end). */
-    MEDIA_PENDING_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(10_080).default(60),
+    /**
+     * Media worker: the sweep sends `media.process` for a PENDING item older than this (the upload had time
+     * to end). Patch 2: the default is the signed URL time (15 min) plus the upload grace (5 min), so a
+     * PENDING item leaves PENDING 20 to 35 minutes after its creation with the 15-minute sweep cron.
+     * The value must be at least `MEDIA_SIGNED_URL_TTL_SECONDS` plus the grace (`minPendingSweepMinutes`).
+     */
+    MEDIA_PENDING_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(10_080).default(20),
     /** Media worker: `media.process` jobs that one process runs at the same time. */
     MEDIA_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
     /**
@@ -164,21 +230,54 @@ const EnvSchema = z
     JOBS_RETRY_DELAY_SECONDS: z.coerce.number().int().min(1).max(3600).default(30),
     /** Time between two fetches of a worker. pg-boss accepts 0.5 or more. */
     JOBS_POLL_INTERVAL_SECONDS: z.coerce.number().min(0.5).max(60).default(2),
+    /**
+     * Finding P2-A3: new starts of a runner after a transient start error (a lost connection). Then the
+     * runner stays `failed`, `/health/ready` answers 503, and the metric `personallife.jobs.start_exhausted`
+     * gives the alert.
+     */
+    JOBS_START_RETRY_LIMIT: z.coerce.number().int().min(0).max(20).default(6),
+    /** The delay before the first new start. It doubles for each new start (at most 5 minutes). */
+    JOBS_START_RETRY_DELAY_SECONDS: z.coerce.number().int().min(1).max(300).default(5),
     /** Time that the shutdown waits for the active jobs (keep it below `kill_timeout` of Fly, 30 s). */
     JOBS_SHUTDOWN_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(20),
     /** Schedules (UTC). Each schedule sends the primary job of its type. */
     JOBS_CRON_ANAMNESIS_EXPIRE: cron.default('5 * * * *'),
     JOBS_CRON_CLIENTS_ANONYMIZE: cron.default('30 3 * * *'),
     JOBS_CRON_IDEMPOTENCY_PURGE: cron.default('15 4 * * *'),
-    /** Patch 1: media sweeps (the window of `media.sweep-pending` is one hour; of the purges, one day). */
-    JOBS_CRON_MEDIA_SWEEP_PENDING: cron.default('10 * * * *'),
+    /** Patch 2 (S8): the daily purge of the expired pending registrations. */
+    JOBS_CRON_REGISTRATIONS_PURGE: cron.default('20 4 * * *'),
+    /**
+     * Media sweeps. Patch 2 (section 16.5): `media.sweep-pending` runs every 15 minutes and its window is
+     * 15 minutes (`YYYYMMDDTHHMM`). The window of the purges is one day.
+     */
+    JOBS_CRON_MEDIA_SWEEP_PENDING: cron.default('*/15 * * * *'),
     JOBS_CRON_MEDIA_PURGE_RAW: cron.default('45 4 * * *'),
     JOBS_CRON_MEDIA_PURGE_DELETED: cron.default('0 5 * * *'),
     /** LGPD retention of a soft-deleted client before the anonymization (section 9). Default: 30 days. */
     CLIENT_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).optional(),
   })
   .superRefine((env, ctx) => {
-    if (env.MEDIA_STORAGE === 's3') {
+    if (env.MAIL_TRANSPORT === 'smtp' && !env.MAIL_SMTP_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_SMTP_URL'],
+        message: 'MAIL_SMTP_URL is required when MAIL_TRANSPORT=smtp',
+      });
+    }
+    // P2-A2: a link in the log opens an account. Only a preview app can write the links in production mode.
+    if (
+      env.MAIL_LOG_LINKS &&
+      env.NODE_ENV === 'production' &&
+      deploymentEnvironmentOf(env.OTEL_RESOURCE_ATTRIBUTES) !== 'preview'
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_LOG_LINKS'],
+        message:
+          'MAIL_LOG_LINKS=true is allowed in production mode only for a preview app (OTEL_RESOURCE_ATTRIBUTES with deployment.environment=preview)',
+      });
+    }
+    if (env.MEDIA_ENABLED && env.MEDIA_STORAGE === 's3') {
       for (const name of [
         'S3_REGION',
         'S3_BUCKET',
@@ -217,7 +316,16 @@ const EnvSchema = z
           'MEDIA_PROCESSING_STALE_MINUTES must be longer than 3 x MEDIA_PROCESS_TIMEOUT_SECONDS',
       });
     }
-    if (env.MEDIA_STORAGE === 'local' && env.NODE_ENV === 'production') {
+    // Patch 2: a sweep before the end of the signed URL can process (and fail) an item while its upload runs.
+    const minPendingSweep = minPendingSweepMinutes(env.MEDIA_SIGNED_URL_TTL_SECONDS);
+    if (env.MEDIA_PENDING_SWEEP_AFTER_MINUTES < minPendingSweep) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MEDIA_PENDING_SWEEP_AFTER_MINUTES'],
+        message: `MEDIA_PENDING_SWEEP_AFTER_MINUTES must be at least ${minPendingSweep} (MEDIA_SIGNED_URL_TTL_SECONDS in minutes plus ${MEDIA_UPLOAD_GRACE_MINUTES})`,
+      });
+    }
+    if (env.MEDIA_ENABLED && env.MEDIA_STORAGE === 'local' && env.NODE_ENV === 'production') {
       ctx.addIssue({
         code: 'custom',
         path: ['MEDIA_STORAGE'],
@@ -239,6 +347,14 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   publicApiUrl: string;
   /** `MEDIA_PUBLIC_BASE_URL`, or the local public route in local mode, without a trailing slash. */
   mediaPublicBaseUrl: string;
+  /** `deployment.environment` of `OTEL_RESOURCE_ATTRIBUTES`, or null. */
+  deploymentEnvironment: string | null;
+  /** P2-A2: the `log` transport writes the link of each e-mail (always outside production). */
+  mailLogLinks: boolean;
+  /** P2-S3: `AUTH_MAIL_GLOBAL_HOURLY_LIMIT` or its default. */
+  authMailGlobalHourlyLimit: number;
+  /** P2-S3: `AUTH_MAIL_IP_DAILY_LIMIT` or its default. */
+  authMailIpDailyLimit: number;
 };
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -270,9 +386,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     /\/$/,
     '',
   );
+  const isTest = config.NODE_ENV === 'test';
   return {
     ...config,
     isProduction: config.NODE_ENV === 'production',
+    deploymentEnvironment: deploymentEnvironmentOf(config.OTEL_RESOURCE_ATTRIBUTES),
+    mailLogLinks: config.NODE_ENV !== 'production' || config.MAIL_LOG_LINKS,
+    authMailGlobalHourlyLimit:
+      config.AUTH_MAIL_GLOBAL_HOURLY_LIMIT ??
+      (isTest ? AUTH_MAIL_LIMIT_DEFAULTS.test : AUTH_MAIL_LIMIT_DEFAULTS.globalHourly),
+    authMailIpDailyLimit:
+      config.AUTH_MAIL_IP_DAILY_LIMIT ??
+      (isTest ? AUTH_MAIL_LIMIT_DEFAULTS.test : AUTH_MAIL_LIMIT_DEFAULTS.ipDaily),
     jobsEnabled: config.JOBS_ENABLED ?? config.NODE_ENV !== 'test',
     runsScheduledJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('scheduled'),
     runsMediaJobs: jobGroupsOfRole(config.JOBS_ROLE).includes('media'),

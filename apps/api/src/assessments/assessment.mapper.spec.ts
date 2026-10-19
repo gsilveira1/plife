@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Prisma } from '../generated/prisma/client';
 import { toAssessmentDto, toEvolutionPoint } from './assessment.mapper';
 import type { AssessmentRow } from './assessment.mapper';
-import { decodeCursor, encodeCursor } from './cursor';
+import { ASSESSMENT_CURSOR } from './cursor';
 
 const ID = '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f70';
 const base = {
@@ -109,9 +109,10 @@ describe('assessment mapper', () => {
         photoKeys: ['tenants/t/POSTURE_PHOTO/a.jpg'],
       },
     };
-    const dto = toAssessmentDto(row, [
-      { key: 'tenants/t/POSTURE_PHOTO/a.jpg', url: 'https://x/a' },
-    ]);
+    const dto = toAssessmentDto(row, {
+      urls: [{ key: 'tenants/t/POSTURE_PHOTO/a.jpg', url: 'https://x/a' }],
+      unavailable: false,
+    });
     expect(dto).toMatchObject({
       type: 'POSTURE',
       notes: 'obs',
@@ -128,8 +129,8 @@ describe('assessment mapper', () => {
   });
 
   it('round-trips the list cursor and rejects garbage', () => {
-    const cursor = encodeCursor({ performedAt: base.performedAt, id: ID });
-    expect(decodeCursor(cursor)).toEqual({ performedAt: base.performedAt, id: ID });
-    expect(() => decodeCursor('bm9wZQ')).toThrow(/Invalid cursor/);
+    const cursor = ASSESSMENT_CURSOR.encode({ performedAt: base.performedAt, id: ID });
+    expect(ASSESSMENT_CURSOR.decode(cursor)).toEqual({ performedAt: base.performedAt, id: ID });
+    expect(() => ASSESSMENT_CURSOR.decode('bm9wZQ')).toThrow(/Invalid cursor/);
   });
 });

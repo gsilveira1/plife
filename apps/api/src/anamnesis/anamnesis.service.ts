@@ -11,7 +11,9 @@ import type {
 } from '@personallife/contracts';
 import { AuditService } from '../audit/audit.service';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
+import { findClientOrThrow } from '../clients/client-lookup';
 import { Clock } from '../common/clock';
 import {
   ConflictError,
@@ -20,15 +22,16 @@ import {
   NotFoundError,
   ValidationError,
 } from '../common/errors/domain-error';
+import { keysetPage } from '../common/pagination/keyset-cursor';
 import { TenantKeyService } from '../crypto/tenant-key.service';
-import type { Anamnesis, Client } from '../generated/prisma/client';
+import type { Anamnesis } from '../generated/prisma/client';
 import { MagicLinksService } from '../magic-links/magic-links.service';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { AnamnesisExpiryService } from './anamnesis-expiry.service';
 import { AnamnesisTemplatesService } from './anamnesis-templates.service';
-import { decodeCursor, encodeCursor, parseTemplateSchema, toAnamnesisDto } from './mapper';
+import { ANAMNESIS_CURSOR, parseTemplateSchema, toAnamnesisDto } from './mapper';
 import {
   ANAMNESIS_TTL_MS,
   isPastExpiry,
@@ -72,9 +75,9 @@ export class AnamnesisService {
     clientId: string,
     input: RequestAnamnesisRequest,
   ): Promise<AnamnesisRequestCreated> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientWrite(user, client);
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + ANAMNESIS_TTL_MS);
@@ -135,28 +138,24 @@ export class AnamnesisService {
     clientId: string,
     query: ListAnamnesesQuery,
   ): Promise<AnamnesisPage> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     await this.expiry.expirePending(tenantId, this.clock.now());
     const rows = await db.anamnesis.findMany({
       where: { clientId, ...(query.status ? { status: query.status } : {}) },
       orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
-      ...(query.cursor ? { cursor: { id: decodeCursor(query.cursor) }, skip: 1 } : {}),
+      ...(query.cursor ? { cursor: ANAMNESIS_CURSOR.decode(query.cursor), skip: 1 } : {}),
     });
-    const pageRows = rows.slice(0, query.limit);
-    const last = pageRows[pageRows.length - 1];
-    return {
-      items: pageRows.map(toAnamnesisDto),
-      nextCursor: rows.length > query.limit && last ? encodeCursor(last.id) : null,
-    };
+    const page = keysetPage(rows, query.limit, (last) => ANAMNESIS_CURSOR.encode({ id: last.id }));
+    return { items: page.items.map(toAnamnesisDto), nextCursor: page.nextCursor };
   }
 
   /** Trainer read with the decrypted answers. Writes the `anamnesis.read` audit row in the same request (section 9). */
   async detail(user: UserPrincipal, anamnesisId: string): Promise<AnamnesisDetail> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const row = await db.anamnesis.findUnique({
       where: { id: anamnesisId },
@@ -341,16 +340,5 @@ export class AnamnesisService {
     // RN16: the link reaches only its own object.
     if (!row || row.clientId !== principal.clientId) throw new NotFoundError('Anamnesis not found');
     return row;
-  }
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
-  }
-
-  private async requireClient(db: TenantTx, clientId: string): Promise<Client> {
-    const client = await db.client.findUnique({ where: { id: clientId } });
-    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
-    return client;
   }
 }

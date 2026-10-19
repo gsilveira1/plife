@@ -19,7 +19,23 @@ export const account = {
     registerSubtitle: 'Comece grátis com até 5 clientes ativos.',
     registerAction: 'Criar conta',
     registerLoading: 'Criando conta…',
-    registerDone: 'Conta criada! Entre com seu e-mail e senha.',
+    registerDoneTitle: 'Confira seu e-mail',
+    registerDone:
+      'Enviamos um link para o e-mail informado. Abra o link para confirmar o cadastro e escolher a sua senha.',
+    registerDoneHint:
+      'Se não chegar em 15 minutos, confira a caixa de spam ou faça o cadastro de novo com o mesmo e-mail.',
+    confirmTitle: 'Confirmação do cadastro',
+    confirmSubtitle: 'Escolha a senha da sua conta para terminar o cadastro.',
+    confirmChecking: 'Verificando o link…',
+    confirmFor: 'Cadastro do e-mail',
+    confirmPasswordRules:
+      'Use de 10 a 128 caracteres. Uma frase longa é mais segura e fácil de lembrar.',
+    confirmAction: 'Criar minha conta',
+    confirmLoading: 'Criando sua conta…',
+    confirmInvalidTitle: 'Link de confirmação inválido',
+    confirmInvalid:
+      'Este link de confirmação não vale mais. Ele pode ter sido usado, ter vencido ou estar incompleto.',
+    confirmRegisterAgain: 'Fazer o cadastro de novo',
     resetRequestTitle: 'Recuperar senha',
     resetRequestSubtitle: 'Enviaremos um link para o seu e-mail.',
     resetRequestAction: 'Enviar link',

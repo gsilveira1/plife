@@ -62,6 +62,7 @@ import {
   TenantAccessDto,
   TenantAccessResponseDto,
   TenantPageDto,
+  UpdatePlatformConfigDto,
   UpdateTenantPlanDto,
 } from './dto';
 import { ExerciseLibraryService } from './exercise-library.service';
@@ -207,11 +208,14 @@ export class AdminConfigController {
 
   @RequirePermission('platform:config:manage')
   @Put()
-  @ApiOperation({ summary: 'RN37: plan limits and terms version. Audit `admin.config.change`.' })
+  @ApiOperation({
+    summary:
+      'RN37 and RN43: plan limits, plan prices, and terms version. An absent `planPrices` keeps the stored prices. Audit `admin.config.change`.',
+  })
   @ApiOkResponse({ type: PlatformConfigDto })
   update(
     @Req() request: RequestWithPrincipal,
-    @Body() body: PlatformConfigDto,
+    @Body() body: UpdatePlatformConfigDto,
   ): Promise<PlatformConfig> {
     return this.config.update(adminOf(request), body);
   }

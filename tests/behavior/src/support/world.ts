@@ -1,5 +1,6 @@
 import { setWorldConstructor, World, type IWorldOptions } from '@cucumber/cucumber';
 import type { LoginResponse, RegisterTrainerRequest } from '@personallife/contracts';
+import { registerAndConfirm } from './registration.js';
 
 export interface ApiResponse {
   status: number;
@@ -82,15 +83,11 @@ export class ApiWorld extends World {
       const register: RegisterTrainerRequest = {
         name,
         email,
-        password,
         acceptedTermsVersion: process.env.BDD_TERMS_VERSION ?? '2026-10',
       };
-      const created = await this.request('POST', '/v1/auth/register', register, { auth: false });
-      if (created.status !== 201 && created.status !== 200) {
-        throw new Error(
-          `register failed with status ${created.status}: ${JSON.stringify(created.body)}`,
-        );
-      }
+      // Patch 2 (S8): register answers 202; the account exists after the e-mail confirmation, where the
+      // password is chosen (wave C).
+      await registerAndConfirm(this, register, password);
       login = await this.request('POST', '/v1/auth/login', { email, password }, { auth: false });
     }
 

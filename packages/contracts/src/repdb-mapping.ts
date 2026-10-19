@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  BodyPart,
   Equipment,
   ExerciseCategory,
   ExerciseForce,
@@ -8,6 +9,7 @@ import {
   MuscleGroup,
 } from './enums.js';
 import type {
+  BodyPart as BodyPartType,
   Equipment as EquipmentType,
   ExerciseCategory as ExerciseCategoryType,
   ExerciseForce as ExerciseForceType,
@@ -102,6 +104,8 @@ export interface MappedRepdbExercise {
   tags: string[];
   met: number | null;
   isUnilateral: boolean;
+  /** Additive (patch 2, section 8.3): null when the row has no body part or an unknown value. */
+  bodyPart: BodyPartType | null;
 }
 
 export interface RepdbMappingResult {
@@ -150,6 +154,19 @@ const FORCE: Record<string, ExerciseForceType> = {
 const MECHANIC: Record<string, ExerciseMechanicType> = {
   compound: 'COMPOUND',
   isolation: 'ISOLATION',
+};
+
+/** Patch 2 (section 8.3): the nine `body_part` values of the pinned commit. */
+const BODY_PART: Record<string, BodyPartType> = {
+  core: 'CORE',
+  full_body: 'FULL_BODY',
+  back: 'BACK',
+  chest: 'CHEST',
+  shoulders: 'SHOULDERS',
+  upper_arms: 'UPPER_ARMS',
+  lower_arms: 'LOWER_ARMS',
+  upper_legs: 'UPPER_LEGS',
+  lower_legs: 'LOWER_LEGS',
 };
 
 /**
@@ -328,7 +345,7 @@ function text(value: unknown): string {
  * Maps one RepDB row. `translation` is the pt-BR overlay of the row: its name, instructions, and tips
  * replace the English text. Without a translation, the English text stays and `untranslated` is true.
  * The description follows the same rule, with the English description as a fallback for each row.
- * `body_part`, `goals`, and `variation_group` have no column in `Exercise`.
+ * Patch 2 (section 8.3): `body_part` maps to `bodyPart`. `goals` and `variation_group` are not stored.
  */
 export function mapRepdbExercise(
   raw: RawRepdbExercise,
@@ -367,6 +384,7 @@ export function mapRepdbExercise(
       tags: mapTags(raw.tags, unmapped),
       met: mapMet(raw.met, unmapped),
       isUnilateral: raw.is_unilateral === true,
+      bodyPart: mapOne('body_part', raw.body_part, BODY_PART, BodyPart, unmapped),
     },
     unmapped,
     untranslated: !translation,
@@ -451,4 +469,61 @@ export function repdbImagesOf(raw: RawRepdbExercise): RepdbImagesResult {
     });
   }
   return result;
+}
+
+/** Additive (finding R-A12): the counts that every RepDB import keeps (the seed and the admin console). */
+export interface RepdbRowTally {
+  rejected: number;
+  unmappedValues: Record<string, number>;
+}
+
+/** Additive (finding R-A12): one row that `mapRepdbRows` mapped. `index` is the position in the file. */
+export interface MappedRepdbRow {
+  index: number;
+  exercise: MappedRepdbExercise;
+  untranslated: boolean;
+}
+
+/**
+ * Additive (finding R-A12): maps the RepDB rows one at a time, with the pt-BR translation of each row (by
+ * its trimmed id). It adds the unmapped values and the rejected rows to `tally`, and calls `onReject` with
+ * the index and the reason of each rejected row (no content). The rows are mapped lazily, so a caller that
+ * writes each row before it reads the next one keeps the order of its logs.
+ */
+export function* mapRepdbRows(
+  rows: readonly RawRepdbExercise[],
+  translations: Readonly<Record<string, RepdbTranslation>>,
+  tally: RepdbRowTally,
+  onReject: (index: number, reason: string | undefined) => void,
+): Generator<MappedRepdbRow> {
+  for (const [index, raw] of rows.entries()) {
+    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    const result = mapRepdbExercise(
+      raw,
+      Object.hasOwn(translations, id) ? translations[id] : undefined,
+    );
+    for (const value of result.unmapped) {
+      tally.unmappedValues[value] = (tally.unmappedValues[value] ?? 0) + 1;
+    }
+    if (!result.exercise) {
+      tally.rejected += 1;
+      onReject(index, result.error);
+      continue;
+    }
+    yield { index, exercise: result.exercise, untranslated: result.untranslated };
+  }
+}
+
+/**
+ * Additive (finding R-A12): the arguments of the upsert of one platform row by `(source, sourceId)`, so a
+ * new commit can be imported again without duplicates. The upsert never changes `active`: an exercise that
+ * the admin disabled stays disabled.
+ */
+export function repdbUpsertArgs(exercise: MappedRepdbExercise) {
+  const { source, sourceId, ...data } = exercise;
+  return {
+    where: { source_sourceId: { source, sourceId } },
+    create: { source, sourceId, tenantId: null, ...data },
+    update: data,
+  };
 }

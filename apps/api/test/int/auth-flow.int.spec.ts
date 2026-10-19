@@ -10,8 +10,10 @@ import {
   createTestApp,
   createTestDatabase,
   registerTrainer,
+  withInlineAuthMail,
 } from './harness';
 import type { TestApp, TestDatabase } from './harness';
+import { tokenOf } from './auth-mail-helpers';
 
 const sent: MailMessage[] = [];
 
@@ -24,7 +26,7 @@ describe('auth flows', () => {
     db = await createTestDatabase();
     app = await createTestApp(db, {
       override: (builder) =>
-        builder
+        withInlineAuthMail(builder)
           .overrideProvider(Clock)
           .useValue(clock)
           .overrideProvider(MAIL_PORT)
@@ -118,8 +120,9 @@ describe('auth flows', () => {
       .expect(400);
     expect(invalid.headers['content-type']).toMatch(/application\/problem\+json/);
     expect(invalid.body.code).toBe('VALIDATION_FAILED');
+    // Wave C: the sign-up has no password field.
     expect(invalid.body.errors.map((e: { path: string }) => e.path)).toEqual(
-      expect.arrayContaining(['email', 'password', 'acceptedTermsVersion']),
+      expect.arrayContaining(['name', 'email', 'acceptedTermsVersion']),
     );
     const missing = await request(app.http).get('/v1/does-not-exist').expect(404);
     expect(missing.body.code).toBe('NOT_FOUND');
@@ -267,9 +270,13 @@ describe('auth flows', () => {
       .post('/v1/auth/password-reset')
       .send({ email: session.email })
       .expect(202);
-    const mail = sent.find((message) => message.to === session.email);
-    expect(mail?.template).toBe('password-reset');
-    const token = new URL(mail!.data['url']!).searchParams.get('token')!;
+    // Patch 2: the sign-up also sent a confirmation e-mail to this address.
+    const mail = sent.find(
+      (message) => message.to === session.email && message.template === 'password-reset',
+    );
+    // P2-S2: the token is in the fragment of the link.
+    expect(mail?.data.url).toMatch(/^http:\/\/localhost:4321\/reset-password#token=/);
+    const token = tokenOf(mail);
 
     await request(app.http)
       .post('/v1/auth/password/reset')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compareMediaOrder,
   AddYoutubeMediaRequest,
   CreateExerciseMediaUploadRequest,
   Exercise,
@@ -436,5 +437,23 @@ describe('SaveExerciseRequest (description, section 8.3)', () => {
     expect(save('x'.repeat(2000)).success).toBe(true);
     expect(save('x'.repeat(2001)).success).toBe(false);
     expect(save(42).success).toBe(false);
+  });
+});
+
+describe('compareMediaOrder (RN38 tie rule, finding R-A12)', () => {
+  it('sorts by position, then by id when two items have the same position', () => {
+    const items = [
+      { id: 'c', position: 1 },
+      { id: 'b', position: 0 },
+      { id: 'a', position: 1 },
+      { id: 'a', position: 0 },
+    ];
+    expect([...items].sort(compareMediaOrder)).toEqual([
+      { id: 'a', position: 0 },
+      { id: 'b', position: 0 },
+      { id: 'a', position: 1 },
+      { id: 'c', position: 1 },
+    ]);
+    expect(compareMediaOrder({ id: 'x', position: 2 }, { id: 'x', position: 2 })).toBe(0);
   });
 });

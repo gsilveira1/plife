@@ -84,6 +84,7 @@ export const clients = {
       entitlements: 'Direitos',
       link: 'Link e PIN',
       lgpd: 'LGPD',
+      plan: 'Plano',
     },
     data: {
       phone: 'Telefone',

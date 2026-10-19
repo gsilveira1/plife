@@ -58,6 +58,7 @@ The API process runs the scheduled jobs with pg-boss (schema `pgboss`). Each sch
 - Install: the deploy step `pnpm --filter @personallife/api db:release` runs the migrations and then `db:jobs:install`, with `DATABASE_URL_MIGRATE`. Locally, `infra/scripts/dev.sh migrate` does the two steps.
 - Each tenant runs one time in each window (the UTC hour for `anamnesis.expire`, the UTC day for the other jobs). A second run in the same window skips the tenants that already ran.
 - Retries: only transient database errors, `JOBS_RETRY_LIMIT` times. Then the job goes to the queue `<type>.dlq`. Watch the metrics `personallife.jobs.runs` (`job.outcome=deadletter`) and `personallife.jobs.runtime_errors`.
+- Start: if pg-boss cannot start because of a transient error (a lost connection), the runner starts again with a backoff, `JOBS_START_RETRY_LIMIT` times, and then every 5 minutes until it runs. At the limit, or after a permanent error (the runner then stays `failed`), the metric `personallife.jobs.start_exhausted` gives the alert. `/health/ready` reports the runner state as `degraded` and stays 200, because the API routes work without the jobs. The media worker stops its starts at the limit and exits with code 1, so Fly restarts it. `/health/live` does not check the runner.
 - Shutdown: on `SIGTERM` the runner waits `JOBS_SHUTDOWN_TIMEOUT_SECONDS` for the active jobs before Prisma disconnects.
 
 To trigger a job by hand, build the API and send the primary job. A running API worker does the work.

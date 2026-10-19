@@ -2,8 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ClientExportContext, ClientExportContributor } from '../clients/client-export';
 import type { ClientDataPurger, ClientPurgeResult } from '../clients/client-purge';
 import type { TenantTx } from '../tenancy/prisma.service';
-import { toSheetDto } from './sheet.mapper';
-import { SHEET_INCLUDE } from './workout-sheets.repository';
+import { SHEET_INCLUDE, toSheetDto } from './sheet.mapper';
 
 /** Placeholder name of a sheet of an anonymized client. A trainer can put the client name in a sheet name. */
 export const ANONYMIZED_SHEET_NAME = 'Ficha removida';

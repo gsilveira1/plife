@@ -3,16 +3,20 @@ import type { ClientModality, ClientStatus } from '@personallife/contracts';
 import { NotFoundError } from '../common/errors/domain-error';
 import type { Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
+import { findClientRefOrThrow } from './client-lookup';
+import type { ClientRef } from './client-lookup';
 import { CLIENT_INCLUDE } from './clients.mapper';
 import type { ClientRow } from './clients.mapper';
-import type { ClientCursor } from './cursor';
+import type { NameIdCursor } from '../common/pagination/keyset-cursor';
+
+export type { ClientRef } from './client-lookup';
 
 export interface ListClientsFilter {
   q?: string | undefined;
   status?: ClientStatus | undefined;
   modality?: ClientModality | undefined;
   trainerId?: string | undefined;
-  after?: ClientCursor | undefined;
+  after?: NameIdCursor | undefined;
   limit: number;
 }
 
@@ -31,6 +35,11 @@ export class ClientsRepository {
     const row = await this.findById(db, id);
     if (!row) throw new NotFoundError('Client not found');
     return row;
+  }
+
+  /** The id and the owner of a visible client (`findClientRefOrThrow`), for the injected callers. */
+  findRefOrThrow(db: TenantTx, id: string): Promise<ClientRef> {
+    return findClientRefOrThrow(db, id);
   }
 
   /** Page ordered by `name, id`. Returns `limit + 1` rows so the caller knows whether a next page exists. */

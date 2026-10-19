@@ -16,21 +16,19 @@ import type {
   TrainingSession,
 } from '@personallife/contracts';
 import { PolicyService } from '../authz/policies';
+import { tenantOf } from '../authz/principal';
 import type { LinkPrincipal, UserPrincipal } from '../authz/principal';
+import { findClientOrThrow } from '../clients/client-lookup';
 import { Clock } from '../common/clock';
 import { PlatformConfigService } from '../common/platform-config.service';
-import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  ValidationError,
-} from '../common/errors/domain-error';
+import { ConflictError, NotFoundError, ValidationError } from '../common/errors/domain-error';
+import { keysetPage } from '../common/pagination/keyset-cursor';
 import { Prisma } from '../generated/prisma/client';
-import type { Client } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
-import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
+import type { TenantPrisma } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
-import { decodeSessionCursor, encodeSessionCursor } from './domain/cursor';
+import type { SheetRow } from '../workout-sheets/sheet.mapper';
+import { SESSION_CURSOR } from './domain/cursor';
 import {
   daysBefore,
   INACTIVE_AFTER_DAYS,
@@ -44,10 +42,11 @@ import {
   assertSessionAllowed,
   modalityAt,
   nextWorkoutIdOf,
+  sessionFinishedAt,
   sheetAcceptsSessionAt,
+  workoutOfSheet,
 } from './domain/session-rules';
 import { SheetReadRepository } from './sheet-read.repository';
-import type { SheetRow } from './sheet-read.repository';
 import {
   SESSION_INCLUDE,
   SESSION_SUMMARY_INCLUDE,
@@ -70,6 +69,15 @@ interface StartCommand {
   recordedBy: SessionRecorder;
   recordedById: string;
   defaultMode: SessionMode;
+}
+
+/** The checked values of a new session (the output of `planSession`). */
+interface SessionPlan {
+  sheetId: string;
+  workoutId: string;
+  startedAt: Date;
+  finishedAt: Date | null;
+  mode: SessionMode;
 }
 
 /** Sessions and sets (RN21, RN22, RN25), the client history, the progress, and the trainer dashboard. */
@@ -194,8 +202,8 @@ export class TrainingLogsService {
     clientId: string,
     input: StartSessionRequest,
   ): Promise<StartResult> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const db = this.prisma.forTenant(tenantOf(user));
+    const client = await findClientOrThrow(db, clientId);
     // S8: a new session is a write on the client. Thus the write policy applies.
     this.policies.requireClientWrite(user, client);
     return this.startSession(db, {
@@ -212,8 +220,8 @@ export class TrainingLogsService {
     clientId: string,
     query: ListSessionsQuery,
   ): Promise<SessionPage> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const db = this.prisma.forTenant(tenantOf(user));
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const where: Prisma.TrainingSessionWhereInput = { clientId };
     if (query.sheetId) where.sheetId = query.sheetId;
@@ -232,8 +240,8 @@ export class TrainingLogsService {
     clientId: string,
     query: ProgressQuery,
   ): Promise<ProgressResponse> {
-    const db = this.prisma.forTenant(this.requireTenant(user));
-    const client = await this.requireClient(db, clientId);
+    const db = this.prisma.forTenant(tenantOf(user));
+    const client = await findClientOrThrow(db, clientId);
     this.policies.requireClientRead(user, client);
     const from = query.from ? new Date(query.from) : null;
     const to = query.to ? new Date(query.to) : null;
@@ -261,7 +269,7 @@ export class TrainingLogsService {
    * relation filters instead of `IN` lists, and a database limit on the list of inactive clients.
    */
   async dashboard(user: UserPrincipal): Promise<TrainerDashboard> {
-    const tenantId = this.requireTenant(user);
+    const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
     const now = this.clock.now();
     const trainerId = this.policies.has(user, 'client:read:tenant') ? null : user.userId;
@@ -337,14 +345,29 @@ export class TrainingLogsService {
   // Shared rules
   // ---------------------------------------------------------------------------
 
+  /** Idempotent start (RN25): a known session id returns the stored session; a race on the id too. */
   private async startSession(db: TenantPrisma, command: StartCommand): Promise<StartResult> {
-    const { clientId, input, recordedBy, recordedById } = command;
+    const { clientId, input } = command;
     const existing = await db.trainingSession.findUnique({
       where: { id: input.id },
       include: SESSION_INCLUDE,
     });
     if (existing) return { session: this.sessionOfClient(existing, clientId), created: false };
 
+    const plan = await this.planSession(db, command);
+    try {
+      return await this.insertSession(db, command, plan);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        return this.replayConcurrentStart(db, input.id, clientId);
+      }
+      throw error;
+    }
+  }
+
+  /** Checks the sheet, the workout, the modality (RN25), the sets, and the times of a new session. */
+  private async planSession(db: TenantPrisma, command: StartCommand): Promise<SessionPlan> {
+    const { clientId, input, recordedBy } = command;
     const sheet = await this.sheets.sheetById(db, input.sheetId);
     if (!sheet || sheet.clientId !== clientId) throw new NotFoundError('Sheet not found');
     const startedAt = new Date(input.startedAt);
@@ -354,75 +377,78 @@ export class TrainingLogsService {
         'SHEET_NOT_ACTIVE',
       );
     }
-    const workout = sheet.workouts.find((w) => w.id === input.workoutId);
-    if (!workout) {
-      throw new ValidationError('Workout does not belong to the sheet', [
-        { path: 'workoutId', message: 'Unknown workout for this sheet' },
-      ]);
-    }
+    const workout = workoutOfSheet(sheet, input.workoutId);
     const mode = input.mode ?? command.defaultMode;
-    const client = await this.requireClient(db, clientId);
+    const client = await findClientOrThrow(db, clientId);
     const history = await db.clientModalityChange.findMany({
       where: { clientId },
       select: { from: true, to: true, changedAt: true },
     });
     assertSessionAllowed(modalityAt(history, client.modality, startedAt), recordedBy, mode);
     this.assertSetsBelongToWorkout(sheet, workout.id, input.sets);
-    const finishedAt = input.finishedAt ? new Date(input.finishedAt) : null;
-    if (finishedAt && finishedAt.getTime() < startedAt.getTime()) {
-      throw new ValidationError('finishedAt is before startedAt', [
-        { path: 'finishedAt', message: 'Must be after startedAt' },
-      ]);
-    }
+    const finishedAt = sessionFinishedAt(input.finishedAt, startedAt);
+    return { sheetId: sheet.id, workoutId: workout.id, startedAt, finishedAt, mode };
+  }
 
-    try {
-      const row = await db.$transaction(async (tx) => {
-        await tx.trainingSession.create({
-          data: {
-            id: input.id,
-            tenantId: db.tenantId,
-            clientId,
-            sheetId: sheet.id,
-            workoutId: workout.id,
-            startedAt,
-            finishedAt,
-            perceivedEffort: input.perceivedEffort ?? null,
-            recordedBy,
-            recordedById,
-            mode,
-          },
-        });
-        if (input.sets.length > 0) {
-          await tx.setLog.createMany({
-            data: input.sets.map((set) => this.toSetRow(db.tenantId, input.id, set)),
-            skipDuplicates: true,
-          });
-        }
-        return tx.trainingSession.findUniqueOrThrow({
-          where: { id: input.id },
-          include: SESSION_INCLUDE,
-        });
+  /** Writes the session and its first sets in one transaction. */
+  private async insertSession(
+    db: TenantPrisma,
+    command: StartCommand,
+    plan: SessionPlan,
+  ): Promise<StartResult> {
+    const { clientId, input, recordedBy, recordedById } = command;
+    const row = await db.$transaction(async (tx) => {
+      await tx.trainingSession.create({
+        data: {
+          id: input.id,
+          tenantId: db.tenantId,
+          clientId,
+          sheetId: plan.sheetId,
+          workoutId: plan.workoutId,
+          startedAt: plan.startedAt,
+          finishedAt: plan.finishedAt,
+          perceivedEffort: input.perceivedEffort ?? null,
+          recordedBy,
+          recordedById,
+          mode: plan.mode,
+        },
       });
-      this.logger.info(
-        { tenantId: db.tenantId, sessionId: row.id, recordedBy, mode, sets: input.sets.length },
-        'training session started',
-      );
-      return { session: toSessionDto(row), created: true };
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        // A concurrent request with the same id won the race: the session exists now.
-        this.logger.warn(
-          { tenantId: db.tenantId, sessionId: input.id },
-          'session created concurrently',
-        );
-        const row = await db.trainingSession.findUniqueOrThrow({
-          where: { id: input.id },
-          include: SESSION_INCLUDE,
+      if (input.sets.length > 0) {
+        await tx.setLog.createMany({
+          data: input.sets.map((set) => this.toSetRow(db.tenantId, input.id, set)),
+          skipDuplicates: true,
         });
-        return { session: this.sessionOfClient(row, clientId), created: false };
       }
-      throw error;
-    }
+      return tx.trainingSession.findUniqueOrThrow({
+        where: { id: input.id },
+        include: SESSION_INCLUDE,
+      });
+    });
+    this.logger.info(
+      {
+        tenantId: db.tenantId,
+        sessionId: row.id,
+        recordedBy,
+        mode: plan.mode,
+        sets: input.sets.length,
+      },
+      'training session started',
+    );
+    return { session: toSessionDto(row), created: true };
+  }
+
+  /** A concurrent request with the same id won the race: the session exists now. */
+  private async replayConcurrentStart(
+    db: TenantPrisma,
+    sessionId: string,
+    clientId: string,
+  ): Promise<StartResult> {
+    this.logger.warn({ tenantId: db.tenantId, sessionId }, 'session created concurrently');
+    const row = await db.trainingSession.findUniqueOrThrow({
+      where: { id: sessionId },
+      include: SESSION_INCLUDE,
+    });
+    return { session: this.sessionOfClient(row, clientId), created: false };
   }
 
   /**
@@ -497,7 +523,7 @@ export class TrainingLogsService {
     where: Prisma.TrainingSessionWhereInput,
     query: CursorQuery,
   ): Promise<SessionPage> {
-    const cursor = query.cursor ? decodeSessionCursor(query.cursor) : null;
+    const cursor = query.cursor ? SESSION_CURSOR.decode(query.cursor) : null;
     const rows = await db.trainingSession.findMany({
       where: cursor
         ? {
@@ -516,15 +542,10 @@ export class TrainingLogsService {
       take: query.limit + 1,
       include: SESSION_INCLUDE,
     });
-    const items = rows.slice(0, query.limit);
-    const last = items[items.length - 1];
-    return {
-      items: items.map(toSessionDto),
-      nextCursor:
-        rows.length > query.limit && last
-          ? encodeSessionCursor({ startedAt: last.startedAt, id: last.id })
-          : null,
-    };
+    const page = keysetPage(rows, query.limit, (last) =>
+      SESSION_CURSOR.encode({ startedAt: last.startedAt, id: last.id }),
+    );
+    return { items: page.items.map(toSessionDto), nextCursor: page.nextCursor };
   }
 
   private sessionOfClient(row: SessionWithSets, clientId: string): TrainingSession {
@@ -565,16 +586,5 @@ export class TrainingLogsService {
       done: set.done,
       loggedAt: new Date(set.loggedAt),
     };
-  }
-
-  private requireTenant(user: UserPrincipal): string {
-    if (!user.tenantId) throw new ForbiddenError('No active tenant');
-    return user.tenantId;
-  }
-
-  private async requireClient(db: TenantTx, clientId: string): Promise<Client> {
-    const client = await db.client.findUnique({ where: { id: clientId } });
-    if (!client || client.deletedAt) throw new NotFoundError('Client not found');
-    return client;
   }
 }

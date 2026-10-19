@@ -7,16 +7,15 @@ import type {
   SkinfoldEvolutionPoint,
 } from '@personallife/contracts';
 import type { Assessment, PostureAssessment, SkinfoldAssessment } from '../generated/prisma/client';
+import type { ReadableObjects } from '../media/media.service';
 
 export type AssessmentRow = Assessment & {
   skinfold: SkinfoldAssessment | null;
   posture: PostureAssessment | null;
 };
 
-export interface SignedPhoto {
-  key: string;
-  url: string;
-}
+/** A posture row without photos. */
+export const NO_PHOTOS: ReadableObjects = { urls: [], unavailable: false };
 
 type DecimalLike = { toNumber(): number };
 
@@ -60,7 +59,8 @@ export function toSkinfoldDto(row: AssessmentRow): SkinfoldAssessmentDto {
   };
 }
 
-export function toPostureDto(row: AssessmentRow, photos: SignedPhoto[]): PostureAssessmentDto {
+/** `photos.unavailable` (P2-A8): the media is off, so the DTO has no URLs and `photosUnavailable`. */
+export function toPostureDto(row: AssessmentRow, photos: ReadableObjects): PostureAssessmentDto {
   const detail = row.posture;
   if (!detail) throw new Error(`Assessment ${row.id} has type POSTURE but no posture row`);
   return {
@@ -73,12 +73,16 @@ export function toPostureDto(row: AssessmentRow, photos: SignedPhoto[]): Posture
     createdAt: row.createdAt.toISOString(),
     checklistVersion: detail.checklistVersion,
     findings: FindingsSchema.parse(detail.findings),
-    photos,
+    photos: photos.urls,
+    ...(photos.unavailable ? { photosUnavailable: true } : {}),
   };
 }
 
 /** Maps a row with its detail to the `Assessment` discriminated union of the contracts. */
-export function toAssessmentDto(row: AssessmentRow, photos: SignedPhoto[] = []): AssessmentDto {
+export function toAssessmentDto(
+  row: AssessmentRow,
+  photos: ReadableObjects = NO_PHOTOS,
+): AssessmentDto {
   return row.type === 'SKINFOLD' ? toSkinfoldDto(row) : toPostureDto(row, photos);
 }
 

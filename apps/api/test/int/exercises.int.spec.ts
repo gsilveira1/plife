@@ -60,6 +60,7 @@ describe('exercise library (section 8.3)', () => {
       secondaryMuscles: ['SHOULDERS', 'LATS', 'CHEST'],
       tags: ['core_focus'],
       isUnilateral: false,
+      bodyPart: 'CORE',
       active: true,
     });
     expect(Number(wheel.met)).toBe(6);
@@ -94,7 +95,12 @@ describe('exercise library (section 8.3)', () => {
     const kettlebell = await db.owner.exercise.findUniqueOrThrow({
       where: { source_sourceId: { source: REPDB_SOURCE, sourceId: 'double-kettlebell-clean' } },
     });
-    expect(kettlebell).toMatchObject({ level: 'EXPERT', equipment: 'KETTLEBELLS' });
+    expect(kettlebell).toMatchObject({
+      level: 'EXPERT',
+      equipment: 'KETTLEBELLS',
+      bodyPart: 'SHOULDERS',
+    });
+    expect(clean.bodyPart).toBe('FULL_BODY');
   });
 
   it('lists the platform rows with a keyset page by name and id', async () => {
@@ -182,6 +188,138 @@ describe('exercise library (section 8.3)', () => {
     expect(byName.body.items.map((e: { id: string }) => e.id)).toEqual([row.id]);
     // The other tests count the platform rows.
     await db.owner.exercise.delete({ where: { id: row.id } });
+  });
+
+  it('patch 2: the migration installs unaccent and an IMMUTABLE f_unaccent that the API role can run', async () => {
+    const rows = await db.owner.$queryRaw<{ volatile: string; extension: string }[]>`
+      SELECT p.provolatile::text AS volatile, e.extname::text AS extension
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      CROSS JOIN pg_extension e
+      WHERE n.nspname = 'public' AND p.proname = 'f_unaccent' AND e.extname = 'unaccent'`;
+    expect(rows).toEqual([{ volatile: 'i', extension: 'unaccent' }]);
+    const grants = await db.owner.$queryRaw<{ app: boolean; admin: boolean; anyone: boolean }[]>`
+      SELECT has_function_privilege('personallife_app', 'public.f_unaccent(text)', 'EXECUTE') AS app,
+             has_function_privilege('personallife_admin', 'public.f_unaccent(text)', 'EXECUTE') AS admin,
+             EXISTS (
+               SELECT 1 FROM pg_proc p, aclexplode(p.proacl) a
+               WHERE p.proname = 'f_unaccent' AND a.grantee = 0
+             ) AS anyone`;
+    expect(grants).toEqual([{ app: true, admin: true, anyone: false }]);
+  });
+
+  it('patch 2: q ignores accents and case in name and nameEn, and keeps the keyset page', async () => {
+    const platform = await db.owner.exercise.create({
+      data: { tenantId: null, name: 'Flexão de braço (P2)', nameEn: 'Push-up Ünaccent' },
+    });
+    const own = await request(app.http)
+      .post('/v1/exercises')
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Supino com halteres (P2)' })
+      .expect(201);
+    const ids = async (q: string, token = trainer.accessToken) => {
+      const response = await request(app.http)
+        .get('/v1/exercises')
+        .query({ q })
+        .set(auth(token))
+        .expect(200);
+      return response.body.items.map((e: { id: string }) => e.id) as string[];
+    };
+    expect(await ids('flexao de braco')).toEqual([platform.id]);
+    expect(await ids('FLEXÃO')).toEqual([platform.id]);
+    expect(await ids('push-up unaccent')).toEqual([platform.id]);
+    expect(await ids('supíno com HALTERES')).toEqual([own.body.id]);
+    // The other tenant never finds the row of the trainer (RLS and the scope of the search query).
+    expect(await ids('supino com halteres', other.accessToken)).toEqual([]);
+    // `%` and `_` are literals, not wildcards.
+    expect(await ids('%')).toEqual([]);
+    expect(await ids('Flex_o')).toEqual([]);
+
+    // Keyset page over a search result: three rows, two pages, no duplicate.
+    const pageRows = await Promise.all(
+      ['Elevação lateral A (P2)', 'Elevação lateral B (P2)', 'Elevação lateral C (P2)'].map(
+        (name) => db.owner.exercise.create({ data: { tenantId: null, name } }),
+      ),
+    );
+    const first = await request(app.http)
+      .get('/v1/exercises')
+      .query({ q: 'elevacao lateral', limit: 2 })
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    const second = await request(app.http)
+      .get('/v1/exercises')
+      .query({ q: 'elevacao lateral', limit: 2, cursor: first.body.nextCursor })
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(second.body.nextCursor).toBeNull();
+    expect(
+      [...first.body.items, ...second.body.items].map((e: { name: string }) => e.name),
+    ).toEqual(['Elevação lateral A (P2)', 'Elevação lateral B (P2)', 'Elevação lateral C (P2)']);
+
+    // The other tests count the platform rows and the tenant rows.
+    await db.owner.exercise.deleteMany({
+      where: { id: { in: [platform.id, own.body.id, ...pageRows.map((row) => row.id)] } },
+    });
+  });
+
+  it('patch 2: filters by bodyPart, and the save keeps or clears the body part of a tenant row', async () => {
+    const core = await request(app.http)
+      .get('/v1/exercises')
+      .query({ bodyPart: 'CORE' })
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(core.body.items.map((e: { name: string }) => e.name)).toEqual([
+      'Abdominal com roda',
+      'Abdominal tradicional',
+    ]);
+    expect(core.body.items.every((e: { bodyPart: string }) => e.bodyPart === 'CORE')).toBe(true);
+    const coreSearch = await request(app.http)
+      .get('/v1/exercises')
+      .query({ bodyPart: 'CORE', q: 'roda' })
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(coreSearch.body.items.map((e: { name: string }) => e.name)).toEqual([
+      'Abdominal com roda',
+    ]);
+    const invalid = await request(app.http)
+      .get('/v1/exercises')
+      .query({ bodyPart: 'NECK' })
+      .set(auth(trainer.accessToken))
+      .expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_FAILED');
+
+    const created = await request(app.http)
+      .post('/v1/exercises')
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Crucifixo no cabo (P2)', bodyPart: 'CHEST' })
+      .expect(201);
+    expect(created.body.bodyPart).toBe('CHEST');
+    const id: string = created.body.id;
+    const chest = await request(app.http)
+      .get('/v1/exercises')
+      .query({ bodyPart: 'CHEST', scope: 'tenant' })
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(chest.body.items.map((e: { id: string }) => e.id)).toEqual([id]);
+    const kept = await request(app.http)
+      .put(`/v1/exercises/${id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Crucifixo no cabo alto (P2)' })
+      .expect(200);
+    expect(kept.body.bodyPart).toBe('CHEST');
+    const cleared = await request(app.http)
+      .put(`/v1/exercises/${id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Crucifixo no cabo alto (P2)', bodyPart: null })
+      .expect(200);
+    expect(cleared.body.bodyPart).toBeNull();
+    const refused = await request(app.http)
+      .put(`/v1/exercises/${id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Crucifixo no cabo alto (P2)', bodyPart: 'NECK' })
+      .expect(400);
+    expect(refused.body.code).toBe('VALIDATION_FAILED');
+    await db.owner.exercise.delete({ where: { id } });
   });
 
   it('tenant CRUD: create, read, update, scope filters, and the other tenant never sees the row', async () => {
@@ -283,6 +421,32 @@ describe('exercise library (section 8.3)', () => {
       .set(auth(trainer.accessToken))
       .expect(200);
     expect(platform.body.items[0].description).toMatch(/^Exercício de core/);
+  });
+
+  it('an update without active keeps an inactive tenant row inactive', async () => {
+    const created = await request(app.http)
+      .post('/v1/exercises')
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Prancha inativa' })
+      .expect(201);
+    await request(app.http)
+      .delete(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .expect(204);
+    const kept = await request(app.http)
+      .put(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Prancha inativa (nova)' })
+      .expect(200);
+    expect(kept.body.active).toBe(false);
+    const row = await db.owner.exercise.findUniqueOrThrow({ where: { id: created.body.id } });
+    expect(row.active).toBe(false);
+    const reactivated = await request(app.http)
+      .put(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Prancha inativa (nova)', active: true })
+      .expect(200);
+    expect(reactivated.body.active).toBe(true);
   });
 
   it('platform rows are read only for the tenant (403 points to the admin console)', async () => {

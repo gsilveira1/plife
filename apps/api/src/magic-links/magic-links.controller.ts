@@ -19,15 +19,11 @@ import {
 import type { LinkCreated } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
 import { SkipIdempotency } from '../common/decorators/skip-idempotency.decorator';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { LinkCreatedDto, ProblemDetailsDto } from '../common/response-dtos';
 import { SetPinDto } from './dto';
 import { MagicLinksService } from './magic-links.service';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 /** Trainer routes of the magic links (section 7.4). */
 @ApiTags('magic-links')

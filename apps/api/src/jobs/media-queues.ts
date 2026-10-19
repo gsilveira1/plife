@@ -1,5 +1,6 @@
 import type { PgBoss } from './boss';
 import type { RetryPolicy } from './boss';
+import { ensureEventQueues } from './event-queues';
 import { MEDIA_PROCESS_QUEUES } from './job-definitions';
 
 /**
@@ -42,15 +43,5 @@ export async function ensureMediaProcessQueues(
   retry: RetryPolicy,
   expireInSeconds: number = DEFAULT_MEDIA_PROCESS_EXPIRE_SECONDS,
 ): Promise<void> {
-  const { queue, deadLetter } = MEDIA_PROCESS_QUEUES;
-  if (!(await boss.getQueue(deadLetter))) await boss.createQueue(deadLetter);
-  if (await boss.getQueue(queue)) return;
-  await boss.createQueue(queue, {
-    policy: 'exclusive',
-    retryLimit: retry.retryLimit,
-    retryDelay: retry.retryDelaySeconds,
-    retryBackoff: true,
-    expireInSeconds,
-    deadLetter,
-  });
+  await ensureEventQueues(boss, MEDIA_PROCESS_QUEUES, retry, expireInSeconds);
 }

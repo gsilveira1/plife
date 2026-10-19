@@ -11,5 +11,7 @@ export * from './sheets.js';
 export * from './links.js';
 export * from './training-logs.js';
 export * from './admin.js';
+export * from './admin-jobs.js';
+export * from './service-plans.js';
 export * from './exercise-mapping.js';
 export * from './repdb-mapping.js';

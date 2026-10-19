@@ -9,7 +9,8 @@ import {
 } from '@nestjs/swagger';
 import type { AnamnesisTemplate, AnamnesisTemplateList } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import {
   AnamnesisTemplateDto,
   AnamnesisTemplateListDto,
@@ -17,11 +18,6 @@ import {
 } from '../common/response-dtos';
 import { AnamnesisTemplatesService } from './anamnesis-templates.service';
 import { SaveTemplateDto } from './dto';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 /** Anamnesis templates of the trainer area (section 7.4). */
 @ApiTags('anamnesis')

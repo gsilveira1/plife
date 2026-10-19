@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CursorQuery, isoDate, isoDateTime, page, uuid, Versioned } from './common.js';
 import { ClientModality, ClientStatus, Entitlement, Sex } from './enums.js';
+import { ClientServicePlan } from './service-plans.js';
 
 /** Six-digit PIN of the client (RN14). */
 export const Pin = z.string().regex(/^\d{6}$/, 'O PIN deve ter 6 dígitos');
@@ -143,5 +144,10 @@ export const ClientExport = z.object({
   assessments: z.array(z.unknown()),
   sheets: z.array(z.unknown()),
   sessions: z.array(z.unknown()),
+  /**
+   * Additive (patch 2, section 16.1): every plan period of the client, oldest first. The default keeps an
+   * export of an older API valid.
+   */
+  servicePlans: z.array(ClientServicePlan).default([]),
 });
 export type ClientExport = z.infer<typeof ClientExport>;

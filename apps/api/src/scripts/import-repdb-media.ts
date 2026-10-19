@@ -28,6 +28,9 @@ async function main(): Promise<number> {
   const { runRepdbMediaCli } = await import('../admin/repdb/repdb-media-cli.js');
 
   const config = loadConfig();
+  if (!config.MEDIA_ENABLED) {
+    throw new Error('MEDIA_ENABLED=false: the RepDB image import needs the media storage');
+  }
   const options = parseRepdbMediaEnv();
   const logger = createRootLogger(config.LOG_LEVEL).child({ module: 'repdb-media' });
   if (!config.DATABASE_URL_ADMIN) throw new Error('DATABASE_URL_ADMIN is not set');

@@ -51,6 +51,10 @@ export const core = {
     MFA_REQUIRED: 'Informe o código de verificação.',
     MFA_INVALID: 'Código de verificação inválido.',
     CREDENTIALS_INVALID: 'E-mail ou senha incorretos.',
+    REGISTRATION_TOKEN_INVALID:
+      'Este link de confirmação não vale mais. Faça o cadastro de novo para receber outro link.',
+    TERMS_VERSION_MISMATCH:
+      'Os termos de uso mudaram. Recarregue a página, leia a versão atual e tente de novo.',
     PIN_INVALID: 'PIN incorreto. Tentativas restantes: {remaining}.',
     PIN_INVALID_SHORT: 'PIN incorreto.',
     PIN_LOCKED: 'Muitas tentativas. Tente novamente em {minutes} min.',
@@ -61,11 +65,15 @@ export const core = {
     CONSENT_REQUIRED: 'Aceite os termos para continuar.',
     ANAMNESIS_ALREADY_SUBMITTED: 'Esta anamnese já foi enviada.',
     ANAMNESIS_EXPIRED: 'O prazo desta anamnese terminou. Peça um novo link ao seu personal.',
+    SERVICE_PLAN_IN_USE:
+      'Um cliente usa ou já usou este plano, por isso ele não pode ser excluído. Desative o plano.',
+    SERVICE_PLAN_INACTIVE: 'Este plano está inativo. Reative o plano ou escolha outro.',
     ENTITLEMENT_DISABLED: 'Este recurso não está liberado para este cliente.',
     PLAN_LIMIT_REACHED: 'Você atingiu o limite de clientes ativos do seu plano.',
     MEDIA_LIMIT_REACHED: 'Este exercício já tem 6 mídias. Remova uma para enviar outra.',
     STORAGE_QUOTA_EXCEEDED:
       'O armazenamento do seu plano está cheio. Remova mídias ou mude de plano para enviar mais.',
+    MEDIA_DISABLED: 'A mídia está desativada neste ambiente.',
     SHEET_NOT_ACTIVE: 'Esta ficha não está ativa.',
     SHEET_READ_ONLY: 'Esta ficha é somente leitura.',
     NO_ACTIVE_SHEET: 'Nenhuma ficha ativa.',
@@ -108,6 +116,8 @@ export const core = {
     history: 'Histórico',
     assessments: 'Avaliações',
     primary: 'Navegação principal',
+    more: 'Mais',
+    moreTitle: 'Mais áreas',
   },
   link: {
     pinTitle: 'Olá! Digite seu PIN',

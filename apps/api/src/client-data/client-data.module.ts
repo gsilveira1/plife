@@ -7,6 +7,8 @@ import { ClientExportRegistry } from '../clients/client-export';
 import { ClientPurgeRegistry } from '../clients/client-purge';
 import { ClientsModule } from '../clients/clients.module';
 import { MediaModule } from '../media/media.module';
+import { ServicePlansClientData } from '../service-plans/service-plans-client-data';
+import { ServicePlansRepository } from '../service-plans/service-plans.repository';
 import { TrainingLogsClientData } from '../training-logs/training-logs-client-data';
 import { WorkoutSheetsClientData } from '../workout-sheets/workout-sheets-client-data';
 
@@ -14,6 +16,9 @@ import { WorkoutSheetsClientData } from '../workout-sheets/workout-sheets-client
  * LGPD wiring (section 9, A1/S1). It registers one export contributor and one purger for each module that
  * owns data of a client. The clients module never imports the feature modules, and the feature modules
  * never import the clients module: this module is the only place that knows both sides.
+ * The service plans give an export contributor only: their rows hold no personal data, so they have no
+ * purger. This module provides `ServicePlansRepository` itself, so it does not mount the service plan
+ * routes.
  */
 @Module({
   imports: [ClientsModule, AnamnesisModule, MediaModule],
@@ -22,6 +27,8 @@ import { WorkoutSheetsClientData } from '../workout-sheets/workout-sheets-client
     AssessmentsClientData,
     WorkoutSheetsClientData,
     TrainingLogsClientData,
+    ServicePlansRepository,
+    ServicePlansClientData,
   ],
 })
 export class ClientDataModule implements OnModuleInit {
@@ -32,6 +39,7 @@ export class ClientDataModule implements OnModuleInit {
     private readonly assessments: AssessmentsClientData,
     private readonly sheets: WorkoutSheetsClientData,
     private readonly sessions: TrainingLogsClientData,
+    private readonly servicePlans: ServicePlansClientData,
   ) {}
 
   onModuleInit(): void {
@@ -39,5 +47,6 @@ export class ClientDataModule implements OnModuleInit {
       this.exports.register(module);
       this.purgers.register(module);
     }
+    this.exports.register(this.servicePlans);
   }
 }

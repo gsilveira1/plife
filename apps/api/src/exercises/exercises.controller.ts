@@ -21,15 +21,11 @@ import {
 } from '@nestjs/swagger';
 import type { Exercise, ExercisePage } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import { ExerciseDto, ExercisePageDto, ListExercisesQueryDto, SaveExerciseDto } from './dto';
 import { ExercisesService } from './exercises.service';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 /** Exercise library of the trainer area (section 7.1 `exercises`). */
 @ApiTags('exercises')

@@ -1,13 +1,18 @@
 import { createHash } from 'node:crypto';
+import { isUuid } from '../common/uuid';
 
 /** The schema of pg-boss. The migration `jobs-runner_pgboss_schema` creates it. */
 export const JOBS_SCHEMA = 'pgboss';
 
-/** The scheduled tenant jobs of finding A6. The API process runs them (`JOBS_ROLE` `api` or `all`). */
+/**
+ * The scheduled tenant jobs of finding A6. The API process runs them (`JOBS_ROLE` `api` or `all`).
+ * Patch 2 (S8): `registrations.purge` deletes the expired pending registrations (platform rows only).
+ */
 export const SCHEDULED_JOB_TYPES = [
   'anamnesis.expire',
   'clients.anonymize',
   'idempotency.purge',
+  'registrations.purge',
 ] as const;
 export type ScheduledJobType = (typeof SCHEDULED_JOB_TYPES)[number];
 
@@ -34,14 +39,21 @@ export function isMediaJobType(value: string): value is MediaJobType {
   return (MEDIA_JOB_TYPES as readonly string[]).includes(value);
 }
 
-/** The length of the window of a job type. One child job runs for each target in each window. */
-export type WindowPeriod = 'hour' | 'day';
+/**
+ * The length of the window of a job type. One child job runs for each target in each window.
+ * Patch 2 (section 16.5): `quarter-hour` is a window of 15 minutes, for `media.sweep-pending`.
+ */
+export type WindowPeriod = 'quarter-hour' | 'hour' | 'day';
+
+/** The length of a `quarter-hour` window, in minutes. */
+export const QUARTER_HOUR_MINUTES = 15;
 
 export const JOB_WINDOW: Record<JobType, WindowPeriod> = {
   'anamnesis.expire': 'hour',
   'clients.anonymize': 'day',
   'idempotency.purge': 'day',
-  'media.sweep-pending': 'hour',
+  'registrations.purge': 'day',
+  'media.sweep-pending': 'quarter-hour',
   'media.purge-raw': 'day',
   'media.purge-deleted': 'day',
 };
@@ -68,10 +80,17 @@ export const WINDOW_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
-/** The UTC window of `now`: `YYYYMMDDTHH` for an hour, `YYYYMMDD` for a day. */
+/**
+ * The UTC window of `now`: `YYYYMMDDTHHMM` for a quarter-hour (`MM` is the start minute of the window:
+ * 00, 15, 30, or 45), `YYYYMMDDTHH` for an hour, `YYYYMMDD` for a day.
+ */
 export function windowOf(period: WindowPeriod, now: Date): string {
   const day = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}`;
-  return period === 'hour' ? `${day}T${pad(now.getUTCHours())}` : day;
+  if (period === 'day') return day;
+  const hour = `${day}T${pad(now.getUTCHours())}`;
+  if (period === 'hour') return hour;
+  const start = Math.floor(now.getUTCMinutes() / QUARTER_HOUR_MINUTES) * QUARTER_HOUR_MINUTES;
+  return `${hour}${pad(start)}`;
 }
 
 /** The singleton key of a child job: `<type>:<tenantId>:<window>` (`platform` when there is no tenant). */
@@ -112,8 +131,6 @@ export function parsePrimaryData(data: unknown): PrimaryJobData | null {
   return typeof window === 'string' && WINDOW_PATTERN.test(window) ? { window } : null;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Parses the payload of a child job. Returns `null` when the payload is not valid. */
 export function parseTenantData(data: unknown): TenantJobData | null {
   if (data === null || typeof data !== 'object') return null;
@@ -122,7 +139,7 @@ export function parseTenantData(data: unknown): TenantJobData | null {
   const window = record['window'];
   if (typeof window !== 'string' || !WINDOW_PATTERN.test(window)) return null;
   if (tenantId === null) return { tenantId: null, window };
-  return typeof tenantId === 'string' && UUID.test(tenantId) ? { tenantId, window } : null;
+  return isUuid(tenantId) ? { tenantId, window } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -184,7 +201,67 @@ export function parseMediaProcessData(data: unknown): MediaProcessJobData | null
   const record = data as Record<string, unknown>;
   const mediaId = record['mediaId'];
   const tenantId = record['tenantId'];
-  if (typeof mediaId !== 'string' || !UUID.test(mediaId)) return null;
+  if (!isUuid(mediaId)) return null;
   if (tenantId === null) return { mediaId, tenantId: null };
-  return typeof tenantId === 'string' && UUID.test(tenantId) ? { mediaId, tenantId } : null;
+  return isUuid(tenantId) ? { mediaId, tenantId } : null;
+}
+
+// ---------------------------------------------------------------------------
+// Patch 2 (review S8, section 16.4): the auth e-mails. The API sends one job for each e-mail, and the job
+// runs in the API process (`JOBS_ROLE` `api` or `all`). The payload holds ids only: the job reads the
+// address from the database, and it makes the token itself, so that no token or address is in pgboss.job.
+// ---------------------------------------------------------------------------
+
+export const AUTH_MAIL_JOB = 'auth.mail';
+
+/** The queues of an event job (no cron, no fan-out): the same shape as the queues of `media.process`. */
+export type EventJobQueues = MediaProcessQueues;
+
+export const AUTH_MAIL_QUEUES: EventJobQueues = {
+  queue: AUTH_MAIL_JOB,
+  deadLetter: `${AUTH_MAIL_JOB}.dlq`,
+};
+
+/**
+ * PASSWORD_RESET: `subjectId` is a user id. The job makes a reset token and sends the reset link.
+ * REGISTER_CONFIRM: `subjectId` is a pending registration id. The job writes the token hash and sends the
+ * confirmation link. REGISTER_NOTICE: `subjectId` is a user id. Somebody tried to register the e-mail of
+ * the user; the e-mail tells the user and gives the reset link of the PWA.
+ */
+export const AUTH_MAIL_KINDS = ['PASSWORD_RESET', 'REGISTER_CONFIRM', 'REGISTER_NOTICE'] as const;
+export type AuthMailKind = (typeof AUTH_MAIL_KINDS)[number];
+
+export interface AuthMailJobData {
+  kind: AuthMailKind;
+  subjectId: string;
+}
+
+/**
+ * The window of `auth.mail`: at most one e-mail of each kind for each subject in 15 minutes. The label is
+ * `YYYYMMDDTHHMM` of the start of the window (UTC), the same as the `quarter-hour` window of the jobs.
+ */
+export const AUTH_MAIL_WINDOW: WindowPeriod = 'quarter-hour';
+
+/**
+ * The job id and the singleton key of one auth e-mail. The same kind for the same subject in the same window
+ * inserts nothing (atomic claim, CLAUDE.md 1.D). Thus, a burst of requests sends one e-mail.
+ */
+export function authMailJobKeys(
+  data: AuthMailJobData,
+  now: Date,
+): { id: string; singletonKey: string } {
+  const singletonKey = `${AUTH_MAIL_JOB}:${data.kind}:${data.subjectId}:${windowOf(AUTH_MAIL_WINDOW, now)}`;
+  return { id: jobIdOf(singletonKey), singletonKey };
+}
+
+/** Parses the payload of `auth.mail`. Returns `null` when the payload is not valid. */
+export function parseAuthMailData(data: unknown): AuthMailJobData | null {
+  if (data === null || typeof data !== 'object') return null;
+  const record = data as Record<string, unknown>;
+  const kind = record['kind'];
+  const subjectId = record['subjectId'];
+  if (typeof kind !== 'string' || !(AUTH_MAIL_KINDS as readonly string[]).includes(kind))
+    return null;
+  if (!isUuid(subjectId)) return null;
+  return { kind: kind as AuthMailKind, subjectId };
 }

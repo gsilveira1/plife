@@ -10,15 +10,55 @@ export const Email = z
 /** Password policy for admins and trainers. */
 export const Password = z.string().min(10, 'A senha deve ter pelo menos 10 caracteres').max(128);
 
+/**
+ * Patch 2, wave C (HITL decision 2026-10-18, not additive): the sign-up asks only for the name and the
+ * e-mail. The person chooses the password on the confirmation page (`ConfirmRegistrationRequest`).
+ * `acceptedTermsVersion` must be the current `PlatformConfig.termsVersion` (409 `TERMS_VERSION_MISMATCH`).
+ */
 export const RegisterTrainerRequest = z.object({
   name: z.string().trim().min(2).max(120),
   email: Email,
-  password: Password,
   /** Name of the tenant. Default: the name of the trainer (RN04). */
   tenantName: z.string().trim().min(2).max(120).optional(),
-  acceptedTermsVersion: z.string().min(1),
+  /** Not additive (P2-S6): at most 32 characters. */
+  acceptedTermsVersion: z.string().min(1).max(32),
 });
 export type RegisterTrainerRequest = z.infer<typeof RegisterTrainerRequest>;
+
+/**
+ * Patch 2 (review S8, architecture section 16.4): `POST /v1/auth/register` answers 202 with this body for a
+ * new e-mail and for a known e-mail, after the same fixed floor. A new e-mail gets a confirmation e-mail.
+ * A known e-mail gets a notice e-mail. The account exists only after the confirmation.
+ * Not additive: before patch 2 the route answered 201 with `TokenResponse` (HITL decision 2026-10-18).
+ */
+export const RegisterAccepted = z.object({ status: z.literal('CONFIRMATION_SENT') });
+export type RegisterAccepted = z.infer<typeof RegisterAccepted>;
+
+/** The confirmation token of the e-mail link: base64url of 32 bytes (43 characters). */
+export const RegistrationToken = z.string().min(16).max(256);
+
+/**
+ * Patch 2: `POST /v1/auth/register/confirm`. A valid token creates the tenant and the user, and the answer
+ * is `TokenResponse` with the refresh cookie (the old answer of the register). A used, expired, or unknown
+ * token gives 404 `REGISTRATION_TOKEN_INVALID`.
+ * Not additive (wave C, P2-S4): the body also has the password that the person chooses on the page.
+ */
+export const ConfirmRegistrationRequest = z.object({
+  token: RegistrationToken,
+  password: Password,
+});
+export type ConfirmRegistrationRequest = z.infer<typeof ConfirmRegistrationRequest>;
+
+/**
+ * Additive (wave C, P2-S4): `POST /v1/auth/register/preview`. The confirmation page shows the e-mail of
+ * the token before the person chooses the password. The route opens no session and changes nothing. A
+ * used, expired, or unknown token gives 404 `REGISTRATION_TOKEN_INVALID`.
+ */
+export const RegistrationPreviewRequest = z.object({ token: RegistrationToken });
+export type RegistrationPreviewRequest = z.infer<typeof RegistrationPreviewRequest>;
+
+export const RegistrationPreview = z.object({ email: z.string() });
+export type RegistrationPreview = z.infer<typeof RegistrationPreview>;
 
 export const LoginRequest = z.object({
   email: Email,

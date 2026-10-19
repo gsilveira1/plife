@@ -23,6 +23,7 @@ import { useSubmit } from '../auth/useSubmit.ts';
 import { platformMediaApi } from '../exercise-media/api.ts';
 import { MediaManager } from '../exercise-media/MediaManager.tsx';
 import type { FieldErrors } from '../auth/validation.ts';
+import { bodyPartOptions } from '../exercises/labels.ts';
 import { adminApi } from './api.ts';
 import { Checkbox, FormError, LoadError, Select, TextArea } from './fields.tsx';
 import { useFocusFirstInvalid } from '../../components/focus.ts';
@@ -36,6 +37,8 @@ interface ExerciseDraft {
   force: string;
   mechanic: string;
   equipment: string;
+  /** Patch 2: the body part. Empty = none (the request sends null). */
+  bodyPart: string;
   primaryMuscles: string[];
   secondaryMuscles: string[];
   instructions: string;
@@ -52,6 +55,7 @@ function toDraft(exercise: Exercise | null): ExerciseDraft {
     force: exercise?.force ?? '',
     mechanic: exercise?.mechanic ?? '',
     equipment: exercise?.equipment ?? '',
+    bodyPart: exercise?.bodyPart ?? '',
     primaryMuscles: exercise?.primaryMuscles ?? [],
     secondaryMuscles: exercise?.secondaryMuscles ?? [],
     instructions: exercise?.instructions.join('\n') ?? '',
@@ -71,6 +75,7 @@ export function parseExerciseDraft(
     force: draft.force || null,
     mechanic: draft.mechanic || null,
     equipment: draft.equipment || null,
+    bodyPart: draft.bodyPart || null,
     primaryMuscles: draft.primaryMuscles,
     secondaryMuscles: draft.secondaryMuscles,
     instructions: draft.instructions
@@ -212,6 +217,14 @@ function ExerciseModal({
             value={draft.equipment}
             onChange={(e) => patch({ equipment: e.target.value })}
           />
+          <Select
+            name="bodyPart"
+            label={t('adminConsole.exerciseBodyPart')}
+            options={bodyPartOptions()}
+            emptyLabel={t('adminConsole.noneOption')}
+            value={draft.bodyPart}
+            onChange={(e) => patch({ bodyPart: e.target.value })}
+          />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <MuscleSelect
@@ -273,7 +286,12 @@ export function LibraryPage() {
   const api = adminApi(container.http);
   const [q, setQ] = useState('');
   const [includeInactive, setIncludeInactive] = useState(false);
-  const [applied, setApplied] = useState<{ q?: string; includeInactive: string }>({
+  const [bodyPart, setBodyPart] = useState('');
+  const [applied, setApplied] = useState<{
+    q?: string;
+    includeInactive: string;
+    bodyPart?: string;
+  }>({
     includeInactive: 'false',
   });
   const [editing, setEditing] = useState<Exercise | null | 'new'>(null);
@@ -292,7 +310,11 @@ export function LibraryPage() {
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setApplied({ q: q.trim() || undefined, includeInactive: String(includeInactive) });
+    setApplied({
+      q: q.trim() || undefined,
+      includeInactive: String(includeInactive),
+      bodyPart: bodyPart || undefined,
+    });
   }
 
   async function runImport() {
@@ -342,7 +364,7 @@ export function LibraryPage() {
       <form
         onSubmit={search}
         noValidate
-        className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end"
+        className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end"
       >
         <Input
           name="q"
@@ -351,6 +373,14 @@ export function LibraryPage() {
           placeholder={t('adminConsole.searchPlaceholder')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
+        />
+        <Select
+          name="bodyPartFilter"
+          label={t('adminConsole.exerciseBodyPart')}
+          options={bodyPartOptions()}
+          emptyLabel={t('adminConsole.filterBodyPartAny')}
+          value={bodyPart}
+          onChange={(e) => setBodyPart(e.target.value)}
         />
         <Checkbox
           name="includeInactive"

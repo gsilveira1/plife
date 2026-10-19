@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppProviders } from '../../app/AppProviders.tsx';
 import { PersonalLifeDb } from '../../offline/db.ts';
 import { HttpError } from '../../services/http.ts';
 import { expectNoA11yViolations } from '../../test/axe.ts';
@@ -10,6 +11,7 @@ import { emptyBuilder } from './builder.ts';
 import { imageMedia, trainerMedia, variantUrl } from '../exercise-media/fixtures.ts';
 import { CLIENT_A, EX_ID, SHEET_ID, draftSheet, scriptedGet } from './fixtures.ts';
 import { sheetsRoutes } from './routes.tsx';
+import { SheetBuilder } from './SheetBuilder.tsx';
 
 let http: FakeHttp;
 
@@ -20,11 +22,14 @@ beforeEach(async () => {
 });
 
 describe('SheetBuilder (create)', () => {
-  it('builds a draft with two workouts, picks an exercise, and posts the normalized request', async () => {
-    http.post.mockResolvedValue(draftSheet);
-    const container = makeContainer(http);
-    const { container: dom, router } = renderRoutes(
-      container,
+  /**
+   * The steps of the create flow: two workouts, "Supino reto" with 8-12 repetitions in "Treino B",
+   * then "Treino A" moves after "Treino B". The flow test and the accessibility test both use it,
+   * so that each test does less work under a full CPU load.
+   */
+  async function buildTwoWorkoutDraft() {
+    const view = renderRoutes(
+      makeContainer(http),
       sheetsRoutes,
       `/sheets/new?clientId=${CLIENT_A}`,
     );
@@ -55,7 +60,12 @@ describe('SheetBuilder (create)', () => {
       'Treino B',
       'Treino A',
     ]);
-    await expectNoA11yViolations(dom);
+    return view;
+  }
+
+  it('builds a draft with two workouts, picks an exercise, and posts the normalized request', async () => {
+    http.post.mockResolvedValue(draftSheet);
+    const { router } = await buildTwoWorkoutDraft();
     await userEvent.click(screen.getByRole('button', { name: 'Salvar ficha' }));
     await waitFor(() => expect(http.post).toHaveBeenCalled());
     const [path, body] = http.post.mock.calls[0] as unknown as [string, { workouts: unknown[] }];
@@ -81,6 +91,12 @@ describe('SheetBuilder (create)', () => {
     });
     await waitFor(() => expect(router.state.location.pathname).toBe(`/sheets/${SHEET_ID}`));
     expect(await loadDraft(draftKey({ clientId: CLIENT_A }))).toBeNull();
+  });
+
+  it('has no accessibility violations with two workouts and an exercise in the draft', async () => {
+    const { container: dom } = await buildTwoWorkoutDraft();
+    await expectNoA11yViolations(dom);
+    expect(http.post).not.toHaveBeenCalled();
   });
 
   it('shows the local validation errors instead of calling the API', async () => {
@@ -112,6 +128,32 @@ describe('SheetBuilder (create)', () => {
     expect((await screen.findAllByDisplayValue('Rascunho local')).length).toBeGreaterThan(0);
     await userEvent.click(screen.getAllByRole('button', { name: 'Descartar rascunho' })[0]!);
     expect(await loadDraft(draftKey({ clientId: CLIENT_A }))).toBeNull();
+  });
+
+  it('does not write the draft again after a save when the builder stays on the screen', async () => {
+    // Regression: the autosave timer of the last edit survived the save. When the navigation took
+    // longer than the debounce, the timer wrote the saved sheet back as a draft after `clearDraft`.
+    http.post.mockResolvedValue(draftSheet);
+    const onSaved = vi.fn();
+    render(
+      <AppProviders container={makeContainer(http)}>
+        <SheetBuilder mode="create" clientId={CLIENT_A} onSaved={onSaved} />
+      </AppProviders>,
+    );
+    const key = draftKey({ clientId: CLIENT_A });
+    await userEvent.type(screen.getByLabelText(/Nome da ficha/), 'Hi');
+    // The first autosave proves that the builder read the stored draft and that autosave is on.
+    await waitFor(async () => expect((await loadDraft(key))?.state.name).toBe('Hi'), {
+      timeout: 3000,
+    });
+    // This edit starts a new debounce timer. The save occurs before the timer expires.
+    await userEvent.type(screen.getByLabelText(/Nome da ficha/), 'pertrofia');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar ficha' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(draftSheet));
+    expect(await loadDraft(key)).toBeNull();
+    // Wait for more than two debounce periods (400 ms each). No write can occur after the save.
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(await loadDraft(key)).toBeNull();
   });
 
   it('asks before it chooses the client when the URL has no clientId', async () => {

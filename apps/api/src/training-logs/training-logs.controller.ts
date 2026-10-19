@@ -27,7 +27,8 @@ import type {
 } from '@personallife/contracts';
 import type { Response } from 'express';
 import { RequirePermission } from '../authz/decorators';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import {
   ListSessionsQueryDto,
@@ -39,11 +40,6 @@ import {
   TrainingSessionDto,
 } from './dto';
 import { TrainingLogsService } from './training-logs.service';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 /** Trainer routes of the training logs (section 7.4, phases 4 and 5). */
 @ApiTags('training-logs')

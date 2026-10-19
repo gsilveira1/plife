@@ -52,3 +52,13 @@ export class ValidationError extends DomainError {
     super('VALIDATION_FAILED', 400, message, { errors });
   }
 }
+
+/**
+ * Patch 2: `MEDIA_ENABLED=false` (preview apps without S3 and without the media worker). The media routes
+ * and the storage port answer 503 `MEDIA_DISABLED`.
+ */
+export class MediaDisabledError extends DomainError {
+  constructor(message = 'Media is disabled in this environment') {
+    super('MEDIA_DISABLED', 503, message);
+  }
+}

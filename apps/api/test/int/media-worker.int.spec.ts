@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';
 import type { PgBoss } from '../../src/jobs/boss';
 import type { MediaJobsService as MediaJobsServiceType } from '../../src/jobs/media-jobs.service';
-import { mediaProcessJobKeys } from '../../src/jobs/job-definitions';
+import { mediaProcessJobKeys, windowOf } from '../../src/jobs/job-definitions';
 import { publicMediaKey, rawMediaKey } from '../../src/media/media-keys';
 import type { ObjectStoragePort as ObjectStoragePortType } from '../../src/media/object-storage.port';
 import type { MediaProcessService as MediaProcessServiceType } from '../../src/media/processing/media-process.service';
@@ -600,13 +600,16 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
 
   it('media.sweep-pending marks a PENDING item with no upload FAILED after the signed URL time (R-A3)', async () => {
     const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
-    // TTL 15 min + 5 min of grace < 25 min < MEDIA_PENDING_SWEEP_AFTER_MINUTES (60).
+    // Patch 2 defaults: TTL 15 min + 5 min of grace = MEDIA_PENDING_SWEEP_AFTER_MINUTES (20) < 25 min.
     const missingId = await upload(tenantB, 'image/png', samples.smallPng, {
       createdAt: minutesAgo(25),
       noObject: true,
     });
     const uploadedId = await upload(tenantB, 'image/png', samples.smallPng, {
       createdAt: minutesAgo(25),
+    });
+    const uploadingId = await upload(tenantB, 'image/png', samples.smallPng, {
+      createdAt: minutesAgo(18),
     });
     const youngId = await upload(tenantB, 'image/png', samples.smallPng, {
       createdAt: minutesAgo(10),
@@ -619,12 +622,33 @@ describe('media worker (patch 1, real sharp and ffmpeg)', () => {
     }, 'the item with no upload fails');
     expect(failed.failReason).toBe('UPLOAD_MISSING');
     expect(failed.processedAt).not.toBeNull();
-    // The upload of this item arrived: it waits for `complete` (or the later sweep).
-    expect((await mediaRow(uploadedId))!.status).toBe('PENDING');
-    // The signed URL of this item is still valid.
+    // The upload of this item arrived but no `complete` came: after 20 minutes the sweep processes it.
+    expect((await settled(uploadedId)).status).toBe('READY');
+    // The signed URL of these items is still valid (an upload can still run): the sweep leaves them alone.
+    expect((await mediaRow(uploadingId))!.status).toBe('PENDING');
     expect((await mediaRow(youngId))!.status).toBe('PENDING');
-    for (const id of [uploadedId, youngId]) {
+    for (const id of [uploadingId, youngId]) {
       await db.owner.exerciseMedia.update({ where: { id }, data: { deletedAt: new Date() } });
+    }
+  });
+
+  it('media.sweep-pending without a window uses the current 15-minute window (patch 2)', async () => {
+    const old = new Date(Date.now() - 2 * 3600 * 1000);
+    const pendingId = await upload(tenantA, 'image/png', samples.smallPng, { createdAt: old });
+    const before = windowOf('quarter-hour', new Date());
+    await jobs.trigger('media.sweep-pending');
+    expect((await settled(pendingId)).status).toBe('READY');
+    const after = windowOf('quarter-hour', new Date());
+    const result = await db.ownerPool.query<{ window: string }>(
+      `SELECT "data"->>'window' AS window FROM pgboss.job
+        WHERE "name" = 'media.sweep-pending.tenant' AND "data"->>'tenantId' = $1
+          AND "data"->>'window' NOT LIKE 'int-%'`,
+      [tenantA],
+    );
+    expect(result.rows.length).toBeGreaterThan(0);
+    for (const row of result.rows) {
+      expect(row.window).toMatch(/^\d{8}T\d{2}(00|15|30|45)$/);
+      expect([before, after]).toContain(row.window);
     }
   });
 

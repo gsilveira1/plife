@@ -1,5 +1,6 @@
 import {
   StoredMediaVariants,
+  compareMediaOrder,
   resolveExerciseMediaWithOwner,
   toMediaFailReason,
   toPublicVariants,
@@ -78,14 +79,10 @@ export interface OwnerLists {
   platform: ExerciseMedia[];
 }
 
-function byPosition(a: ExerciseMedia, b: ExerciseMedia): number {
-  return a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-}
-
 /** Splits the DTOs by owner (`tenantId` null = platform) and sorts each list by position. */
 export function splitByOwner(items: readonly ExerciseMedia[]): OwnerLists {
-  const tenant = items.filter((item) => item.tenantId !== null).sort(byPosition);
-  const platform = items.filter((item) => item.tenantId === null).sort(byPosition);
+  const tenant = items.filter((item) => item.tenantId !== null).sort(compareMediaOrder);
+  const platform = items.filter((item) => item.tenantId === null).sort(compareMediaOrder);
   return { tenant, platform };
 }
 

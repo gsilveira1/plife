@@ -21,7 +21,8 @@ import {
 } from '@nestjs/swagger';
 import type { Sheet, SheetPage, SheetWithExercises } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import {
   CreateSheetDto,
@@ -34,11 +35,6 @@ import {
   UpdateSheetDto,
 } from './dto';
 import { WorkoutSheetsService } from './workout-sheets.service';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 /** Workout sheets of the trainer area (section 7.4). */
 @ApiTags('sheets')

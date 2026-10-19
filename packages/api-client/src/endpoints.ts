@@ -53,6 +53,38 @@ const mfaEnable = route('auth', 'POST', '/v1/auth/mfa/enable', 'contracts');
 const passwordResetRequest = route('auth', 'POST', '/v1/auth/password-reset', 'contracts');
 const passwordResetConfirm = route('auth', 'POST', '/v1/auth/password-reset/confirm', 'contracts');
 const changePassword = route('auth', 'PUT', '/v1/auth/password', 'contracts');
+// Patch 2 (review S8, section 16.4): the account exists after the e-mail confirmation.
+const registerConfirm = route('auth', 'POST', '/v1/auth/register/confirm', 'contracts');
+// Patch 2, wave C (P2-S4, additive): the e-mail of an open sign-up, for the confirmation page.
+const registerPreview = route('auth', 'POST', '/v1/auth/register/preview', 'contracts');
+
+// Patch 2 (section 1.3): the read-only plan catalog of the platform, for a trainer.
+const platformPlans = route('platform', 'GET', '/v1/platform/plans', 'contracts');
+
+// Patch 2 (section 16.1): the service plans of the trainer and the plan of each client.
+const listServicePlans = route('service-plans', 'GET', '/v1/service-plans', 'contracts');
+const createServicePlan = route('service-plans', 'POST', '/v1/service-plans', 'contracts');
+const getServicePlan = route('service-plans', 'GET', '/v1/service-plans/:id', 'contracts');
+const updateServicePlan = route('service-plans', 'PATCH', '/v1/service-plans/:id', 'contracts');
+const deleteServicePlan = route('service-plans', 'DELETE', '/v1/service-plans/:id', 'contracts');
+const clientServicePlan = route(
+  'service-plans',
+  'GET',
+  '/v1/clients/:id/service-plan',
+  'contracts',
+);
+const assignClientServicePlan = route(
+  'service-plans',
+  'PUT',
+  '/v1/clients/:id/service-plan',
+  'contracts',
+);
+const endClientServicePlan = route(
+  'service-plans',
+  'DELETE',
+  '/v1/clients/:id/service-plan',
+  'contracts',
+);
 
 // clients
 const createClient = route('clients', 'POST', '/v1/clients');
@@ -188,6 +220,13 @@ const getConfig = route('admin', 'GET', '/v1/admin/config', 'contracts');
 const updateConfig = route('admin', 'PUT', '/v1/admin/config', 'contracts');
 const listUsers = route('admin', 'GET', '/v1/admin/users', 'contracts');
 const createUser = route('admin', 'POST', '/v1/admin/users', 'contracts');
+// Patch 2 (section 16.3): the pg-boss panel.
+const jobsOverview = route('admin', 'GET', '/v1/admin/jobs/overview', 'contracts');
+const listJobs = route('admin', 'GET', '/v1/admin/jobs', 'contracts');
+const runPrimaryJob = route('admin', 'POST', '/v1/admin/jobs/run', 'contracts');
+const getJob = route('admin', 'GET', '/v1/admin/jobs/:queue/:id', 'contracts');
+const retryJob = route('admin', 'POST', '/v1/admin/jobs/:queue/:id/retry', 'contracts');
+const cancelJob = route('admin', 'POST', '/v1/admin/jobs/:queue/:id/cancel', 'contracts');
 
 /**
  * Typed functions for every endpoint (section 7.4). Routes with `source: 'contracts'` exist
@@ -202,8 +241,10 @@ export function createApi(http: HttpClient) {
       logout: () => http.request('POST', logout.fill(), {}),
       mfaVerify: (body: In<typeof c.MfaVerifyRequest>) =>
         http.request('POST', mfaVerify.fill(), { body, schema: c.TokenResponse }),
+      // Patch 2 (S8, HITL decision 2026-10-18, not additive): 202 `RegisterAccepted`. The session comes
+      // from `registerConfirm`.
       register: (body: In<typeof c.RegisterTrainerRequest>) =>
-        http.request('POST', register.fill(), { body, schema: c.TokenResponse }),
+        http.request('POST', register.fill(), { body, schema: c.RegisterAccepted }),
       me: () => http.request('GET', me.fill(), { schema: c.AuthUser }),
       mfaSetup: () => http.request('POST', mfaSetup.fill(), { schema: c.MfaSetupResponse }),
       mfaEnable: (body: In<typeof c.MfaEnableRequest>) =>
@@ -214,6 +255,38 @@ export function createApi(http: HttpClient) {
         http.request('POST', passwordResetConfirm.fill(), { body }),
       changePassword: (body: In<typeof c.ChangePasswordRequest>) =>
         http.request('PUT', changePassword.fill(), { body }),
+      // Wave C (HITL decision, not additive): the body has the password that the person chooses.
+      registerConfirm: (body: In<typeof c.ConfirmRegistrationRequest>) =>
+        http.request('POST', registerConfirm.fill(), { body, schema: c.TokenResponse }),
+      registerPreview: (body: In<typeof c.RegistrationPreviewRequest>) =>
+        http.request('POST', registerPreview.fill(), { body, schema: c.RegistrationPreview }),
+    },
+    platform: {
+      plans: () => http.request('GET', platformPlans.fill(), { schema: c.PlatformPlanCatalog }),
+    },
+    servicePlans: {
+      list: (query: Q<c.ListServicePlansQuery> = {}) =>
+        http.request('GET', listServicePlans.fill(), { query, schema: c.ServicePlanPage }),
+      create: (body: In<typeof c.CreateServicePlanRequest>) =>
+        http.request('POST', createServicePlan.fill(), { body, schema: c.ServicePlan }),
+      get: (id: string) =>
+        http.request('GET', getServicePlan.fill({ id }), { schema: c.ServicePlan }),
+      update: (id: string, body: In<typeof c.UpdateServicePlanRequest>) =>
+        http.request('PATCH', updateServicePlan.fill({ id }), { body, schema: c.ServicePlan }),
+      delete: (id: string) => http.request('DELETE', deleteServicePlan.fill({ id }), {}),
+      ofClient: (clientId: string) =>
+        http.request('GET', clientServicePlan.fill({ id: clientId }), {
+          schema: c.ClientServicePlanHistory,
+        }),
+      assign: (clientId: string, body: In<typeof c.AssignClientServicePlanRequest>) =>
+        http.request('PUT', assignClientServicePlan.fill({ id: clientId }), {
+          body,
+          schema: c.ClientServicePlanHistory,
+        }),
+      end: (clientId: string) =>
+        http.request('DELETE', endClientServicePlan.fill({ id: clientId }), {
+          schema: c.ClientServicePlanHistory,
+        }),
     },
     clients: {
       create: (body: In<typeof c.CreateClientRequest>) =>
@@ -391,7 +464,7 @@ export function createApi(http: HttpClient) {
       updateTenantPlan: (tenantId: string, body: In<typeof c.UpdateTenantPlanRequest>) =>
         http.request('PUT', updateTenantPlan.fill({ id: tenantId }), {
           body,
-          schema: c.AdminTenant,
+          schema: c.AdminTenantDetail,
         }),
       updateLibraryExercise: (id: string, body: In<typeof c.SaveExerciseRequest>) =>
         http.request('PUT', updateLibraryExercise.fill({ id }), { body, schema: c.Exercise }),
@@ -426,12 +499,29 @@ export function createApi(http: HttpClient) {
       audit: (query: Q<c.ListAuditQuery> = {}) =>
         http.request('GET', audit.fill(), { query, schema: c.AuditPage }),
       config: () => http.request('GET', getConfig.fill(), { schema: c.PlatformConfig }),
-      updateConfig: (body: In<typeof c.PlatformConfig>) =>
+      updateConfig: (body: In<typeof c.UpdatePlatformConfigRequest>) =>
         http.request('PUT', updateConfig.fill(), { body, schema: c.PlatformConfig }),
       users: (query: Q<c.ListUsersQuery> = {}) =>
-        http.request('GET', listUsers.fill(), { query, schema: c.UserPage }),
+        http.request('GET', listUsers.fill(), { query, schema: c.AdminUserPage }),
       createUser: (body: In<typeof c.CreatePlatformUserRequest>) =>
-        http.request('POST', createUser.fill(), { body, schema: c.AdminUser }),
+        http.request('POST', createUser.fill(), { body, schema: c.AdminUserDetail }),
+      jobsOverview: () => http.request('GET', jobsOverview.fill(), { schema: c.AdminJobsOverview }),
+      jobs: (query: Q<c.ListAdminJobsQuery> = {}) =>
+        http.request('GET', listJobs.fill(), { query, schema: c.AdminJobPage }),
+      job: (queue: string, id: string) =>
+        http.request('GET', getJob.fill({ queue, id }), { schema: c.AdminJobDetail }),
+      retryJob: (queue: string, id: string, body: In<typeof c.AdminJobActionRequest>) =>
+        http.request('POST', retryJob.fill({ queue, id }), {
+          body,
+          schema: c.AdminJobActionResponse,
+        }),
+      cancelJob: (queue: string, id: string, body: In<typeof c.AdminJobActionRequest>) =>
+        http.request('POST', cancelJob.fill({ queue, id }), {
+          body,
+          schema: c.AdminJobActionResponse,
+        }),
+      runPrimaryJob: (body: In<typeof c.RunPrimaryJobRequest>) =>
+        http.request('POST', runPrimaryJob.fill(), { body, schema: c.RunPrimaryJobResponse }),
     },
   };
 }

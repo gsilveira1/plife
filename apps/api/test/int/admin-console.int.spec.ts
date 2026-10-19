@@ -3,6 +3,7 @@ import path from 'node:path';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer } from '@nestjs/core';
+import { DEFAULT_PLAN_PRICES } from '@personallife/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { Clock } from '../../src/common/clock';
@@ -14,6 +15,8 @@ import {
   registerTrainer,
 } from './harness';
 import type { TestApp, TestDatabase } from './harness';
+import { loginPlatform } from './platform-session';
+import type { PlatformSession } from './platform-session';
 
 const SAMPLE_EXERCISES = path.resolve(
   __dirname,
@@ -60,50 +63,8 @@ function adminRoutes(app: TestApp['app']): AdminRoute[] {
   return routes;
 }
 
-interface PlatformSession {
-  accessToken: string;
-  userId: string;
-  secret: string;
-}
-
-/** Logs a platform user in. The first login runs the MFA setup (403 MFA_REQUIRED), the next ones verify the code. */
-/** The API refuses a second use of one TOTP step (review S4). The second login moves to the next step. */
+/** The API refuses a second use of one TOTP step (review S4). `loginPlatform` moves to the next step. */
 const clock = new OffsetClock();
-
-async function loginPlatform(
-  http: TestApp['http'],
-  email: string,
-  password: string,
-  secret?: string,
-): Promise<PlatformSession> {
-  const login = await request(http).post('/v1/auth/login').send({ email, password });
-  if (login.status === 403) {
-    expect(login.body.code).toBe('MFA_REQUIRED');
-    const setup = await request(http)
-      .post('/v1/auth/mfa/setup')
-      .set('Authorization', `Bearer ${login.body.mfaToken}`)
-      .expect(200);
-    const enabled = await request(http)
-      .post('/v1/auth/mfa/enable')
-      .set('Authorization', `Bearer ${login.body.mfaToken}`)
-      .send({ code: await clock.totp(setup.body.secret) })
-      .expect(200);
-    return {
-      accessToken: enabled.body.accessToken,
-      userId: enabled.body.user.id,
-      secret: setup.body.secret,
-    };
-  }
-  expect(login.status).toBe(200);
-  expect(login.body.mfaRequired).toBe(true);
-  if (!secret) throw new Error('secret is required for a second login');
-  clock.nextTotpStep();
-  const verified = await request(http)
-    .post('/v1/auth/mfa/verify')
-    .send({ mfaToken: login.body.mfaToken, code: await clock.totp(secret) })
-    .expect(200);
-  return { accessToken: verified.body.accessToken, userId: verified.body.user.id, secret };
-}
 
 describe('admin console (section 7.4, RN05, RN37)', () => {
   let db: TestDatabase;
@@ -120,7 +81,7 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
       override: (builder) => builder.overrideProvider(Clock).useValue(clock),
     });
     const ctx = inject('pgTest');
-    admin = await loginPlatform(app.http, ctx.adminEmail, ctx.adminPassword);
+    admin = await loginPlatform(app.http, clock, ctx.adminEmail, ctx.adminPassword);
     const trainer = await registerTrainer(app.http, 'admin-console');
     trainerToken = trainer.accessToken;
     trainerUserId = trainer.userId;
@@ -293,7 +254,12 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
       .expect(201);
     expect(created.body.roleKeys).toEqual(['PLATFORM_SUPPORT']);
     expect(created.body.mfaEnabled).toBe(false);
-    const support = await loginPlatform(app.http, 'support-1@test.local', 'SupportPassword123!');
+    const support = await loginPlatform(
+      app.http,
+      clock,
+      'support-1@test.local',
+      'SupportPassword123!',
+    );
     await request(app.http).get('/v1/admin/tenants').set(asAdmin(support.accessToken)).expect(200);
     await request(app.http)
       .post(`/v1/admin/tenants/${tenantId}/access`)
@@ -321,6 +287,7 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
     // The support user logs in again with the code only (MFA is now enabled).
     const again = await loginPlatform(
       app.http,
+      clock,
       'support-1@test.local',
       'SupportPassword123!',
       support.secret,
@@ -354,12 +321,13 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
       .set(asAdmin())
       .send(next)
       .expect(200);
-    expect(updated.body).toEqual(next);
+    // Patch 2: a request without `planPrices` keeps the stored prices (the defaults here).
+    expect(updated.body).toEqual({ ...next, planPrices: DEFAULT_PLAN_PRICES });
     const read = await request(app.http).get('/v1/admin/config').set(asAdmin()).expect(200);
     expect(read.body.planLimits.FREE).toBe(2);
     expect((await dashboardOf()).body.planLimit).toBe(2);
     const row = await db.owner.platformConfig.findUniqueOrThrow({ where: { key: 'default' } });
-    expect(row.value).toEqual(next);
+    expect(row.value).toEqual({ ...next, planPrices: DEFAULT_PLAN_PRICES });
     const audit = await db.owner.auditLog.findFirst({ where: { action: 'admin.config.change' } });
     expect(audit?.actorId).toBe(admin.userId);
     expect(audit?.reason).toContain('"FREE":2');
@@ -438,6 +406,63 @@ describe('admin console (section 7.4, RN05, RN37)', () => {
     expect(list.body.items.map((e: { id: string }) => e.id)).toEqual([row.id]);
     // The other tests count the platform rows.
     await db.owner.exercise.delete({ where: { id: row.id } });
+  });
+
+  it('patch 2: the library search ignores accents, filters by bodyPart, and the save keeps or clears it', async () => {
+    const row = await db.owner.exercise.create({
+      data: { tenantId: null, name: 'Rosca martelo (P2)', nameEn: 'Hammer Curl Çq' },
+    });
+    // A tenant row with the same name never appears in the platform library.
+    const tenantRow = await db.owner.exercise.create({
+      data: { tenantId, name: 'Rosca martelo (P2) do tenant', bodyPart: 'UPPER_ARMS' },
+    });
+    const ids = async (query: Record<string, string>) => {
+      const response = await request(app.http)
+        .get('/v1/admin/exercise-library')
+        .query(query)
+        .set(asAdmin())
+        .expect(200);
+      return response.body.items.map((e: { id: string }) => e.id) as string[];
+    };
+    expect(await ids({ q: 'hammer curl cq' })).toEqual([row.id]);
+    expect(await ids({ q: 'RÔSCA MARTELO' })).toEqual([row.id]);
+    expect(await ids({ bodyPart: 'CORE' })).toHaveLength(2);
+
+    const saved = await request(app.http)
+      .put(`/v1/admin/exercise-library/${row.id}`)
+      .set(asAdmin())
+      .send({ name: 'Rosca martelo (P2)', bodyPart: 'UPPER_ARMS' })
+      .expect(200);
+    expect(saved.body.bodyPart).toBe('UPPER_ARMS');
+    expect(await ids({ bodyPart: 'UPPER_ARMS' })).toEqual([row.id]);
+    expect(await ids({ bodyPart: 'UPPER_ARMS', q: 'abdominal' })).toEqual([]);
+    const kept = await request(app.http)
+      .put(`/v1/admin/exercise-library/${row.id}`)
+      .set(asAdmin())
+      .send({ name: 'Rosca martelo (P2)' })
+      .expect(200);
+    expect(kept.body.bodyPart).toBe('UPPER_ARMS');
+    const cleared = await request(app.http)
+      .put(`/v1/admin/exercise-library/${row.id}`)
+      .set(asAdmin())
+      .send({ name: 'Rosca martelo (P2)', bodyPart: null })
+      .expect(200);
+    expect(cleared.body.bodyPart).toBeNull();
+    const created = await request(app.http)
+      .post('/v1/admin/exercise-library')
+      .set(asAdmin())
+      .send({ name: 'Panturrilha em pé (P2)', bodyPart: 'LOWER_LEGS' })
+      .expect(201);
+    expect(created.body.bodyPart).toBe('LOWER_LEGS');
+    await request(app.http)
+      .get('/v1/admin/exercise-library')
+      .query({ bodyPart: 'NECK' })
+      .set(asAdmin())
+      .expect(400);
+    // The other tests count the platform rows.
+    await db.owner.exercise.deleteMany({
+      where: { id: { in: [row.id, tenantRow.id, created.body.id] } },
+    });
   });
 
   it('edits the platform library and imports the RepDB sample file', async () => {

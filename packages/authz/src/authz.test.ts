@@ -38,6 +38,24 @@ describe('authz catalogue', () => {
     expect(SYSTEM_ROLES.PLATFORM_ADMIN.permissions).toContain('platform:exercise-library:manage');
   });
 
+  it('patch 2: gives the service plan permissions to TENANT_OWNER and TRAINER only', () => {
+    for (const permission of ['service-plan:read', 'service-plan:write'] as const) {
+      expect(isPermission(permission)).toBe(true);
+      expect(SYSTEM_ROLES.TENANT_OWNER.permissions).toContain(permission);
+      expect(SYSTEM_ROLES.TRAINER.permissions).toContain(permission);
+      expect(SYSTEM_ROLES.PLATFORM_ADMIN.permissions).not.toContain(permission);
+    }
+  });
+
+  it('patch 2: gives the pg-boss panel to PLATFORM_ADMIN only', () => {
+    for (const permission of ['platform:jobs:read', 'platform:jobs:manage'] as const) {
+      expect(SYSTEM_ROLES.PLATFORM_ADMIN.permissions).toContain(permission);
+      expect(SYSTEM_ROLES.PLATFORM_SUPPORT.permissions).not.toContain(permission);
+      expect(SYSTEM_ROLES.TENANT_OWNER.permissions).not.toContain(permission);
+      expect(SYSTEM_ROLES.TRAINER.permissions).not.toContain(permission);
+    }
+  });
+
   it('treats tenant scope as a superset of own scope', () => {
     expect(hasPermission(['client:read:tenant'], 'client:read:own')).toBe(true);
     expect(hasPermission(['client:read:own'], 'client:read:tenant')).toBe(false);

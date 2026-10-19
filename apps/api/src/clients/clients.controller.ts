@@ -22,7 +22,8 @@ import {
 } from '@nestjs/swagger';
 import type { Client, ClientExport, ClientPage, ModalityChange } from '@personallife/contracts';
 import { RequirePermission } from '../authz/decorators';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import { ClientsService } from './clients.service';
 import {
@@ -36,11 +37,6 @@ import {
   UpdateClientDto,
   UpdateEntitlementsDto,
 } from './dto';
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  if (request.principal?.kind !== 'user') throw new Error('User principal expected');
-  return request.principal;
-}
 
 /**
  * Trainer routes of the clients (section 7.4). `PUT /v1/clients/:id/pin` and `POST /v1/clients/:id/link`

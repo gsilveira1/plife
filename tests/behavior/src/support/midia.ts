@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { insertClient, query, trainerIds } from './db.js';
+import { registerAndConfirm } from './registration.js';
 import { insertSheetWith, stateOf } from './treinos.js';
 import { trainerCredentials, type ApiWorld } from './world.js';
 
@@ -79,19 +80,14 @@ export async function insertPlatformImage(exerciseId: string): Promise<string> {
 
 /** Registers a second trainer (another tenant) and returns the access token. */
 export async function registerOtherTrainer(world: ApiWorld): Promise<string> {
-  const response = await world.request(
-    'POST',
-    '/v1/auth/register',
+  const session = await registerAndConfirm(
+    world,
     {
       name: 'Outro treinador BDD',
       email: `outro-treinador-${Date.now()}-${randomUUID().slice(0, 8)}@personallife.test`,
-      password: 'Outro-treinador-senha-1',
       acceptedTermsVersion: process.env.BDD_TERMS_VERSION ?? '2026-10',
     },
-    { auth: false },
+    'Outro-treinador-senha-1',
   );
-  if (response.status !== 201) {
-    throw new Error(`register answered ${response.status}: ${JSON.stringify(response.body)}`);
-  }
-  return (response.body as { accessToken: string }).accessToken;
+  return session.accessToken;
 }

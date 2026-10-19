@@ -1,0 +1,63 @@
+# Mailpit on Fly.io (architecture section 16.4, HITL decision 2026-10-18). It receives the auth e-mails of
+# the API (sign-up confirmation, sign-up notice, password reset) in production until a real e-mail provider
+# exists. Then the relay of Mailpit sends the e-mails to the provider (MP_SMTP_RELAY_*), with no code change.
+#
+# Private network only: no [http_service] and no [[services]], so the app gets no public IP.
+#   SMTP  personallife-mailpit.internal:1025, with SMTP auth (MP_SMTP_AUTH). The API sends the credentials
+#         in MAIL_SMTP_URL, a secret of the API app: smtp://<user>:<password>@personallife-mailpit.internal:1025
+#   UI    port 8025, with basic auth (MP_UI_AUTH). Open it with `flyctl proxy 8025:8025 --app personallife-mailpit`.
+#
+# Patch 2, wave C (P2-S5): the image (mailpit/Dockerfile) runs require-auth.sh first. The container does not
+# start when MP_UI_AUTH or MP_SMTP_AUTH is missing or has a short password.
+#
+# Create the app, the volume, and the secrets first (infra/fly/README.md, section 9). Deploy from the
+# repository root:
+#   flyctl deploy . --config infra/fly/fly.mailpit.toml --dockerfile infra/fly/mailpit/Dockerfile --ha=false
+#
+# Secrets (flyctl secrets set -a personallife-mailpit ...):
+#   MP_UI_AUTH     `<user>:<password>` of the web UI and the API of Mailpit (basic auth).
+#   MP_SMTP_AUTH   `<user>:<password>` of the SMTP server. The same pair is in MAIL_SMTP_URL of the API.
+#   Later, for a real provider: MP_SMTP_RELAY_HOST, MP_SMTP_RELAY_PORT, MP_SMTP_RELAY_USERNAME,
+#   MP_SMTP_RELAY_PASSWORD (see the README).
+
+app = "personallife-mailpit"
+primary_region = "gru"
+kill_signal = "SIGTERM"
+kill_timeout = "10s"
+
+[build]
+  dockerfile = "infra/fly/mailpit/Dockerfile"
+
+[env]
+  # Fly private networking is IPv6: listen on all the IPv6 and IPv4 addresses.
+  MP_SMTP_BIND_ADDR = "[::]:1025"
+  MP_UI_BIND_ADDR = "[::]:8025"
+  # The messages stay on the volume after a restart.
+  MP_DATABASE = "/data/mailpit.db"
+  # LGPD (HITL decision 2026-10-18): the messages hold e-mail addresses and links. Keep them for one day
+  # and at most 5000 messages.
+  MP_MAX_AGE = "1d"
+  MP_MAX_MESSAGES = "5000"
+  # The UI shows no remote images and does not check the links of the messages on the internet.
+  MP_BLOCK_REMOTE_CSS_AND_FONTS = "true"
+  MP_DISABLE_VERSION_CHECK = "true"
+  # P2-S5: SMTP auth with no TLS. Only the private network (WireGuard, encrypted) reaches port 1025.
+  MP_SMTP_AUTH_ALLOW_INSECURE = "true"
+  TZ = "UTC"
+
+[mounts]
+  source = "personallife_mailpit_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[checks]
+  [checks.smtp]
+    type = "tcp"
+    port = 1025
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

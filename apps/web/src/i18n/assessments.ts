@@ -106,6 +106,8 @@ export const assessments = {
       photoType: 'Use uma imagem JPEG, PNG ou WebP.',
       photosTitle: 'Fotos',
       noPhotos: 'Sem fotos.',
+      /** P2-A8: the media is off in this environment (preview apps). */
+      photosUnavailable: 'Foto indisponível neste ambiente.',
       findingsTitle: 'Achados',
       noFindings: 'Nenhum desvio registrado.',
       submit: 'Registrar avaliação',

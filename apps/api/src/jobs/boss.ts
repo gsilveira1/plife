@@ -2,7 +2,8 @@ import { PgBoss } from 'pg-boss';
 import type { Queue } from 'pg-boss';
 import type { JobType } from './job-definitions';
 import { JOBS_SCHEMA, MEDIA_PROCESS_QUEUES, queueNames } from './job-definitions';
-import { ensureMediaProcessQueues, mediaProcessExpireSeconds } from './media-queues';
+import { configureEventQueues } from './event-queues';
+import { mediaProcessExpireSeconds } from './media-queues';
 
 export { PgBoss };
 
@@ -67,26 +68,20 @@ export async function ensureQueues(boss: PgBoss, type: JobType, retry: RetryPoli
 export const DEFAULT_MEDIA_RETRY: RetryPolicy = { retryLimit: 3, retryDelaySeconds: 30 };
 
 /**
- * Patch 1: the media worker owns the options of `media.process`. `ensureMediaProcessQueues` (shared with the
- * API sender) creates the queues when they do not exist (policy `exclusive`, singleton key
- * `media.process:<mediaId>`: one live job for each item). Then the worker applies its current retry options,
- * because a queue that the API or the install step created keeps the options of that moment.
- * pg-boss cannot change the policy of an existing queue; `updateQueue` changes only these options.
- * The expiry follows `MEDIA_PROCESS_TIMEOUT_SECONDS` (R-A9).
+ * Patch 1: the media worker owns the options of `media.process`. `configureEventQueues` creates the queues
+ * when they do not exist (policy `exclusive`, singleton key `media.process:<mediaId>`: one live job for each
+ * item). Then the worker applies its current retry options, because a queue that the API or the install
+ * step created keeps the options of that moment. The expiry follows `MEDIA_PROCESS_TIMEOUT_SECONDS` (R-A9).
  */
 export async function configureMediaProcessQueue(
   boss: PgBoss,
   retry: RetryPolicy,
   processTimeoutSeconds: number,
 ): Promise<void> {
-  const expireInSeconds = mediaProcessExpireSeconds(processTimeoutSeconds);
-  await ensureMediaProcessQueues(boss, retry, expireInSeconds);
-  const { queue, deadLetter } = MEDIA_PROCESS_QUEUES;
-  await boss.updateQueue(queue, {
-    retryLimit: retry.retryLimit,
-    retryDelay: retry.retryDelaySeconds,
-    retryBackoff: true,
-    expireInSeconds,
-    deadLetter,
-  });
+  await configureEventQueues(
+    boss,
+    MEDIA_PROCESS_QUEUES,
+    retry,
+    mediaProcessExpireSeconds(processTimeoutSeconds),
+  );
 }

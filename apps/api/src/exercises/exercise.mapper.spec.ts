@@ -2,7 +2,12 @@ import { Exercise as ExerciseDto, SaveExerciseRequest } from '@personallife/cont
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '../generated/prisma/client';
 import type { Exercise } from '../generated/prisma/client';
-import { optionalExerciseFields, toExerciseDto, toSheetExerciseDto } from './exercise.mapper';
+import {
+  optionalExerciseFields,
+  savedExerciseFields,
+  toExerciseDto,
+  toSheetExerciseDto,
+} from './exercise.mapper';
 
 const NOW = new Date('2026-10-18T10:00:00.000Z');
 
@@ -25,6 +30,7 @@ const row: Exercise = {
   tags: ['knee_safe'],
   met: new Prisma.Decimal('3.50'),
   isUnilateral: true,
+  bodyPart: 'BACK',
   source: 'repdb-free',
   sourceId: 'one-arm-dumbbell-row',
   active: true,
@@ -42,6 +48,7 @@ describe('exercise mapper (patch 1 fields)', () => {
       tags: ['knee_safe'],
       met: 3.5,
       isUnilateral: true,
+      bodyPart: 'BACK',
       force: 'DYNAMIC',
     });
     expect(ExerciseDto.parse(dto)).toEqual(dto);
@@ -76,5 +83,31 @@ describe('exercise mapper (patch 1 fields)', () => {
     expect(save({ description: null })).toEqual({ description: null });
     expect(save({ description: '   ' })).toEqual({ description: null });
     expect(toExerciseDto({ ...row, description: null }).description).toBeNull();
+  });
+
+  it('writes the body part only when the request sends it; null clears it (patch 2)', () => {
+    const save = (body: object) =>
+      optionalExerciseFields(SaveExerciseRequest.parse({ name: 'Remada', ...body }));
+    expect(save({})).not.toHaveProperty('bodyPart');
+    expect(save({ bodyPart: 'BACK' })).toEqual({ bodyPart: 'BACK' });
+    expect(save({ bodyPart: null })).toEqual({ bodyPart: null });
+    expect(SaveExerciseRequest.safeParse({ name: 'Remada', bodyPart: 'NECK' }).success).toBe(false);
+  });
+});
+
+describe('savedExerciseFields (finding R-A12)', () => {
+  it('maps the absent optional enums to null and leaves out the fields that the request does not send', () => {
+    const fields = savedExerciseFields(SaveExerciseRequest.parse({ name: 'Remada' }));
+    expect(fields).toMatchObject({
+      name: 'Remada',
+      category: null,
+      level: null,
+      force: null,
+      mechanic: null,
+      equipment: null,
+      mediaUrl: null,
+    });
+    expect(fields).not.toHaveProperty('active');
+    expect(fields).not.toHaveProperty('description');
   });
 });

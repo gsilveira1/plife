@@ -46,6 +46,8 @@ jobs:
             --env OTEL_RESOURCE_ATTRIBUTES=deployment.environment=staging \
             --env "PUBLIC_WEB_URL=${{ vars.STAGING_WEB_URL }}" \
             --env "CORS_ALLOWED_ORIGINS=${{ vars.STAGING_WEB_URL }}"
+          # P2-S5: MAIL_SMTP_URL (with the SMTP credentials of personallife-mailpit-staging) is a Fly secret
+          # of personallife-api-staging (infra/fly/README.md, section 2).
       - name: Deploy the web
         if: steps.fly.outputs.enabled == 'true'
         env:

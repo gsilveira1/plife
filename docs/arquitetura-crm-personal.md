@@ -1,6 +1,8 @@
 # PersonalLife: Arquitetura de Software
 
-CRM para personal trainers · Versão 1.3 · 18/10/2026 · Status: arquitetura aprovada; patch 1 aprovada
+CRM para personal trainers · Versão 1.4 · 18/10/2026 · Status: arquitetura aprovada; patch 1 aprovada; patch 2 aprovada
+
+Mudanças da 1.4 (patch 2, seção 16): planos de serviço do treinador para os clientes (seção 16.1); preços dos planos da plataforma editáveis pelo admin (seções 1.3 e 16.2); painel de jobs no console admin (seção 16.3); cadastro com confirmação por e-mail e envio de e-mails por SMTP (seção 16.4); `body_part` da RepDB guardado e `goals` descartado (seção 8.3); domínio definido: `personallife.com.br` (seção 14).
 
 Mudanças da 1.3: biblioteca padrão de exercícios trocada pela RepDB, traduzida por nós para o português, com imagens em todos os exercícios (seção 8.3); item 29 resolvido.
 
@@ -102,7 +104,7 @@ Aplicativo para personal trainers gerenciarem seus clientes (alunos) e os treino
 ### 1.3 Modelo de negócio
 
 - **Assinatura mensal por treinador** (por tenant), com plano grátis limitado e planos pagos por faixa de clientes ativos.
-- Planos com limites aprovados (preços a definir depois):
+- Planos com limites aprovados. Os preços mensais ficam na configuração da plataforma e só o admin os edita (RN43); os valores ainda serão definidos:
 
 | Plano | Clientes ativos | Observação |
 |---|---|---|
@@ -113,6 +115,7 @@ Aplicativo para personal trainers gerenciarem seus clientes (alunos) e os treino
 
 - RN36. Ao atingir o limite do plano, o treinador não consegue **ativar** novos clientes, mas nada é bloqueado para os clientes que já estão ativos; inativar um cliente libera a vaga.
 - RN37. Os limites ficam em configuração da plataforma, editável pelo admin, e não no código, para ajustar sem deploy.
+- RN43. Os preços mensais dos planos (em centavos, BRL) ficam na configuração da plataforma, junto dos limites. Só o admin da plataforma edita os preços; o treinador só os vê. Preço vazio = ainda não definido.
 - A cobrança em si (gateway, Pix, cartão) fica para depois do MVP; no MVP o admin muda o plano do tenant manualmente.
 
 ### 1.2 Regras de código
@@ -390,7 +393,7 @@ GET    /v1/admin/audit?tenantId=                 platform:audit:read
 - Implementação própria com `@nestjs/passport`. Alternativa gerenciada (Auth0, Clerk, Firebase Auth) economiza tempo, mas adiciona custo por usuário e dependência externa.
 
 **Link mágico (token + PIN)**
-- URL `https://app.personallife.com.br/l/<token>` (domínio a confirmar), token aleatório de **pelo menos 128 bits** (32 bytes base64url, `crypto.randomBytes`). O banco guarda só o **hash SHA-256**.
+- URL `https://app.personallife.com.br/l/<token>` (domínio definido em 18/10/2026), token aleatório de **pelo menos 128 bits** (32 bytes base64url, `crypto.randomBytes`). O banco guarda só o **hash SHA-256**.
 - O **PIN** de 6 dígitos é do cliente, guardado com **argon2id**. Sozinho, nenhum dos dois dá acesso: vazar o link (ex.: print do WhatsApp) não basta, e o PIN sem o link não serve para nada.
 - `POST /v1/link/unlock` valida token + PIN e devolve uma **sessão do link**: JWT de 30 dias com `linkId`, `linkVersion`, `tenantId`, `clientId`, `scopes`. A cada requisição o guard confere se o link continua válido e na mesma versão, então revogar ou trocar o PIN derruba as sessões na hora.
 - Bloqueio após 5 tentativas erradas por cliente (RN15), rate limit por IP, atraso progressivo e evento de telemetria/alerta em picos de falha.
@@ -801,7 +804,7 @@ Perda aceita: cerca de 230 exercícios a menos que a base anterior. Os que fizer
 **Importação**
 - Script de seed (`prisma/seeds/exercises-repdb.ts`) lê o `exercises.json` de um **commit fixado**, mapeia os campos para `Exercise` (`tenantId = null`, `source = "repdb-free"`, `sourceId` = id da RepDB) e faz *upsert* por `(source, sourceId)`, para reimportar versões novas sem duplicar. As imagens viram `ExerciseMedia` da plataforma no mesmo passo (seção 15.2.1).
 - **Tradução para português**: nome, descrição, instruções e dicas, a partir do inglês, por tradução automática com revisão de um profissional de educação física no console admin. A tradução fica só no nosso banco; não pode ser publicada como dataset (termo 3 da licença). O nome em inglês fica guardado (`nameEn`) e entra na busca, porque muitos treinadores usam os nomes em inglês.
-- Mapeamento de campos: `difficulty` → `level`, `force_type` → `force`, `mechanic`, `category`, `equipment` (ausente = peso do corpo), `body_part`, `primary_muscles`/`secondary_muscles`, `tips`, `goals`, `tags`, `met`, `is_unilateral`. Grupos musculares e equipamentos são normalizados para listas fixas em português (enums no `packages/contracts`), usadas nos filtros.
+- Mapeamento de campos: `difficulty` → `level`, `force_type` → `force`, `mechanic`, `category`, `equipment` (ausente = peso do corpo), `body_part` → `bodyPart` (lista fixa `BodyPart`, também usada como filtro), `primary_muscles`/`secondary_muscles`, `tips`, `tags`, `met`, `is_unilateral`. `goals` e `variation_group` não são guardados (decisão de 18/10/2026, patch 2). Grupos musculares e equipamentos são normalizados para listas fixas em português (enums no `packages/contracts`), usadas nos filtros.
 - Exercícios com imagem compartilhada (variações quase iguais) continuam como exercícios separados, cada um com sua `ExerciseMedia` apontando para o mesmo arquivo.
 - O admin pode editar ou desativar exercícios da base padrão no console; cada tenant pode criar os seus.
 - A página "Sobre" do app traz o crédito obrigatório **"Exercise data by RepDB (repdb.co)"**, com link.
@@ -1042,8 +1045,8 @@ Telemetria, RBAC, multi-tenancy e a esteira entram na fase 0 de propósito: são
 25. Limites de clientes ativos por plano: FREE 5, START 20, PRO 60, STUDIO sem limite (seção 1.3).
 
 **Adiados para depois do MVP (não bloqueiam a implementação)**
-- Domínio do PersonalLife (o documento usa `personallife.com.br` como exemplo).
-- Preços de cada plano (seção 1.3).
+- Valores dos preços de cada plano (seção 1.3). Desde a patch 2 o admin os edita no console (RN43).
+- Provedor real de e-mail. Até lá, o Mailpit recebe os e-mails em produção (seção 16.4).
 
 **Propostas da patch 1, confirmadas pelo usuário em 18/10/2026**
 26. Mídia do treinador substitui a da plataforma para os clientes dele, sem misturar (RN38).
@@ -1053,6 +1056,16 @@ Telemetria, RBAC, multi-tenancy e a esteira entram na fase 0 de propósito: são
 **Decidido em 18/10/2026**: mídia padrão da plataforma vem da RepDB, edição gratuita, com crédito "Exercise data by RepDB (repdb.co)" (seção 15.2.1). As imagens da free-exercise-db continuam fora.
 
 29. Biblioteca padrão passa a ser **só a RepDB**, traduzida para o português, no lugar da base anterior (decidido em 18/10/2026; seção 8.3).
+
+**Decidido em 18/10/2026 (patch 2, seção 16)**
+30. Domínio do PersonalLife: `personallife.com.br`. Web e API em `app.personallife.com.br`; CDN de mídia em `media.personallife.com.br`.
+31. Da RepDB, guardar `body_part`; não guardar `goals` (seção 8.3).
+32. Cadastro de treinador sempre responde 202 e exige confirmação por e-mail; o dono de um e-mail já cadastrado recebe um aviso (achado S8 da revisão).
+33. E-mails por SMTP. Mailpit em desenvolvimento, testes e produção, até existir um provedor real; depois, o Mailpit repassa ao provedor.
+34. Preços dos planos da plataforma editáveis só pelo admin (RN43).
+35. Planos de serviço do treinador, ligados a cada cliente, sem cobrança (seção 16.1).
+36. Painel de jobs (pg-boss) no console admin, só para `PLATFORM_ADMIN` (seção 16.3).
+37. Apps de preview sem mídia (`MEDIA_ENABLED=false`); varredura de mídia pendente a cada 15 minutos; busca de exercícios sem diferença de acentos.
 
 ## 15. Patch 1: mídia explicativa dos exercícios
 
@@ -1240,3 +1253,69 @@ O módulo `media` (seção 7.1) passa a cuidar de URLs pré-assinadas, buckets, 
 | 5 | Mídia na biblioteca padrão pelo console admin e importação da RepDB, com crédito na página "Sobre" (seção 15.2.1) |
 
 Depende das fases 3 (fichas) e 4 (página do cliente) do roteiro.
+
+## 16. Patch 2: planos de serviço, e-mail e operação
+
+Segunda mudança sobre a v1.0 (versão 1.4 do documento, release `v0.3.0`). Escopo aprovado pelo usuário em 18/10/2026 (seção 14, itens 30 a 37).
+
+### 16.1 Planos de serviço do treinador
+
+O treinador cria os próprios planos (por exemplo, "Consultoria mensal", R$ 300,00) e liga um plano a cada cliente. Não confundir com os planos da plataforma (seção 1.3), que a plataforma cobra do treinador.
+
+- RN44. Um plano tem nome (único no tenant), descrição opcional, preço em centavos (BRL, até R$ 100.000,00), período (`MONTHLY`, `QUARTERLY`, `SEMIANNUAL`, `YEARLY`) e situação (ativo ou inativo). O plano pertence ao tenant.
+- RN45. Um cliente tem zero ou um plano atual. Trocar de plano encerra o atual na data de início do novo; o sistema guarda o histórico. A data de início é hoje ou uma data passada no fuso `America/Sao_Paulo` (não há plano agendado para o futuro) e não pode ser antes do início do plano atual. Dar de novo o mesmo plano, com o mesmo preço e período, não muda nada; com outra data de início, a API recusa (400). Cada período guarda uma cópia do preço e do período do plano no dia em que começou; mudar o preço do plano não muda os clientes que já o têm.
+- RN46. Um plano que algum cliente usa ou usou não pode ser apagado, só desativado. Um plano inativo não pode ser dado a um cliente novo. A troca de plano trava a linha do plano (`FOR SHARE`), então uma desativação em paralelo não passa entre a verificação e a gravação.
+- RN47. Na `v0.3.0` não há cobrança nem registro de pagamento, e a página do cliente não mostra o plano. As datas usam o fuso `America/Sao_Paulo`.
+
+Modelo: `ServicePlan` e `ClientServicePlan` (tabelas de tenant com RLS estrita). Um índice único parcial garante um só plano atual por cliente. A exportação LGPD do cliente inclui o histórico de planos. Permissões: `service-plan:read` e `service-plan:write` (`TENANT_OWNER` e `TRAINER`); a regra de dono do cliente (`:own`) vale para o plano do cliente. Mudar o plano de um cliente também exige `client:write`.
+
+### 16.2 Preços dos planos da plataforma
+
+- `PlatformConfig.planPrices` guarda o preço mensal de cada plano (RN43). Uma linha antiga sem preços lê os valores padrão (`FREE` = 0; os outros vazios).
+- O admin edita os preços na página de configuração do console (`platform:config:manage`). Um pedido sem `planPrices` mantém os preços guardados. Cada mudança grava uma linha de auditoria.
+- O treinador vê os planos, limites e preços em `GET /v1/platform/plans`, só para leitura.
+
+### 16.3 Painel de jobs no console admin
+
+- Visão das filas: para cada fila (primária, de tenant, dead-letter e de evento), o número de jobs em cada estado, o cron e a última execução.
+- Lista de jobs com filtros (fila, estado, tenant, datas) e detalhe de um job (payload, saída e erro).
+- Ações: tentar de novo uma tarefa com falha, cancelar uma tarefa criada ou em nova tentativa, e rodar agora uma tarefa primária (com uma janela opcional). Uma tarefa ativa não pode ser cancelada: o pg-boss muda só a linha, e a tarefa continua (por exemplo, o e-mail sai). Uma tarefa cancelada não volta a rodar pelo painel; use "rodar agora" ou espere o próximo cron. Cada ação pede um motivo e grava uma linha de auditoria.
+- Na interface, o painel se chama "Tarefas agendadas" (decisão de 18/10/2026).
+- RN48. Só `PLATFORM_ADMIN` usa o painel (`platform:jobs:read`, `platform:jobs:manage`); a guarda da plataforma já exige MFA. Os payloads de job levam só ids. Mesmo assim, a API troca por `[REDACTED]` os valores de chaves com cara de segredo ou dado pessoal e corta payloads acima de 8 KB.
+
+### 16.4 Cadastro com confirmação e envio de e-mails
+
+- `POST /v1/auth/register` pede só nome, e-mail, nome do negócio (opcional) e a versão dos termos aceitos; a senha fica para a página de confirmação (decisão do HITL de 2026-10-18, onda C do patch 2). A rota sempre responde 202, depois do mesmo tempo mínimo (400 ms), para e-mail novo ou já cadastrado (achado S8), e não faz trabalho de argon2. Para um e-mail novo, a API guarda um cadastro pendente (`PendingRegistration`, 24 horas, sem senha) e envia o link de confirmação. Para um e-mail já cadastrado, envia um aviso com o link da página "Esqueci minha senha", sem token.
+- Um segundo cadastro de um e-mail com cadastro pendente aberto não muda nome, nome do negócio nem versão dos termos, e não estende o prazo (LGPD). Ele só pede um novo envio do e-mail, que sai em uma nova janela de 15 minutos (achado P2-S1). Só um cadastro pendente vencido recebe os dados novos.
+- A versão dos termos aceitos precisa ser a `termsVersion` atual de `PlatformConfig` (no máximo 32 caracteres); senão a resposta é 409 `TERMS_VERSION_MISMATCH` e o PWA pede para recarregar a página (achado P2-S6).
+- O token de confirmação tem 32 bytes; o banco guarda só o SHA-256. Cada envio cria um token novo e mantém o hash do token anterior (`previousTokenHash`), então o link do e-mail anterior continua valendo (achado P2-A5). Uma falha de envio devolve o token anterior como atual.
+- O link leva o token no fragmento (`/confirm-registration#token=...`, `/reset-password#token=...`), que o navegador não envia ao servidor (achado P2-S2). O PWA lê o fragmento e o tira da barra de endereço antes de qualquer requisição; o token fica no `sessionStorage` da aba até o fim da confirmação, para que um recarregamento funcione. O nginx serve as duas páginas com `Referrer-Policy: no-referrer`, `Cache-Control: no-store` e sem log de acesso. Um link antigo com `?token=` ainda funciona nesta versão.
+- A página de confirmação não confirma nada ao abrir: ela chama `POST /v1/auth/register/preview`, que devolve só o e-mail do token, sem abrir sessão e sem mudar nada (achado P2-S4). Depois mostra o e-mail, o campo de senha (regras da senha, mostrar/ocultar, campo `username` oculto para o gerenciador de senhas) e o botão.
+- `POST /v1/auth/register/confirm` recebe o token e a senha (regra `Password`, 10 a 128). Uma única transação consome o cadastro pendente e cria o usuário, o tenant, os vínculos, a chave de dados e o registro de auditoria com a versão dos termos (consentimento do RN04); uma falha não deixa usuário sem tenant e o link continua valendo. Um token usado, vencido ou desconhecido dá 404 `REGISTRATION_TOKEN_INVALID`. Um job diário apaga os cadastros pendentes vencidos.
+- Troca de senha: o token de troca vale uma vez também com pedidos simultâneos (consumo atômico). Um token novo invalida os anteriores do usuário, e uma senha nova apaga os tokens abertos.
+- Os e-mails de troca de senha, confirmação e aviso saem pelo job `auth.mail` (pg-boss, no processo da API), com no máximo um e-mail de cada tipo por pessoa a cada 15 minutos. O payload leva só ids; o job lê o endereço no banco e cria o token.
+- Limites (achado P2-S3): no máximo `AUTH_MAIL_IP_DAILY_LIMIT` (padrão 20) pedidos de cadastro e de troca de senha por IP por dia, e `AUTH_MAIL_GLOBAL_HOURLY_LIMIT` (padrão 200) e-mails de autenticação por hora na plataforma. Acima do limite a rota responde 202, nada é enviado, e a API registra log com `alert=auth.mail_limit` e a métrica `personallife.auth.mail_limited`, que dispara o alerta. Os contadores ficam na memória de cada máquina da API (hoje uma máquina). O nginx usa o `Fly-Client-IP` como endereço do cliente.
+- Transporte SMTP (`MAIL_TRANSPORT=smtp`, `MAIL_SMTP_URL` como segredo, com usuário e senha). Desenvolvimento, testes e produção usam o Mailpit. Em produção, o Mailpit é um app privado no Fly.io (rede interna, volume, senha na interface e autenticação SMTP obrigatórias, mensagens guardadas por 1 dia). Até existir um provedor real, o operador abre o Mailpit e envia o link ao treinador. Com um provedor, o Mailpit passa a repassar os e-mails (`MP_SMTP_RELAY_*`), sem mudar o código. Nos apps de preview não há Mailpit: a API grava os links no log (`MAIL_LOG_LINKS=true`, recusado fora de `deployment.environment=preview`).
+- Os modelos de e-mail usam `<table>`, CSS inline, as cores HSL do PWA (com `bgcolor` hexadecimal no botão, para o Outlook) e textos em pt-BR. Eles mostram o prazo real do link (24 horas na confirmação, o prazo configurado na troca de senha) e não levam dados do usuário.
+
+### 16.5 Operação
+
+- Apps de preview rodam com `MEDIA_ENABLED=false`: as rotas de mídia respondem 503 `MEDIA_DISABLED` e a API não exige S3 nem o worker.
+- A varredura de mídia pendente (`media.sweep-pending`) roda a cada 15 minutos, com janelas de 15 minutos.
+- A busca de exercícios ignora acentos (extensão `unaccent` do PostgreSQL), no nome em português e no nome em inglês.
+
+### 16.6 API
+
+| Rota | Permissão |
+|---|---|
+| `POST /v1/auth/register` (202), `POST /v1/auth/register/preview`, `POST /v1/auth/register/confirm` | `@Public()` |
+| `GET /v1/platform/plans` | `tenant:read` |
+| `GET`, `POST /v1/service-plans`; `GET`, `PATCH`, `DELETE /v1/service-plans/:id` | `service-plan:read` / `service-plan:write` |
+| `GET`, `PUT`, `DELETE /v1/clients/:id/service-plan` | `service-plan:read` / `service-plan:write` e regra de dono |
+| `GET /v1/admin/jobs/overview`, `GET /v1/admin/jobs`, `GET /v1/admin/jobs/:queue/:id` | `platform:jobs:read` |
+| `POST /v1/admin/jobs/run`, `POST /v1/admin/jobs/:queue/:id/retry`, `POST /v1/admin/jobs/:queue/:id/cancel` | `platform:jobs:manage` |
+| `PUT /v1/admin/config` (com `planPrices`) | `platform:config:manage` |
+
+### 16.7 Entrega
+
+Na mesma `v0.3.0` entram também: a remoção de lógica copiada e de funções longas (achados A10, A14, R-A12 e R-A13), a sessão de treino por link no aparelho compartilhado, o hash do script de tema na CSP e a correção do teste instável do montador de ficha. A remoção de `Exercise.mediaUrl` (seção 15.8) fica para uma versão seguinte, quando nenhum PWA antigo usar o campo.

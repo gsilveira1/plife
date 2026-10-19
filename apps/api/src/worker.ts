@@ -11,7 +11,8 @@ import { startTelemetry } from './telemetry/otel';
  * of the Fly app. It boots a Nest application context (no HTTP server) that runs `media.process` and the
  * media sweeps. The role is always `worker`: a shared `JOBS_ROLE=api` of the app does not change it.
  * A start problem (no ffmpeg, no admin connection, no pg-boss schema) stops the process with exit code 1,
- * so the platform shows the failure and restarts the machine.
+ * so the platform shows the failure and restarts the machine. With `MEDIA_ENABLED=false` (patch 2) the
+ * process starts no job and creates no S3 client; it stays idle until the platform stops it.
  */
 async function main(): Promise<void> {
   process.env['JOBS_ROLE'] = 'worker';
@@ -29,7 +30,11 @@ async function main(): Promise<void> {
     logger: new PinoNestLogger(),
     abortOnError: false,
   });
-  logger.info({ env: config.NODE_ENV, role: config.JOBS_ROLE }, 'media worker started');
+  // Patch 2: with MEDIA_ENABLED=false the process stays up without jobs (`MediaJobsService` logs it).
+  logger.info(
+    { env: config.NODE_ENV, role: config.JOBS_ROLE, mediaEnabled: config.MEDIA_ENABLED },
+    'media worker started',
+  );
 
   // `close()` runs `onModuleDestroy`: pg-boss drains the active jobs (the media jobs release the claims
   // of the jobs that still run before the deadline), then Prisma disconnects. A failure is logged and

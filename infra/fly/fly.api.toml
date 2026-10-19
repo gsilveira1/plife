@@ -9,6 +9,8 @@
 #   DATABASE_URL_ADMIN     same role as DATABASE_URL_MIGRATE
 #   JWT_PRIVATE_KEY, JWT_PUBLIC_KEY (RS256 PEM, one line with \n), JWT_ISSUER, ENCRYPTION_MASTER_KEY
 #   SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD (only for the first seed)
+#   MAIL_SMTP_URL          smtp://<user>:<password>@personallife-mailpit.internal:1025 (the MP_SMTP_AUTH pair of
+#                          Mailpit). Staging: the pair of personallife-mailpit-staging.
 #   Exercise media (patch 1): S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (Tigris). The bucket names and the CDN URL
 #   go in [env] or in secrets: S3_BUCKET, MEDIA_RAW_BUCKET, MEDIA_PUBLIC_BUCKET, MEDIA_PUBLIC_BASE_URL.
 #
@@ -16,6 +18,8 @@
 #   app     the API. It runs the scheduled tenant jobs (JOBS_ROLE=api) and serves HTTP.
 #   worker  the media worker (`media.process` and the media sweeps, sharp + ffmpeg). It always uses the role
 #           `worker`, so the shared JOBS_ROLE=api does not apply to it. No HTTP service, no public port.
+#           After a start error it starts again with a backoff; after the last start it exits with code 1,
+#           and the restart policy `on-failure` (the default) restarts the machine (finding P2-A3).
 
 app = "personallife-api"
 primary_region = "gru"
@@ -50,6 +54,10 @@ kill_timeout = "30s"
   LOG_LEVEL = "info"
   # Patch 1: the API process does not run the media jobs; the process group `worker` runs them.
   JOBS_ROLE = "api"
+  # Patch 2 (section 16.4): the auth e-mails go to the private Mailpit app (fly.mailpit.toml). With a real
+  # provider, Mailpit relays them (README, section 9). Wave C (P2-S5): MAIL_SMTP_URL holds the SMTP
+  # credentials, so it is a secret of each app (production and staging), not a value of this file.
+  MAIL_TRANSPORT = "smtp"
 
 [http_service]
   internal_port = 3000
@@ -72,6 +80,11 @@ kill_timeout = "30s"
     timeout = "5s"
     path = "/health/live"
 
+  # `/health/ready` answers 503 only when the database does not answer. It also reports the job runner of
+  # this process (`JOBS_ROLE=api`, finding P2-A3) as `degraded` with 200 when the runner does not run: the
+  # HTTP routes work without the jobs, and this app has one machine. The runner starts again with a backoff
+  # (JOBS_START_RETRY_LIMIT, JOBS_START_RETRY_DELAY_SECONDS), then every 5 minutes. The alert
+  # `personallife.jobs.start_exhausted` tells the operator (README, section 6).
   [[http_service.checks]]
     grace_period = "30s"
     interval = "30s"

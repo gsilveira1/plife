@@ -1,7 +1,9 @@
 import { Body, Controller, Get, HttpCode, Post, Put, Req, Res } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiBearerAuth,
-  ApiCreatedResponse,
+  ApiConflictResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiResponse,
@@ -12,10 +14,13 @@ import type {
   AuthUser,
   LoginResponse,
   MfaSetupResponse,
+  RegisterAccepted,
+  RegistrationPreview,
   TokenResponse,
 } from '@personallife/contracts';
 import type { Request, Response } from 'express';
-import type { RequestWithPrincipal, UserPrincipal } from '../authz/principal';
+import { userOf } from '../authz/principal';
+import type { RequestWithPrincipal } from '../authz/principal';
 import { Authenticated } from '../common/decorators/authenticated.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import {
@@ -23,29 +28,27 @@ import {
   LoginResponseDto,
   MfaSetupResponseDto,
   ProblemDetailsDto,
+  RegisterAcceptedDto,
+  RegistrationPreviewDto as RegistrationPreviewResponseDto,
   TokenResponseDto,
 } from '../common/response-dtos';
 import { AUTH_THROTTLE } from '../common/throttle';
 import { AuthService, REFRESH_COOKIE } from './auth.service';
 import {
   ChangePasswordDto,
+  ConfirmRegistrationDto,
   LoginDto,
   MfaEnableDto,
   MfaVerifyDto,
   PasswordResetConfirmDto,
   PasswordResetRequestDto,
   RegisterDto,
+  RegistrationPreviewDto,
 } from './dto';
 
 function cookieOf(request: Request): string | undefined {
   const cookies = (request as Request & { cookies?: Record<string, string> }).cookies;
   return cookies?.[REFRESH_COOKIE];
-}
-
-function userOf(request: RequestWithPrincipal): UserPrincipal {
-  const principal = request.principal;
-  if (principal?.kind !== 'user') throw new Error('User principal expected');
-  return principal;
 }
 
 @ApiTags('auth')
@@ -61,13 +64,55 @@ export class AuthController {
   @Public()
   @Throttle({ default: AUTH_THROTTLE })
   @Post('register')
-  @ApiOperation({ summary: 'Creates the trainer account and the tenant (RN04)' })
-  @ApiCreatedResponse({ type: TokenResponseDto })
-  register(
-    @Body() body: RegisterDto,
+  @HttpCode(202)
+  @ApiOperation({
+    summary:
+      'Always 202 after a fixed floor (S8). A new e-mail gets a confirmation link; a known e-mail gets a notice. The body has no password: the person chooses it on the confirmation page. The account exists after POST /v1/auth/register/confirm (RN04).',
+  })
+  @ApiAcceptedResponse({ type: RegisterAcceptedDto })
+  @ApiConflictResponse({
+    description: 'TERMS_VERSION_MISMATCH: acceptedTermsVersion is not the current terms version',
+    type: ProblemDetailsDto,
+  })
+  register(@Body() body: RegisterDto, @Req() request: Request): Promise<RegisterAccepted> {
+    return this.auth.register(body, request.ip);
+  }
+
+  @Public()
+  @Throttle({ default: AUTH_THROTTLE })
+  @Post('register/preview')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'The e-mail of an open sign-up, for the confirmation page (P2-S4). Opens no session and changes nothing.',
+  })
+  @ApiOkResponse({ type: RegistrationPreviewResponseDto })
+  @ApiNotFoundResponse({
+    description: 'REGISTRATION_TOKEN_INVALID: the token is used, expired, or unknown',
+    type: ProblemDetailsDto,
+  })
+  previewRegistration(@Body() body: RegistrationPreviewDto): Promise<RegistrationPreview> {
+    return this.auth.previewRegistration(body.token);
+  }
+
+  @Public()
+  @Throttle({ default: AUTH_THROTTLE })
+  @Post('register/confirm')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Creates the trainer account and the tenant with the e-mailed token and the chosen password, and opens the session (RN04, S8)',
+  })
+  @ApiOkResponse({ type: TokenResponseDto })
+  @ApiNotFoundResponse({
+    description: 'REGISTRATION_TOKEN_INVALID: the token is used, expired, or unknown',
+    type: ProblemDetailsDto,
+  })
+  confirmRegistration(
+    @Body() body: ConfirmRegistrationDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<TokenResponse> {
-    return this.auth.register(body, response);
+    return this.auth.confirmRegistration(body, response);
   }
 
   @Public()
@@ -154,8 +199,8 @@ export class AuthController {
     summary:
       'Always 202. Sends a reset e-mail when the account exists. Alias: POST /v1/auth/password-reset.',
   })
-  async forgot(@Body() body: PasswordResetRequestDto): Promise<void> {
-    await this.auth.forgotPassword(body.email);
+  async forgot(@Body() body: PasswordResetRequestDto, @Req() request: Request): Promise<void> {
+    await this.auth.forgotPassword(body.email, request.ip);
   }
 
   @Public()

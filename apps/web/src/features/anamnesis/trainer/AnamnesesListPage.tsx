@@ -10,7 +10,8 @@ import { t, tError } from '../../../i18n/index.ts';
 import type { Container } from '../../../services/container.ts';
 import { isHttpError } from '../../../services/http.ts';
 import { anamnesesQueryKey, anamnesisPath, fetchAnamneses, requestAnamnesis } from '../api.ts';
-import { formatDateTime, formatRemaining } from '../format.ts';
+import { formatDateTime } from '../../../utils/dates.ts';
+import { formatRemaining } from '../format.ts';
 import { RequestLinkModal } from './RequestLinkModal.tsx';
 import { MedicalAlertTag, StatusBadge } from './StatusBadge.tsx';
 

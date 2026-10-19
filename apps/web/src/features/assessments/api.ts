@@ -11,6 +11,7 @@ import {
   type CreateUploadRequest,
 } from '@personallife/contracts';
 import { rereadById, type HttpClient } from '../../services/http.ts';
+import { queryString } from '../../services/query-string.ts';
 
 export const assessmentKeys = {
   client: (clientId: string) => ['clients', clientId] as const,
@@ -31,11 +32,12 @@ export function fetchAssessments(
   clientId: string,
   options: { type?: AssessmentType; cursor?: string | null; limit?: number } = {},
 ) {
-  const params = new URLSearchParams();
-  if (options.type) params.set('type', options.type);
-  if (options.cursor) params.set('cursor', options.cursor);
-  params.set('limit', String(options.limit ?? 20));
-  return http.get(`/v1/clients/${clientId}/assessments?${params.toString()}`, {
+  const qs = queryString({
+    type: options.type,
+    cursor: options.cursor,
+    limit: options.limit ?? 20,
+  });
+  return http.get(`/v1/clients/${clientId}/assessments${qs}`, {
     schema: AssessmentPage,
   });
 }

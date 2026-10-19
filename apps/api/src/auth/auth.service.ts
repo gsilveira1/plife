@@ -1,14 +1,18 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { permissionsOf } from '@personallife/authz';
 import type {
   AuthUser,
   ChangePasswordRequest,
+  ConfirmRegistrationRequest,
   LoginRequest,
   LoginResponse,
   MembershipSummary,
   MfaSetupResponse,
   PasswordResetConfirm,
+  RegisterAccepted,
   RegisterTrainerRequest,
+  RegistrationPreview,
   TokenResponse,
 } from '@personallife/contracts';
 import type { Response } from 'express';
@@ -16,6 +20,7 @@ import { AuditService } from '../audit/audit.service';
 import type { UserPrincipal } from '../authz/principal';
 import { LOGIN_LOCK_POLICY, isLocked } from '../common/attempt-lock';
 import { Clock } from '../common/clock';
+import { PlatformConfigService } from '../common/platform-config.service';
 import {
   ConflictError,
   DomainError,
@@ -25,18 +30,19 @@ import {
 } from '../common/errors/domain-error';
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
-import { randomToken, sha256Hex, toBytes } from '../crypto/crypto.service';
+import { sha256Hex, toBytes } from '../crypto/crypto.service';
 import { PasswordService } from '../crypto/password.service';
 import type { User } from '../generated/prisma/client';
 import { PrismaService } from '../tenancy/prisma.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { getLogger } from '../telemetry/logger';
 import { accountLockedError } from './account-locked';
-import { MAIL_PORT } from './mail.port';
-import type { MailPort } from './mail.port';
+import { AuthMailLimits } from './auth-mail-limits';
+import { AuthMailSender } from './auth-mail.queue';
 import { MfaChallengeService } from './mfa-challenge.service';
 import { MfaService } from './mfa.service';
 import { withMinimumDuration } from './minimum-duration';
+import { PendingRegistrationsRepository } from './pending-registrations.repository';
 import { RefreshTokenService } from './refresh-token.service';
 import { TokenService } from './token.service';
 
@@ -44,6 +50,29 @@ export const REFRESH_COOKIE = 'pl_refresh';
 
 /** Fixed floor of `POST /v1/auth/password/forgot` (review S8). It is longer than the work for a known e-mail. */
 export const FORGOT_PASSWORD_FLOOR_MS = 400;
+
+/**
+ * Fixed floor of `POST /v1/auth/register` (review S8). Wave C: the route does no argon2id work. The floor is
+ * longer than the slower path (a new e-mail: the pending row and the send of `auth.mail`) under load, with a
+ * margin of about 6 times. Measure of 2026-10-18 (work only, 25 parallel requests, with argon2 logins in
+ * parallel): a new e-mail p99 64 ms, max 67 ms; a known e-mail p99 17 ms, max 17 ms
+ * (`docs/implementation-plan.md`, section 8.3).
+ */
+export const REGISTER_FLOOR_MS = 400;
+
+/** A used, expired, or unknown registration token (S8). The answer is the same for each case. */
+export class RegistrationTokenInvalidError extends DomainError {
+  constructor() {
+    super('REGISTRATION_TOKEN_INVALID', 404, 'Registration token is invalid or expired');
+  }
+}
+
+/** P2-S6: the sign-up accepted a terms version that is not the current version of the platform. */
+export class TermsVersionMismatchError extends DomainError {
+  constructor() {
+    super('TERMS_VERSION_MISMATCH', 409, 'The accepted terms version is not the current version');
+  }
+}
 
 interface MembershipRow {
   tenantId: string | null;
@@ -80,7 +109,10 @@ export class AuthService {
     private readonly mfa: MfaService,
     private readonly mfaChallenge: MfaChallengeService,
     private readonly clock: Clock,
-    @Inject(MAIL_PORT) private readonly mail: MailPort,
+    private readonly pendingRegistrations: PendingRegistrationsRepository,
+    private readonly mailSender: AuthMailSender,
+    private readonly mailLimits: AuthMailLimits,
+    private readonly platformConfig: PlatformConfigService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -88,28 +120,122 @@ export class AuthService {
   // Registration (RN04)
   // ---------------------------------------------------------------------------
 
-  async register(input: RegisterTrainerRequest, response: Response): Promise<TokenResponse> {
+  /**
+   * Review S8 (section 16.4): the answer is 202 for a new and for a known e-mail, after the same fixed floor.
+   * - A new e-mail: the sign-up waits in `pending_registrations` and `auth.mail` sends the confirmation link.
+   * - An open sign-up (P2-S1): the row does not change; `auth.mail` sends the confirmation link again.
+   * - A known e-mail: `auth.mail` sends a notice with the link of the forgot-password page (no token).
+   * - Over the daily limit of the IP address (P2-S3): nothing changes and no e-mail goes out.
+   * Wave C: the sign-up has no password, so the route does no argon2id work. The account exists only after
+   * `confirmRegistration`, where the person chooses the password.
+   */
+  async register(input: RegisterTrainerRequest, ip?: string): Promise<RegisterAccepted> {
+    // P2-S6: the version check does not depend on the e-mail, so it can answer before the floor.
+    await this.requireCurrentTerms(input.acceptedTermsVersion);
+    await withMinimumDuration(REGISTER_FLOOR_MS, async () => {
+      if (!(await this.mailLimits.allowIp(ip, 'register'))) return;
+      const existing = await this.prisma.base.user.findUnique({
+        where: { email: input.email },
+        select: { id: true },
+      });
+      if (existing) {
+        await this.mailSender.send({ kind: 'REGISTER_NOTICE', subjectId: existing.id });
+        return;
+      }
+      const now = this.clock.now();
+      const expiresAt = new Date(now.getTime() + this.config.REGISTRATION_TTL_HOURS * 3600_000);
+      const pendingId = await this.pendingRegistrations.record(
+        {
+          email: input.email,
+          name: input.name,
+          tenantName: input.tenantName ?? null,
+          acceptedTermsVersion: input.acceptedTermsVersion,
+        },
+        now,
+        expiresAt,
+      );
+      if (pendingId) await this.mailSender.send({ kind: 'REGISTER_CONFIRM', subjectId: pendingId });
+    });
+    return { status: 'CONFIRMATION_SENT' };
+  }
+
+  /**
+   * P2-S6: the accepted version must be the current `PlatformConfig.termsVersion`. When the platform has no
+   * valid config row (`termsVersion` null), the API accepts the version, as the consent of the client link
+   * does (`MagicLinksService`).
+   */
+  private async requireCurrentTerms(version: string): Promise<void> {
+    const { termsVersion } = await this.platformConfig.get();
+    if (termsVersion !== null && termsVersion !== version) throw new TermsVersionMismatchError();
+  }
+
+  /**
+   * `POST /v1/auth/register/preview` (wave C, P2-S4): the e-mail of an open sign-up, so that the confirmation
+   * page shows the address before the person chooses the password. It opens no session and changes
+   * nothing. It gives the same 404 as the confirmation for a used, expired, or unknown token, and for an
+   * e-mail that has an account now.
+   */
+  async previewRegistration(token: string): Promise<RegistrationPreview> {
+    const row = await this.pendingRegistrations.findOpenByTokenHash(
+      sha256Hex(token),
+      this.clock.now(),
+    );
+    if (!row) throw new RegistrationTokenInvalidError();
     const existing = await this.prisma.base.user.findUnique({
-      where: { email: input.email },
+      where: { email: row.email },
       select: { id: true },
     });
-    if (existing) throw new ConflictError('E-mail already registered');
+    if (existing) throw new RegistrationTokenInvalidError();
+    return { email: row.email };
+  }
+
+  /**
+   * `POST /v1/auth/register/confirm` (S8, wave C): the token of the e-mail and the password that the person
+   * chooses create the account and open the session. One transaction claims the pending row and creates
+   * the user, the tenant, the memberships, the data key, and the audit row with the accepted terms (the
+   * consent of RN04). So a failure leaves no user without a tenant, and the link still works after it.
+   * The claim deletes the row only while it has the token and is open, so a token works only one time,
+   * also with concurrent requests. A used, expired, or unknown token, and an e-mail that has an account
+   * now, give 404 `REGISTRATION_TOKEN_INVALID`.
+   */
+  async confirmRegistration(
+    input: ConfirmRegistrationRequest,
+    response: Response,
+  ): Promise<TokenResponse> {
+    const now = this.clock.now();
+    const tokenHash = sha256Hex(input.token);
+    const row = await this.pendingRegistrations.findOpenByTokenHash(tokenHash, now);
+    if (!row) throw new RegistrationTokenInvalidError();
     const passwordHash = await this.passwords.hash(input.password);
-    const user = await this.prisma.base.user.create({
-      data: { email: input.email, passwordHash, name: input.name },
+    const tenantId = randomUUID();
+    const user = await this.prisma.forTenant(tenantId).$transaction(async (tx) => {
+      if (!(await this.pendingRegistrations.claim(tx, row.id, tokenHash, now))) return null;
+      const existing = await tx.user.findUnique({
+        where: { email: row.email },
+        select: { id: true },
+      });
+      if (existing) return null;
+      const created = await tx.user.create({
+        data: { email: row.email, passwordHash, name: row.name },
+      });
+      await this.tenancy.createTenantIn(tx, tenantId, {
+        name: row.tenantName ?? row.name,
+        ownerUserId: created.id,
+      });
+      await this.audit.record(
+        {
+          tenantId,
+          actorType: 'USER',
+          actorId: created.id,
+          action: 'auth.register',
+          targetId: tenantId,
+          reason: `terms:${row.acceptedTermsVersion}`,
+        },
+        tx,
+      );
+      return created;
     });
-    const tenant = await this.tenancy.createTenant({
-      name: input.tenantName ?? input.name,
-      ownerUserId: user.id,
-    });
-    await this.audit.record({
-      tenantId: tenant.tenantId,
-      actorType: 'USER',
-      actorId: user.id,
-      action: 'auth.register',
-      targetId: tenant.tenantId,
-      reason: `terms:${input.acceptedTermsVersion}`,
-    });
+    if (!user) throw new RegistrationTokenInvalidError();
     return this.issueSession(user, response);
   }
 
@@ -282,52 +408,42 @@ export class AuthService {
 
   /**
    * Review S8: the answer is the same for a known and an unknown e-mail, and it comes after the same
-   * fixed floor. The mail transport runs after the answer, so that its time is not visible either.
+   * fixed floor. The `auth.mail` job makes the reset token and sends the e-mail after the answer, so that
+   * the time of the mail transport is not visible either.
    */
-  async forgotPassword(email: string): Promise<void> {
+  async forgotPassword(email: string, ip?: string): Promise<void> {
     await withMinimumDuration(FORGOT_PASSWORD_FLOOR_MS, async () => {
-      const token = randomToken();
-      const tokenHash = sha256Hex(token);
+      // P2-S3: over the daily limit of the IP address, no e-mail goes out (the answer is still 202).
+      if (!(await this.mailLimits.allowIp(ip, 'forgot-password'))) return;
       const user = await this.prisma.base.user.findUnique({
         where: { email },
-        select: { id: true, email: true },
+        select: { id: true },
       });
       if (!user) return;
-      const expiresAt = new Date(
-        this.clock.now().getTime() + this.config.PASSWORD_RESET_TTL_MINUTES * 60_000,
-      );
-      await this.prisma.base.passwordResetToken.create({
-        data: { userId: user.id, tokenHash, expiresAt },
-      });
-      this.sendResetMail(user.id, user.email, token);
+      await this.mailSender.send({ kind: 'PASSWORD_RESET', subjectId: user.id });
     });
   }
 
-  /** Sends the reset e-mail without a wait in the request. A transport failure is logged with the user id only (RC05). */
-  private sendResetMail(userId: string, to: string, token: string): void {
-    Promise.resolve()
-      .then(() =>
-        this.mail.send({
-          to,
-          template: 'password-reset',
-          data: { url: `${this.config.PUBLIC_WEB_URL}/reset-password?token=${token}` },
-        }),
-      )
-      .catch((error: unknown) => {
-        this.logger.error({ err: error, userId }, 'password reset e-mail could not be sent');
-      });
-  }
-
+  /**
+   * Item 13 (patch 2, wave C): the claim of the token is atomic. The update sets `usedAt` only while the
+   * token is open, so two parallel requests with one token cannot both change the password. The same
+   * transaction removes the other open tokens of the user.
+   */
   async resetPassword(input: PasswordResetConfirm): Promise<void> {
     const now = this.clock.now();
     const row = await this.prisma.base.passwordResetToken.findUnique({
       where: { tokenHash: sha256Hex(input.token) },
+      select: { id: true, userId: true, usedAt: true, expiresAt: true },
     });
     if (!row || row.usedAt || row.expiresAt.getTime() <= now.getTime())
       throw new NotFoundError('Reset token is invalid or expired');
     const passwordHash = await this.passwords.hash(input.password);
-    await this.prisma.base.$transaction(async (tx) => {
-      await tx.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: now } });
+    const claimed = await this.prisma.base.$transaction(async (tx) => {
+      const claim = await tx.passwordResetToken.updateMany({
+        where: { id: row.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (claim.count !== 1) return false;
       await tx.user.update({
         where: { id: row.userId },
         data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null },
@@ -336,7 +452,10 @@ export class AuthService {
         where: { userId: row.userId, revokedAt: null },
         data: { revokedAt: now },
       });
+      await tx.passwordResetToken.deleteMany({ where: { userId: row.userId, usedAt: null } });
+      return true;
     });
+    if (!claimed) throw new NotFoundError('Reset token is invalid or expired');
     await this.audit.record({
       tenantId: null,
       actorType: 'USER',
@@ -351,7 +470,11 @@ export class AuthService {
       throw new UnauthenticatedError('Current password is wrong', 'CREDENTIALS_INVALID');
     }
     const passwordHash = await this.passwords.hash(input.newPassword);
-    await this.prisma.base.user.update({ where: { id: user.id }, data: { passwordHash } });
+    // Item 13: a new password makes the open reset links of the user invalid.
+    await this.prisma.base.$transaction([
+      this.prisma.base.user.update({ where: { id: user.id }, data: { passwordHash } }),
+      this.prisma.base.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } }),
+    ]);
     await this.refreshTokens.revokeAllForUser(user.id);
     await this.audit.record({
       tenantId: principal.tenantId,

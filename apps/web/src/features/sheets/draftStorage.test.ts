@@ -64,4 +64,49 @@ describe('draft storage', () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(await loadDraft('k', db)).toBeNull();
   });
+
+  it('useAutosaveDraft.stopAndClear deletes the draft and blocks the pending timer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const db = freshDb();
+    const initial = emptyBuilder();
+    const { rerender, result } = renderHook(
+      ({ state }) => useAutosaveDraft('k', state, null, true, 100, db),
+      { initialProps: { state: initial } },
+    );
+    rerender({ state: { ...initial, name: 'Primeiro' } });
+    await vi.advanceTimersByTimeAsync(150);
+    expect((await loadDraft('k', db))?.state.name).toBe('Primeiro');
+    rerender({ state: { ...initial, name: 'Pendente' } });
+    await result.current.stopAndClear();
+    expect(await loadDraft('k', db)).toBeNull();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await loadDraft('k', db)).toBeNull();
+    // A later change also does not write: the builder is about to close.
+    rerender({ state: { ...initial, name: 'Depois' } });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await loadDraft('k', db)).toBeNull();
+  });
+
+  it('useAutosaveDraft.stopAndClear waits for a write in progress before the delete', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const real = freshDb()();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const put = real.cache.put.bind(real.cache);
+    // The first write stays in progress until the test releases it.
+    const slowPut = (row: Parameters<typeof put>[0]) => gate.then(() => put(row));
+    vi.spyOn(real.cache, 'put').mockImplementationOnce(slowPut as unknown as typeof put);
+    const db = () => real;
+    const initial = emptyBuilder();
+    const { rerender, result } = renderHook(
+      ({ state }) => useAutosaveDraft('k', state, null, true, 100, db),
+      { initialProps: { state: initial } },
+    );
+    rerender({ state: { ...initial, name: 'Lento' } });
+    await vi.advanceTimersByTimeAsync(150);
+    const cleared = result.current.stopAndClear();
+    release();
+    await cleared;
+    expect(await loadDraft('k', db)).toBeNull();
+  });
 });

@@ -1,5 +1,5 @@
 import type { ExerciseMedia, ExerciseMediaListResponse } from '@personallife/contracts';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders.tsx';
@@ -333,6 +333,46 @@ describe('MediaManager: upload', () => {
     );
     await waitFor(() => expect(http.get.mock.calls.length).toBeGreaterThan(before));
   });
+  it('uploads a file dropped on the dropzone and marks the zone while a file is over it', async () => {
+    http.post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? uploadTarget : undefined,
+    );
+    const { container: root } = renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    const zone = root.querySelector<HTMLElement>('[data-dropzone]')!;
+    fireEvent.dragOver(zone);
+    expect(zone).toHaveClass('bg-primary-soft');
+    fireEvent.dragLeave(zone);
+    expect(zone).not.toHaveClass('bg-primary-soft');
+    fireEvent.dragOver(zone);
+    fireEvent.drop(zone, { dataTransfer: { files: [file('drop.jpg', 'image/jpeg', 3000)] } });
+    expect(zone).not.toHaveClass('bg-primary-soft');
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(
+        `${BASE}/uploads`,
+        expect.objectContaining({ sizeBytes: 3000 }),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('ignores a file dropped on the dropzone when the exercise has 6 media (RN36)', async () => {
+    lists = [
+      listOf(
+        Array.from({ length: 6 }, (_, i) => trainerMedia(imageMedia(String(i), { position: i }))),
+      ),
+    ];
+    scriptGets();
+    const { container: root } = renderManager();
+    await screen.findByText('6 de 6 mídias');
+    await userEvent.click(rights());
+    const zone = root.querySelector<HTMLElement>('[data-dropzone]')!;
+    fireEvent.drop(zone, { dataTransfer: { files: [file('drop.jpg', 'image/jpeg', 3000)] } });
+    await act(async () => {});
+    expect(http.post).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 
   it('announces only the start of an upload and shows the percent in a progress bar (R-W8)', async () => {
     http.post.mockImplementation(async (path: string) =>
@@ -408,6 +448,63 @@ describe('MediaManager: upload', () => {
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Este exercício já tem 6 mídias.'),
     );
+  });
+});
+
+describe('MediaManager: media off in this environment (patch 2, MEDIA_DISABLED)', () => {
+  const disabled = () =>
+    new HttpError({
+      type: 'about:blank',
+      title: 'Service Unavailable',
+      status: 503,
+      code: 'MEDIA_DISABLED',
+    });
+  const NOTICE = 'A mídia está desativada neste ambiente.';
+
+  it('shows the pt-BR notice in place of the load error when the list answers 503 MEDIA_DISABLED', async () => {
+    http.get.mockImplementation(async () => {
+      throw disabled();
+    });
+    const trackError = vi.spyOn(container.telemetry, 'trackError');
+    const { container: dom } = renderManager();
+    expect((await screen.findByText(NOTICE)).closest('[role="status"]')).not.toBeNull();
+    expect(screen.getByRole('heading', { name: 'Mídia' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tentar novamente' })).toBeNull();
+    expect(screen.queryByLabelText('Escolher arquivo')).toBeNull();
+    expect(trackError).not.toHaveBeenCalled();
+    await expectNoA11yViolations(dom);
+  });
+
+  it('shows the notice and no error when an upload answers 503 MEDIA_DISABLED, and locks the uploader', async () => {
+    const trackError = vi.spyOn(container.telemetry, 'trackError');
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    // P2-W17: the status region is in the DOM before the notice, so a screen reader reads the change.
+    const region = document.querySelector('[data-media-disabled-status]');
+    expect(region).toHaveAttribute('role', 'status');
+    http.post.mockRejectedValueOnce(disabled());
+    await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
+    const notice = await screen.findByText(NOTICE);
+    expect(notice.closest('[role="status"]')).toBe(region);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const toasts = container.uiStore.getState().toasts;
+    expect(toasts.filter((toast) => toast.kind === 'error')).toEqual([]);
+    expect(trackError).not.toHaveBeenCalled();
+    expect(fileInput()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Adicionar vídeo' })).toBeDisabled();
+  });
+
+  it('shows the notice when a YouTube link answers 503 MEDIA_DISABLED', async () => {
+    renderManager();
+    await screen.findByText('Nenhuma mídia ainda.');
+    await userEvent.click(rights());
+    http.post.mockRejectedValueOnce(disabled());
+    await userEvent.type(screen.getByLabelText('Link do YouTube'), 'https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
+    expect((await screen.findByText(NOTICE)).closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

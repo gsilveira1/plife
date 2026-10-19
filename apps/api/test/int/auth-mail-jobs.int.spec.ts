@@ -5,7 +5,7 @@ import type { MailMessage } from '../../src/auth/mail.port';
 import type { JobsService as JobsServiceType } from '../../src/jobs/jobs.service';
 import { createTestApp, createTestDatabase, registerTrainer } from './harness';
 import type { TestApp, TestDatabase } from './harness';
-import { HOUR_MS, newEmail, signUp, tokenOf } from './auth-mail-helpers';
+import { CONFIRM_PASSWORD, HOUR_MS, newEmail, signUp, tokenOf } from './auth-mail-helpers';
 
 async function waitFor<T>(
   probe: () => Promise<T | undefined>,
@@ -106,7 +106,10 @@ describe('auth.mail and registrations.purge (pg-boss)', () => {
       SELECT count(*)::int AS n FROM pgboss.job WHERE name = 'auth.mail' AND data->>'subjectId' = ${pending.id}`;
     expect(count?.n).toBe(1);
 
-    await request(app.http).post('/v1/auth/register/confirm').send({ token }).expect(200);
+    await request(app.http)
+      .post('/v1/auth/register/confirm')
+      .send({ token, password: CONFIRM_PASSWORD })
+      .expect(200);
   });
 
   it('PASSWORD_RESET and REGISTER_NOTICE: ids only, and the reset link works', async () => {
@@ -143,7 +146,6 @@ describe('auth.mail and registrations.purge (pg-boss)', () => {
       data: {
         email: newEmail('purge-old'),
         name: 'Velho',
-        passwordHash: 'x',
         acceptedTermsVersion: '2026-10',
         expiresAt: new Date(Date.now() - HOUR_MS),
       },
@@ -152,7 +154,6 @@ describe('auth.mail and registrations.purge (pg-boss)', () => {
       data: {
         email: newEmail('purge-open'),
         name: 'Aberto',
-        passwordHash: 'x',
         acceptedTermsVersion: '2026-10',
         expiresAt: new Date(Date.now() + HOUR_MS),
       },

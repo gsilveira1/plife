@@ -37,10 +37,10 @@ function JobRow({ job, onOpen }: { job: AdminJob; onOpen: (job: AdminJob) => voi
         <button
           type="button"
           onClick={() => onOpen(job)}
-          aria-label={t('adminConsole.jobsDetailOf', { id: job.id })}
           className="min-h-9 rounded-card px-2 font-semibold text-primary underline"
         >
-          {t('adminConsole.details')}
+          {t('adminConsole.details')}{' '}
+          <span className="sr-only">{t('adminConsole.jobsDetailOfTask', { id: job.id })}</span>
         </button>
       </td>
     </tr>

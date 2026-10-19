@@ -11,7 +11,7 @@ export function BackLink({ nav }: { nav: ServicePlansNav }) {
         nav.toList();
       }}
       aria-label={t('servicePlans.backToList')}
-      className="text-xl text-text"
+      className="inline-flex min-h-12 min-w-12 items-center justify-center text-xl text-text"
     >
       ←
     </a>

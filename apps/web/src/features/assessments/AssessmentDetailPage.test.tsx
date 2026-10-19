@@ -100,4 +100,20 @@ describe('AssessmentDetailPage', () => {
     expect(screen.getByRole('img', { name: 'Fotos 1' })).toHaveAttribute('src', 'https://x/a.jpg');
     await expectNoA11yViolations(el);
   });
+
+  it('P2-A8: says that the photos are not available when the media is off in this environment', async () => {
+    const container = containerWith({
+      ...base,
+      type: 'POSTURE',
+      checklistVersion: 1,
+      findings: [],
+      photos: [],
+      photosUnavailable: true,
+    });
+    const { container: el } = renderPage(container);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Postural' })).toBeInTheDocument();
+    expect(screen.getByText('Foto indisponível neste ambiente.')).toBeInTheDocument();
+    expect(screen.queryByText('Sem fotos.')).toBeNull();
+    await expectNoA11yViolations(el);
+  });
 });

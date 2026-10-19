@@ -200,4 +200,43 @@ describe('MEDIA_ENABLED=false (patch 2, preview apps)', () => {
     const exercises = clientView.body.sheet.exercises as { id: string; media: unknown[] }[];
     expect(exercises.find((exercise) => exercise.id === exerciseId)!.media).toEqual([]);
   });
+
+  it('P2-A8: gives the posture rows without photo URLs and marks them, in the reads and the LGPD export', async () => {
+    const clientId = (await insertClient(db, trainer.tenantId, trainer.userId)).id;
+    const assessment = await db.owner.assessment.create({
+      data: {
+        tenantId: trainer.tenantId,
+        clientId,
+        trainerId: trainer.userId,
+        type: 'POSTURE',
+        performedAt: new Date('2026-10-01T12:00:00.000Z'),
+      },
+    });
+    await db.owner.postureAssessment.create({
+      data: {
+        assessmentId: assessment.id,
+        tenantId: trainer.tenantId,
+        checklistVersion: 1,
+        findings: [],
+        photoKeys: [`tenants/${trainer.tenantId}/POSTURE_PHOTO/${ANY_ID}.jpg`],
+      },
+    });
+    const expected = { id: assessment.id, type: 'POSTURE', photos: [], photosUnavailable: true };
+
+    const one = await request(app.http)
+      .get(`/v1/assessments/${assessment.id}`)
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(one.body).toMatchObject(expected);
+    const list = await request(app.http)
+      .get(`/v1/clients/${clientId}/assessments`)
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(list.body.items).toEqual([expect.objectContaining(expected)]);
+    const exported = await request(app.http)
+      .get(`/v1/clients/${clientId}/export`)
+      .set(auth(trainer.accessToken))
+      .expect(200);
+    expect(exported.body.assessments).toEqual([expect.objectContaining(expected)]);
+  });
 });

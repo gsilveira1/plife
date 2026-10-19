@@ -48,13 +48,24 @@ export function actionErrorMessage(error: unknown): string {
   return t('common.unknownError');
 }
 
+/**
+ * The result of an action (P2-W14). The live region announces `message`, a short text without ids. The
+ * page shows `ids` (the task id and the audit id) as text, outside the live region.
+ */
+export interface ActionResult {
+  message: string;
+  ids: string;
+}
+
 export interface JobActionDialogProps {
   api: JobsApi;
   telemetry: Telemetry;
   request: ActionRequest;
   onClose: () => void;
-  /** Receives the result text for the live region of the page. */
-  onDone: (message: string) => void;
+  /** The confirmation starts: the page clears its live region, so the next result is a new text. */
+  onStart: () => void;
+  /** Receives the result for the live region of the page. */
+  onDone: (result: ActionResult) => void;
 }
 
 function titleOf(request: ActionRequest): string {
@@ -77,13 +88,20 @@ function summaryOf(request: ActionRequest, jobWindow: string): string {
     : t('adminConsole.jobsConfirmCancel', values);
 }
 
-/** Sends the action to the API and returns the pt-BR result text for the live region. */
+/** The visible ids of a result: the task id (when pg-boss created or changed one) and the audit id. */
+function idsOf(jobId: string | null, auditId: string): string {
+  return jobId
+    ? t('adminConsole.jobsResultIds', { jobId, auditId })
+    : t('adminConsole.jobsResultAudit', { auditId });
+}
+
+/** Sends the action to the API and returns the pt-BR result (P2-W14: a short announcement and the ids). */
 async function sendAction(
   api: JobsApi,
   request: ActionRequest,
   reason: string,
   jobWindow: string,
-): Promise<string> {
+): Promise<ActionResult> {
   if (request.kind === 'run') {
     const body = RunPrimaryJobRequest.parse({
       jobType: request.jobType,
@@ -91,26 +109,22 @@ async function sendAction(
       ...(jobWindow.trim() ? { window: jobWindow.trim() } : {}),
     });
     const result = await api.run(body);
-    return result.jobId
-      ? t('adminConsole.jobsDoneRun', {
-          queue: result.queue,
-          jobId: result.jobId,
-          auditId: result.auditId,
-        })
-      : t('adminConsole.jobsDoneRunSkipped', {
-          queue: result.queue,
-          auditId: result.auditId,
-        });
+    return {
+      message: result.jobId
+        ? t('adminConsole.jobsDoneRun', { queue: result.queue })
+        : t('adminConsole.jobsDoneRunSkipped', { queue: result.queue }),
+      ids: idsOf(result.jobId, result.auditId),
+    };
   }
   const body = AdminJobActionRequest.parse({ reason });
   const call = request.kind === 'retry' ? api.retry : api.cancel;
   const result = await call(request.queue, request.id, body);
-  return t(
-    request.kind === 'retry' ? 'adminConsole.jobsDoneRetry' : 'adminConsole.jobsDoneCancel',
-    {
-      auditId: result.auditId,
-    },
-  );
+  return {
+    message: t(
+      request.kind === 'retry' ? 'adminConsole.jobsDoneRetry' : 'adminConsole.jobsDoneCancel',
+    ),
+    ids: idsOf(result.job.id, result.auditId),
+  };
 }
 
 /**
@@ -128,7 +142,13 @@ function useStepFocus(step: 'form' | 'confirm', formRef: RefObject<HTMLFormEleme
 }
 
 /** The state and the steps of `JobActionDialog`. */
-function useJobAction({ api, telemetry, request, onDone }: Omit<JobActionDialogProps, 'onClose'>) {
+function useJobAction({
+  api,
+  telemetry,
+  request,
+  onStart,
+  onDone,
+}: Omit<JobActionDialogProps, 'onClose'>) {
   const [step, setStep] = useState<'form' | 'confirm'>('form');
   const [reason, setReason] = useState('');
   const [jobWindow, setJobWindow] = useState('');
@@ -155,6 +175,7 @@ function useJobAction({ api, telemetry, request, onDone }: Omit<JobActionDialogP
   async function confirm() {
     setBusy(true);
     setFormError(null);
+    onStart();
     try {
       onDone(await sendAction(api, request, reason, jobWindow));
     } catch (error) {

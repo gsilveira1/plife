@@ -4,18 +4,23 @@ import type { JobType } from './job-definitions';
 import { WINDOW_PATTERN, queueNames } from './job-definitions';
 
 /**
- * Sends the primary job of `type`. Without `window`, the primary job uses the current window. Returns the
- * job id, or `null` when a primary job of this type is already queued or active (policy `exclusive`).
+ * Sends the primary job of `type`: the one path of the cron jobs, the scripts, and the jobs panel (finding
+ * P2-A9). Without `window`, the primary job uses the current window. With `id`, pg-boss uses it as the job
+ * id (the panel writes it in the audit row first). Returns the job id, or `null` when a primary job of this
+ * type is already queued or active (policy `exclusive`).
  */
 export async function sendPrimary(
   boss: Pick<PgBoss, 'send'>,
   type: JobType,
   window?: string,
+  id?: string,
 ): Promise<string | null> {
   if (window !== undefined && !WINDOW_PATTERN.test(window)) {
     throw new Error('The window must match [A-Za-z0-9._-]{1,64}');
   }
-  return boss.send(queueNames(type).primary, window ? { window } : {});
+  const data = window ? { window } : {};
+  const queue = queueNames(type).primary;
+  return id === undefined ? boss.send(queue, data) : boss.send(queue, data, { id });
 }
 
 /**

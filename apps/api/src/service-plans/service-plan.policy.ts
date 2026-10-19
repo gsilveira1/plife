@@ -9,7 +9,8 @@ import { ForbiddenError } from '../common/errors/domain-error';
  * Ownership policy of the client plans (section 16.1). The guard checks `service-plan:read` or
  * `service-plan:write`. The policy then applies the client rule of section 5.3: `client:read:tenant`
  * (TENANT_OWNER) reaches every client, `client:read:own` (TRAINER) only the clients where `trainerId` is
- * the user. The plans themselves belong to the tenant, so the plan routes have no ownership rule.
+ * the user. A write of the plan of a client also needs `client:write` (`ClientPolicy.canWrite`, P2-S7).
+ * The plans themselves belong to the tenant, so the plan routes have no ownership rule.
  */
 @Injectable()
 export class ServicePlanPolicy {
@@ -21,7 +22,7 @@ export class ServicePlanPolicy {
 
   static canWriteClientPlan(user: UserPrincipal, client: TrainerOwned): boolean {
     return (
-      hasPermission(user.permissions, 'service-plan:write') && ClientPolicy.canRead(user, client)
+      hasPermission(user.permissions, 'service-plan:write') && ClientPolicy.canWrite(user, client)
     );
   }
 

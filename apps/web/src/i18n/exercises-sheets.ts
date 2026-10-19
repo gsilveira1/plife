@@ -238,7 +238,7 @@ export const exercisesSheets = {
       },
       /** Patch 2 (section 8.3): the nine RepDB body parts. */
       bodyPart: {
-        CORE: 'Core',
+        CORE: 'Abdômen e lombar',
         FULL_BODY: 'Corpo inteiro',
         BACK: 'Costas',
         CHEST: 'Peito',

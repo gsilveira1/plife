@@ -142,7 +142,7 @@ export function logRuntimeError(
   phase: string,
   error: unknown,
 ): void {
-  // pg-boss messages and the start errors carry no personal data (the payloads hold only ids and windows).
-  const message = error instanceof Error ? error.message : String(error);
-  logger.error({ phase, ...errorSummary(error), message }, logMessage);
+  // RC05 (the same rule as finding P2-S9): log only the error summary (name and codes). A raw PostgreSQL or
+  // driver message can contain input values.
+  logger.error({ phase, ...errorSummary(error) }, logMessage);
 }

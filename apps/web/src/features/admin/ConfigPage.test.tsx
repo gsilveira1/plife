@@ -114,15 +114,25 @@ describe('ConfigPage', () => {
     expect(container.uiStore.getState().toasts[0]?.message).toBe('Configuração salva.');
   });
 
+  it('HITL decision 2026-10-19: names the plans with their codes, in full price labels', async () => {
+    container.get.mockResolvedValue(config);
+    renderWithQuery(container, <ConfigPage />);
+    await screen.findByLabelText('FREE');
+    for (const plan of ['FREE', 'START', 'PRO', 'STUDIO']) {
+      expect(screen.getByLabelText(plan)).toBeInTheDocument();
+      expect(screen.getByLabelText(`Preço do plano ${plan} (R$)`)).toBeInTheDocument();
+    }
+  });
+
   it('RN43: shows the prices in reais, refuses a negative price, and saves the new prices', async () => {
     container.get.mockResolvedValue(config);
     const saved = { ...config, planPrices: { FREE: 0, START: 5990, PRO: 123_456, STUDIO: null } };
     container.put.mockResolvedValue(saved);
     const { container: el } = renderWithQuery(container, <ConfigPage />);
-    const start = await screen.findByLabelText('Preço do START (R$)');
-    expect(screen.getByLabelText('Preço do FREE (R$)')).toHaveValue('0,00');
+    const start = await screen.findByLabelText('Preço do plano START (R$)');
+    expect(screen.getByLabelText('Preço do plano FREE (R$)')).toHaveValue('0,00');
     expect(start).toHaveValue('49,90');
-    const pro = screen.getByLabelText('Preço do PRO (R$)');
+    const pro = screen.getByLabelText('Preço do plano PRO (R$)');
     expect(pro).toHaveValue('');
     expect(pro).toHaveAccessibleDescription(/a definir/);
     await expectNoA11yViolations(el);
@@ -173,7 +183,7 @@ describe('ConfigPage', () => {
       }),
     );
     renderWithQuery(container, <ConfigPage />);
-    await screen.findByLabelText('Preço do START (R$)');
+    await screen.findByLabelText('Preço do plano START (R$)');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Informe um valor em reais, por exemplo 49,90 ou 1.234,56.',

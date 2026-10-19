@@ -53,6 +53,8 @@ export const core = {
     CREDENTIALS_INVALID: 'E-mail ou senha incorretos.',
     REGISTRATION_TOKEN_INVALID:
       'Este link de confirmação não vale mais. Faça o cadastro de novo para receber outro link.',
+    TERMS_VERSION_MISMATCH:
+      'Os termos de uso mudaram. Recarregue a página, leia a versão atual e tente de novo.',
     PIN_INVALID: 'PIN incorreto. Tentativas restantes: {remaining}.',
     PIN_INVALID_SHORT: 'PIN incorreto.',
     PIN_LOCKED: 'Muitas tentativas. Tente novamente em {minutes} min.',
@@ -114,6 +116,8 @@ export const core = {
     history: 'Histórico',
     assessments: 'Avaliações',
     primary: 'Navegação principal',
+    more: 'Mais',
+    moreTitle: 'Mais áreas',
   },
   link: {
     pinTitle: 'Olá! Digite seu PIN',

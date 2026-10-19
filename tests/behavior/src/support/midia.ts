@@ -80,11 +80,14 @@ export async function insertPlatformImage(exerciseId: string): Promise<string> {
 
 /** Registers a second trainer (another tenant) and returns the access token. */
 export async function registerOtherTrainer(world: ApiWorld): Promise<string> {
-  const session = await registerAndConfirm(world, {
-    name: 'Outro treinador BDD',
-    email: `outro-treinador-${Date.now()}-${randomUUID().slice(0, 8)}@personallife.test`,
-    password: 'Outro-treinador-senha-1',
-    acceptedTermsVersion: process.env.BDD_TERMS_VERSION ?? '2026-10',
-  });
+  const session = await registerAndConfirm(
+    world,
+    {
+      name: 'Outro treinador BDD',
+      email: `outro-treinador-${Date.now()}-${randomUUID().slice(0, 8)}@personallife.test`,
+      acceptedTermsVersion: process.env.BDD_TERMS_VERSION ?? '2026-10',
+    },
+    'Outro-treinador-senha-1',
+  );
   return session.accessToken;
 }

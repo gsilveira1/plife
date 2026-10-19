@@ -6,6 +6,7 @@ import { CryptoModule } from '../crypto/crypto.module';
 import { EventJobsModule } from '../jobs/event-jobs';
 import { AuthController } from './auth.controller';
 import { AuthMailJobs } from './auth-mail.jobs';
+import { AuthMailLimits } from './auth-mail-limits';
 import { AuthMailQueue, AuthMailSender, EventJobsAuthMailQueue } from './auth-mail.queue';
 import { AuthService } from './auth.service';
 import { JwtAuthenticator } from './jwt-authenticator';
@@ -35,6 +36,7 @@ import { TokenService } from './token.service';
     PendingRegistrationsRepository,
     { provide: AuthMailQueue, useClass: EventJobsAuthMailQueue },
     AuthMailSender,
+    AuthMailLimits,
     AuthMailJobs,
     {
       provide: MAIL_PORT,

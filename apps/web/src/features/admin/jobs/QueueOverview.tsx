@@ -5,7 +5,7 @@ import { JOB_STATES, JobStateBadge, kindLabel, stateLabel } from './JobStateBadg
 
 export interface QueueOverviewProps {
   queues: AdminQueueSummary[];
-  /** Shows the jobs of one queue in the list. */
+  /** Shows the tasks of one queue in the list. */
   onShowJobs: (queue: string) => void;
   /** Opens the "run now" dialog of a primary queue. Absent without `platform:jobs:manage`. */
   onRunNow?: ((queue: AdminQueueSummary) => void) | undefined;
@@ -42,7 +42,11 @@ function QueueHeader() {
   );
 }
 
-/** The actions of one queue: "Ver jobs", and "Rodar agora" for a primary queue. */
+/**
+ * The actions of one queue: "Ver tarefas", and "Rodar agora" for a primary queue. The queue name is in an
+ * `sr-only` span after the visible text, so the accessible name starts with the visible text (P2-W5,
+ * WCAG 2.5.3).
+ */
 function QueueActions({
   queue,
   onShowJobs,
@@ -53,19 +57,23 @@ function QueueActions({
       <button
         type="button"
         onClick={() => onShowJobs(queue.name)}
-        aria-label={t('adminConsole.jobsShowJobsOf', { queue: queue.name })}
         className="min-h-9 rounded-card px-2 font-semibold text-primary underline"
       >
-        {t('adminConsole.jobsShowJobs')}
+        {t('adminConsole.jobsShowJobs')}{' '}
+        <span className="sr-only">
+          {t('adminConsole.jobsShowJobsQueue', { queue: queue.name })}
+        </span>
       </button>
       {onRunNow && queue.kind === 'PRIMARY' && (
         <button
           type="button"
           onClick={() => onRunNow(queue)}
-          aria-label={t('adminConsole.jobsRunNowOf', { queue: queue.name })}
           className="min-h-9 rounded-card px-2 font-semibold text-primary underline"
         >
-          {t('adminConsole.jobsRunNow')}
+          {t('adminConsole.jobsRunNow')}{' '}
+          <span className="sr-only">
+            {t('adminConsole.jobsRunNowQueue', { queue: queue.name })}
+          </span>
         </button>
       )}
     </div>

@@ -6,6 +6,9 @@ import { JOBS_SCHEMA } from './job-definitions';
 /** The group role of the API. The LOGIN roles of the API are members of it. */
 export const JOBS_APP_ROLE = 'personallife_app';
 
+/** The time index of the jobs panel list (finding P2-A4). */
+export const JOB_CREATED_INDEX = 'personallife_job_created_i';
+
 export interface InstallResult {
   schema: string;
   version: number | null;
@@ -48,6 +51,13 @@ export async function installJobsSchema(connectionString: string): Promise<Insta
     } finally {
       await boss.stop({ graceful: false });
     }
+    // Finding P2-A4: the job list of the admin panel reads the jobs newest first in a time range. pg-boss
+    // has no index on `created_on`. The index is on the partitioned table, so each partition gets it. It is
+    // created again when a new pg-boss version replaces the table. The name has the project prefix, so it
+    // does not meet a pg-boss name.
+    await pool.query(
+      `CREATE INDEX IF NOT EXISTS ${JOB_CREATED_INDEX} ON ${JOBS_SCHEMA}.job (created_on DESC, id DESC)`,
+    );
     await pool.query(`
       GRANT USAGE ON SCHEMA ${JOBS_SCHEMA} TO ${JOBS_APP_ROLE};
       GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${JOBS_SCHEMA} TO ${JOBS_APP_ROLE};

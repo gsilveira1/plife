@@ -423,6 +423,32 @@ describe('exercise library (section 8.3)', () => {
     expect(platform.body.items[0].description).toMatch(/^Exercício de core/);
   });
 
+  it('an update without active keeps an inactive tenant row inactive', async () => {
+    const created = await request(app.http)
+      .post('/v1/exercises')
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Prancha inativa' })
+      .expect(201);
+    await request(app.http)
+      .delete(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .expect(204);
+    const kept = await request(app.http)
+      .put(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Prancha inativa (nova)' })
+      .expect(200);
+    expect(kept.body.active).toBe(false);
+    const row = await db.owner.exercise.findUniqueOrThrow({ where: { id: created.body.id } });
+    expect(row.active).toBe(false);
+    const reactivated = await request(app.http)
+      .put(`/v1/exercises/${created.body.id}`)
+      .set(auth(trainer.accessToken))
+      .send({ name: 'Prancha inativa (nova)', active: true })
+      .expect(200);
+    expect(reactivated.body.active).toBe(true);
+  });
+
   it('platform rows are read only for the tenant (403 points to the admin console)', async () => {
     const platform = await db.owner.exercise.findFirstOrThrow({ where: { tenantId: null } });
     const update = await request(app.http)

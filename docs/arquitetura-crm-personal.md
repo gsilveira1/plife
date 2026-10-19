@@ -1263,11 +1263,11 @@ Segunda mudança sobre a v1.0 (versão 1.4 do documento, release `v0.3.0`). Esco
 O treinador cria os próprios planos (por exemplo, "Consultoria mensal", R$ 300,00) e liga um plano a cada cliente. Não confundir com os planos da plataforma (seção 1.3), que a plataforma cobra do treinador.
 
 - RN44. Um plano tem nome (único no tenant), descrição opcional, preço em centavos (BRL, até R$ 100.000,00), período (`MONTHLY`, `QUARTERLY`, `SEMIANNUAL`, `YEARLY`) e situação (ativo ou inativo). O plano pertence ao tenant.
-- RN45. Um cliente tem zero ou um plano atual. Trocar de plano encerra o atual na data de início do novo; o sistema guarda o histórico. Cada período guarda uma cópia do preço e do período do plano no dia em que começou; mudar o preço do plano não muda os clientes que já o têm.
-- RN46. Um plano que algum cliente usa ou usou não pode ser apagado, só desativado. Um plano inativo não pode ser dado a um cliente novo.
+- RN45. Um cliente tem zero ou um plano atual. Trocar de plano encerra o atual na data de início do novo; o sistema guarda o histórico. A data de início é hoje ou uma data passada no fuso `America/Sao_Paulo` (não há plano agendado para o futuro) e não pode ser antes do início do plano atual. Dar de novo o mesmo plano, com o mesmo preço e período, não muda nada; com outra data de início, a API recusa (400). Cada período guarda uma cópia do preço e do período do plano no dia em que começou; mudar o preço do plano não muda os clientes que já o têm.
+- RN46. Um plano que algum cliente usa ou usou não pode ser apagado, só desativado. Um plano inativo não pode ser dado a um cliente novo. A troca de plano trava a linha do plano (`FOR SHARE`), então uma desativação em paralelo não passa entre a verificação e a gravação.
 - RN47. Na `v0.3.0` não há cobrança nem registro de pagamento, e a página do cliente não mostra o plano. As datas usam o fuso `America/Sao_Paulo`.
 
-Modelo: `ServicePlan` e `ClientServicePlan` (tabelas de tenant com RLS estrita). Um índice único parcial garante um só plano atual por cliente. A exportação LGPD do cliente inclui o histórico de planos. Permissões: `service-plan:read` e `service-plan:write` (`TENANT_OWNER` e `TRAINER`); a regra de dono do cliente (`:own`) vale para o plano do cliente.
+Modelo: `ServicePlan` e `ClientServicePlan` (tabelas de tenant com RLS estrita). Um índice único parcial garante um só plano atual por cliente. A exportação LGPD do cliente inclui o histórico de planos. Permissões: `service-plan:read` e `service-plan:write` (`TENANT_OWNER` e `TRAINER`); a regra de dono do cliente (`:own`) vale para o plano do cliente. Mudar o plano de um cliente também exige `client:write`.
 
 ### 16.2 Preços dos planos da plataforma
 
@@ -1279,16 +1279,24 @@ Modelo: `ServicePlan` e `ClientServicePlan` (tabelas de tenant com RLS estrita).
 
 - Visão das filas: para cada fila (primária, de tenant, dead-letter e de evento), o número de jobs em cada estado, o cron e a última execução.
 - Lista de jobs com filtros (fila, estado, tenant, datas) e detalhe de um job (payload, saída e erro).
-- Ações: tentar de novo um job com falha, cancelar um job criado ou ativo, e rodar agora um job primário (com uma janela opcional). Cada ação pede um motivo e grava uma linha de auditoria.
+- Ações: tentar de novo uma tarefa com falha, cancelar uma tarefa criada ou em nova tentativa, e rodar agora uma tarefa primária (com uma janela opcional). Uma tarefa ativa não pode ser cancelada: o pg-boss muda só a linha, e a tarefa continua (por exemplo, o e-mail sai). Uma tarefa cancelada não volta a rodar pelo painel; use "rodar agora" ou espere o próximo cron. Cada ação pede um motivo e grava uma linha de auditoria.
+- Na interface, o painel se chama "Tarefas agendadas" (decisão de 18/10/2026).
 - RN48. Só `PLATFORM_ADMIN` usa o painel (`platform:jobs:read`, `platform:jobs:manage`); a guarda da plataforma já exige MFA. Os payloads de job levam só ids. Mesmo assim, a API troca por `[REDACTED]` os valores de chaves com cara de segredo ou dado pessoal e corta payloads acima de 8 KB.
 
 ### 16.4 Cadastro com confirmação e envio de e-mails
 
-- `POST /v1/auth/register` sempre responde 202, depois do mesmo tempo mínimo, para e-mail novo ou já cadastrado (achado S8). Para um e-mail novo, a API guarda um cadastro pendente (`PendingRegistration`, 24 horas) e envia o link de confirmação. Para um e-mail já cadastrado, envia um aviso com o link de troca de senha.
-- `POST /v1/auth/register/confirm` cria o tenant e o usuário e faz o login. Um token usado, vencido ou desconhecido dá 404 `REGISTRATION_TOKEN_INVALID`. Um job diário apaga os cadastros pendentes vencidos.
+- `POST /v1/auth/register` pede só nome, e-mail, nome do negócio (opcional) e a versão dos termos aceitos; a senha fica para a página de confirmação (decisão do HITL de 2026-10-18, onda C do patch 2). A rota sempre responde 202, depois do mesmo tempo mínimo (400 ms), para e-mail novo ou já cadastrado (achado S8), e não faz trabalho de argon2. Para um e-mail novo, a API guarda um cadastro pendente (`PendingRegistration`, 24 horas, sem senha) e envia o link de confirmação. Para um e-mail já cadastrado, envia um aviso com o link da página "Esqueci minha senha", sem token.
+- Um segundo cadastro de um e-mail com cadastro pendente aberto não muda nome, nome do negócio nem versão dos termos, e não estende o prazo (LGPD). Ele só pede um novo envio do e-mail, que sai em uma nova janela de 15 minutos (achado P2-S1). Só um cadastro pendente vencido recebe os dados novos.
+- A versão dos termos aceitos precisa ser a `termsVersion` atual de `PlatformConfig` (no máximo 32 caracteres); senão a resposta é 409 `TERMS_VERSION_MISMATCH` e o PWA pede para recarregar a página (achado P2-S6).
+- O token de confirmação tem 32 bytes; o banco guarda só o SHA-256. Cada envio cria um token novo e mantém o hash do token anterior (`previousTokenHash`), então o link do e-mail anterior continua valendo (achado P2-A5). Uma falha de envio devolve o token anterior como atual.
+- O link leva o token no fragmento (`/confirm-registration#token=...`, `/reset-password#token=...`), que o navegador não envia ao servidor (achado P2-S2). O PWA lê o fragmento e o tira da barra de endereço antes de qualquer requisição; o token fica no `sessionStorage` da aba até o fim da confirmação, para que um recarregamento funcione. O nginx serve as duas páginas com `Referrer-Policy: no-referrer`, `Cache-Control: no-store` e sem log de acesso. Um link antigo com `?token=` ainda funciona nesta versão.
+- A página de confirmação não confirma nada ao abrir: ela chama `POST /v1/auth/register/preview`, que devolve só o e-mail do token, sem abrir sessão e sem mudar nada (achado P2-S4). Depois mostra o e-mail, o campo de senha (regras da senha, mostrar/ocultar, campo `username` oculto para o gerenciador de senhas) e o botão.
+- `POST /v1/auth/register/confirm` recebe o token e a senha (regra `Password`, 10 a 128). Uma única transação consome o cadastro pendente e cria o usuário, o tenant, os vínculos, a chave de dados e o registro de auditoria com a versão dos termos (consentimento do RN04); uma falha não deixa usuário sem tenant e o link continua valendo. Um token usado, vencido ou desconhecido dá 404 `REGISTRATION_TOKEN_INVALID`. Um job diário apaga os cadastros pendentes vencidos.
+- Troca de senha: o token de troca vale uma vez também com pedidos simultâneos (consumo atômico). Um token novo invalida os anteriores do usuário, e uma senha nova apaga os tokens abertos.
 - Os e-mails de troca de senha, confirmação e aviso saem pelo job `auth.mail` (pg-boss, no processo da API), com no máximo um e-mail de cada tipo por pessoa a cada 15 minutos. O payload leva só ids; o job lê o endereço no banco e cria o token.
-- Transporte SMTP (`MAIL_TRANSPORT=smtp`, `MAIL_SMTP_URL`). Desenvolvimento, testes e produção usam o Mailpit. Em produção, o Mailpit é um app privado no Fly.io (rede interna, volume, senha na interface). Até existir um provedor real, o operador abre o Mailpit e envia o link ao treinador. Com um provedor, o Mailpit passa a repassar os e-mails (`MP_SMTP_RELAY_*`), sem mudar o código.
-- Os modelos de e-mail usam `<table>`, CSS inline e textos em pt-BR.
+- Limites (achado P2-S3): no máximo `AUTH_MAIL_IP_DAILY_LIMIT` (padrão 20) pedidos de cadastro e de troca de senha por IP por dia, e `AUTH_MAIL_GLOBAL_HOURLY_LIMIT` (padrão 200) e-mails de autenticação por hora na plataforma. Acima do limite a rota responde 202, nada é enviado, e a API registra log com `alert=auth.mail_limit` e a métrica `personallife.auth.mail_limited`, que dispara o alerta. Os contadores ficam na memória de cada máquina da API (hoje uma máquina). O nginx usa o `Fly-Client-IP` como endereço do cliente.
+- Transporte SMTP (`MAIL_TRANSPORT=smtp`, `MAIL_SMTP_URL` como segredo, com usuário e senha). Desenvolvimento, testes e produção usam o Mailpit. Em produção, o Mailpit é um app privado no Fly.io (rede interna, volume, senha na interface e autenticação SMTP obrigatórias, mensagens guardadas por 1 dia). Até existir um provedor real, o operador abre o Mailpit e envia o link ao treinador. Com um provedor, o Mailpit passa a repassar os e-mails (`MP_SMTP_RELAY_*`), sem mudar o código. Nos apps de preview não há Mailpit: a API grava os links no log (`MAIL_LOG_LINKS=true`, recusado fora de `deployment.environment=preview`).
+- Os modelos de e-mail usam `<table>`, CSS inline, as cores HSL do PWA (com `bgcolor` hexadecimal no botão, para o Outlook) e textos em pt-BR. Eles mostram o prazo real do link (24 horas na confirmação, o prazo configurado na troca de senha) e não levam dados do usuário.
 
 ### 16.5 Operação
 
@@ -1300,7 +1308,7 @@ Modelo: `ServicePlan` e `ClientServicePlan` (tabelas de tenant com RLS estrita).
 
 | Rota | Permissão |
 |---|---|
-| `POST /v1/auth/register` (202), `POST /v1/auth/register/confirm` | `@Public()` |
+| `POST /v1/auth/register` (202), `POST /v1/auth/register/preview`, `POST /v1/auth/register/confirm` | `@Public()` |
 | `GET /v1/platform/plans` | `tenant:read` |
 | `GET`, `POST /v1/service-plans`; `GET`, `PATCH`, `DELETE /v1/service-plans/:id` | `service-plan:read` / `service-plan:write` |
 | `GET`, `PUT`, `DELETE /v1/clients/:id/service-plan` | `service-plan:read` / `service-plan:write` e regra de dono |

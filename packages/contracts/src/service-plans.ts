@@ -89,8 +89,10 @@ export type ClientServicePlanHistory = z.infer<typeof ClientServicePlanHistory>;
 
 /**
  * `PUT /v1/clients/:id/service-plan` (`service-plan:write` and the client policy). The current plan, if
- * one exists, ends on `startsOn`. `startsOn` defaults to today (America/Sao_Paulo) and cannot be before the
- * start of the current plan. An inactive plan gives 409 `SERVICE_PLAN_INACTIVE`.
+ * one exists, ends on `startsOn`. `startsOn` defaults to today (America/Sao_Paulo). It must be today or a
+ * past date, and it cannot be before the start of the current plan (400 `VALIDATION_FAILED`). The same plan
+ * with the same price and period is no change when `startsOn` is absent or equal to the current start;
+ * another `startsOn` gives 400 `VALIDATION_FAILED`. An inactive plan gives 409 `SERVICE_PLAN_INACTIVE`.
  */
 export const AssignClientServicePlanRequest = z.object({
   planId: uuid,

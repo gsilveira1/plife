@@ -4,7 +4,6 @@
  */
 export const platformPlans = {
   platformPlans: {
-    navLabel: 'Planos',
     title: 'Planos da plataforma',
     subtitle: 'Limites e preços mensais da assinatura do PersonalLife.',
     clientsLabel: 'Clientes ativos',

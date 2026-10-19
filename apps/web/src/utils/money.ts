@@ -49,11 +49,12 @@ export function parsePriceInput(raw: string): PriceParseResult {
 }
 
 /**
- * Reads a required pt-BR price (the service plans): "300", "300,5", "1.234,56", "R$ 300,00". The spaces
- * are removed first. Returns null for an empty text, an invalid text, and a value outside `PriceCents`.
+ * Reads a required pt-BR price (the service plans) with the same rules as `parsePriceInput`: "300",
+ * "300,5", "1.234,56", "R$ 300,00". A space inside the digits ("4 9") is invalid. Returns null for an
+ * empty text, an invalid text, and a value outside `PriceCents`.
  */
 export function parsePrice(text: string): number | null {
-  const result = centsOf(text.replace(/^\s*R\$\s*/, '').replace(/\s/g, ''));
+  const result = parsePriceInput(text);
   return result.ok ? result.cents : null;
 }
 

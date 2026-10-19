@@ -71,6 +71,28 @@ describe('NavBar', () => {
     await expectNoA11yViolations(container);
   });
 
+  it('P2-W7: marks only the item with the longest matching prefix', () => {
+    render(
+      <NavBar
+        items={[
+          { to: '/sheets', label: 'Fichas' },
+          { to: '/account', label: 'Conta' },
+          { to: '/account/plans', label: 'Planos da plataforma' },
+        ]}
+        currentPath="/account/plans"
+        renderLink={(item, active, className) => (
+          <a href={item.to} aria-current={active ? 'page' : undefined} className={className}>
+            {item.label}
+          </a>
+        )}
+      />,
+    );
+    const current = screen
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current.map((link) => link.textContent)).toEqual(['Planos da plataforma']);
+  });
+
   it('isActivePath matches the root only exactly', () => {
     expect(isActivePath('/app', '/app', true)).toBe(true);
     expect(isActivePath('/app/clients', '/app', true)).toBe(false);

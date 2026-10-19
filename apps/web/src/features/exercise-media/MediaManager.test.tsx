@@ -467,7 +467,7 @@ describe('MediaManager: media off in this environment (patch 2, MEDIA_DISABLED)'
     });
     const trackError = vi.spyOn(container.telemetry, 'trackError');
     const { container: dom } = renderManager();
-    expect(await screen.findByText(NOTICE)).toHaveAttribute('role', 'status');
+    expect((await screen.findByText(NOTICE)).closest('[role="status"]')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'Mídia' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tentar novamente' })).toBeNull();
@@ -481,10 +481,13 @@ describe('MediaManager: media off in this environment (patch 2, MEDIA_DISABLED)'
     renderManager();
     await screen.findByText('Nenhuma mídia ainda.');
     await userEvent.click(rights());
+    // P2-W17: the status region is in the DOM before the notice, so a screen reader reads the change.
+    const region = document.querySelector('[data-media-disabled-status]');
+    expect(region).toHaveAttribute('role', 'status');
     http.post.mockRejectedValueOnce(disabled());
     await userEvent.upload(fileInput(), file('a.jpg', 'image/jpeg', 2000));
     const notice = await screen.findByText(NOTICE);
-    expect(notice).toHaveAttribute('role', 'status');
+    expect(notice.closest('[role="status"]')).toBe(region);
     expect(screen.queryByRole('alert')).toBeNull();
     const toasts = container.uiStore.getState().toasts;
     expect(toasts.filter((toast) => toast.kind === 'error')).toEqual([]);
@@ -500,7 +503,7 @@ describe('MediaManager: media off in this environment (patch 2, MEDIA_DISABLED)'
     http.post.mockRejectedValueOnce(disabled());
     await userEvent.type(screen.getByLabelText('Link do YouTube'), 'https://youtu.be/dQw4w9WgXcQ');
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar vídeo' }));
-    expect(await screen.findByText(NOTICE)).toHaveAttribute('role', 'status');
+    expect((await screen.findByText(NOTICE)).closest('[role="status"]')).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

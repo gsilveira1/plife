@@ -60,17 +60,21 @@ export async function requestRegistration(
   }
 }
 
-/** Sign-up, planted token, and confirmation. Returns the session of the confirmation. */
+/**
+ * Sign-up, planted token, and confirmation with `password`. Wave C: the person chooses the password on the
+ * confirmation page, so the confirmation carries it. Returns the session of the confirmation.
+ */
 export async function registerAndConfirm(
   world: ApiWorld,
   input: RegisterTrainerRequest,
+  password: string,
 ): Promise<TokenResponse> {
   await requestRegistration(world, input);
   const token = await plantRegistrationToken(input.email);
   const confirmed = await world.request(
     'POST',
     '/v1/auth/register/confirm',
-    { token },
+    { token, password },
     { auth: false },
   );
   if (confirmed.status !== 200) {

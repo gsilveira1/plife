@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HttpError } from '../../services/http.ts';
@@ -29,7 +29,7 @@ describe('ServicePlanNewPage', () => {
     );
     await userEvent.type(screen.getByLabelText(/Preço/), '300.00');
     await userEvent.click(screen.getByRole('button', { name: 'Criar plano' }));
-    expect(screen.getByText('Informe o nome do plano (2 a 80 letras).')).toBeInTheDocument();
+    expect(screen.getByText('Informe o nome do plano (2 a 80 caracteres).')).toBeInTheDocument();
     expect(
       screen.getByText('Informe o preço no formato 300,00 (até R$ 100.000,00).'),
     ).toBeInTheDocument();
@@ -59,7 +59,34 @@ describe('ServicePlanNewPage', () => {
     await expectNoA11yViolations(container);
   });
 
-  it('shows the 409 CONFLICT of a taken name as a form error', async () => {
+  it('marks the period as required, with a neutral first option (P2-W12)', () => {
+    renderWithQuery(
+      setup.container,
+      <ServicePlanNewPage container={setup.container} nav={fakePlansNav()} />,
+    );
+    const period = screen.getByLabelText('Período');
+    expect(period).toBeRequired();
+    expect(document.querySelector('label[for="service-plan-period"]')?.className).toContain(
+      "after:content-['*']",
+    );
+    expect(within(period).getAllByRole('option')[0]).toHaveTextContent('Selecione');
+  });
+
+  it('has a back link with a target of at least 48 x 48 px (P2-W10)', () => {
+    renderWithQuery(
+      setup.container,
+      <ServicePlanNewPage container={setup.container} nav={fakePlansNav()} />,
+    );
+    expect(screen.getByRole('link', { name: 'Voltar para os planos' })).toHaveClass(
+      'inline-flex',
+      'min-h-12',
+      'min-w-12',
+      'items-center',
+      'justify-center',
+    );
+  });
+
+  it('shows the 409 CONFLICT of a taken name on the name field (P2-W20)', async () => {
     setup.http.post.mockRejectedValue(
       new HttpError({ type: 'about:blank', title: 'x', status: 409, code: 'CONFLICT' }),
     );
@@ -71,7 +98,29 @@ describe('ServicePlanNewPage', () => {
     await userEvent.type(screen.getByLabelText(/Preço/), '300');
     await userEvent.selectOptions(screen.getByLabelText('Período'), 'MONTHLY');
     await userEvent.click(screen.getByRole('button', { name: 'Criar plano' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Este registro já existe.');
+    expect(await screen.findByText('Já existe um plano com este nome.')).toBeInTheDocument();
+    const name = screen.getByLabelText(/Nome do plano/);
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription('Já existe um plano com este nome.');
+    expect(name).toHaveFocus();
+    expect(screen.queryByText('Este registro já existe.')).not.toBeInTheDocument();
+  });
+
+  it('shows the 409 CONFLICT of a rename on the name field (P2-W20)', async () => {
+    setup.http.get.mockResolvedValue(samplePlan());
+    setup.http.patch.mockRejectedValue(
+      new HttpError({ type: 'about:blank', title: 'x', status: 409, code: 'CONFLICT' }),
+    );
+    renderWithQuery(
+      setup.container,
+      <ServicePlanEditPage container={setup.container} nav={fakePlansNav()} planId={PLAN_ID} />,
+    );
+    const name = await screen.findByLabelText(/Nome do plano/);
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Outro plano');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    expect(await screen.findByText('Já existe um plano com este nome.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nome do plano/)).toHaveAttribute('aria-invalid', 'true');
   });
 });
 

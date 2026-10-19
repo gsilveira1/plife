@@ -15,6 +15,13 @@ export const mediaDeleteFailureCounter = metrics
     description: 'Stored objects (for example posture photos) that the storage could not delete',
   });
 
+/** The signed read URLs of a list of keys, or none when the environment has no media storage. */
+export interface ReadableObjects {
+  urls: { key: string; url: string }[];
+  /** True when there were keys, but `MEDIA_ENABLED=false` gives no URLs (P2-A8). */
+  unavailable: boolean;
+}
+
 /** Pre-signed uploads (section 7.1, module `media`). Keys: `tenants/<tenantId>/<purpose>/<uuid>.<ext>`. */
 @Injectable()
 export class MediaService {
@@ -60,6 +67,17 @@ export class MediaService {
         url: await this.storage.presignRead(key, this.signedUrlTtlSeconds),
       })),
     );
+  }
+
+  /**
+   * P2-A8: the signed read URLs when the media is on. With `MEDIA_ENABLED=false` there is no storage, and
+   * `presignRead` fails with 503. Thus the caller gets no URLs and `unavailable`, and its answer still works
+   * (the GET of an assessment, the link assessments, and the LGPD export).
+   */
+  async readableUrls(keys: readonly string[]): Promise<ReadableObjects> {
+    if (keys.length === 0) return { urls: [], unavailable: false };
+    if (!this.config.MEDIA_ENABLED) return { urls: [], unavailable: true };
+    return { urls: await this.signedReadUrls(keys), unavailable: false };
   }
 
   /**

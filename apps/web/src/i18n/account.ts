@@ -15,6 +15,12 @@ export const account = {
     mfaCode: 'Código de verificação',
     mfaAction: 'Verificar',
     mfaBack: 'Usar outra conta',
+    mfaSetupTitle: 'Ative a verificação em duas etapas',
+    mfaSetupSubtitle:
+      'Contas da plataforma exigem um aplicativo autenticador. Leia o QR code com o aplicativo e digite o código de 6 dígitos que ele mostrar.',
+    mfaSetupQr: 'QR code para o aplicativo autenticador',
+    mfaSetupSecret: 'Sem câmera? Digite esta chave no aplicativo:',
+    mfaSetupAction: 'Ativar e entrar',
     registerTitle: 'Criar conta',
     registerSubtitle: 'Comece grátis com até 5 clientes ativos.',
     registerAction: 'Criar conta',

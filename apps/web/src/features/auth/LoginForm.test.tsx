@@ -82,6 +82,44 @@ describe('LoginForm', () => {
     );
   });
 
+  it('shows the MFA setup step for a platform user without MFA and completes the login', async () => {
+    const onSuccess = vi.fn();
+    post
+      .mockRejectedValueOnce(
+        new HttpError({
+          type: 'about:blank',
+          title: 'x',
+          status: 403,
+          code: 'MFA_REQUIRED',
+          mfaToken: 'setup-1',
+        }),
+      )
+      .mockResolvedValueOnce({
+        otpauthUrl: 'otpauth://totp/PersonalLife:ana%40example.com?secret=JBSWY3DPEHPK3PXP',
+        secret: 'JBSWY3DPEHPK3PXP',
+      })
+      .mockResolvedValueOnce({ accessToken: 'tok', expiresIn: 900, user });
+    const { container: el } = render(<LoginForm container={container} onSuccess={onSuccess} />);
+    await userEvent.type(screen.getByLabelText('E-mail'), 'ana@example.com');
+    await userEvent.type(screen.getByLabelText('Senha'), 'correct-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Ative a verificação em duas etapas' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /QR code/ })).toBeInTheDocument();
+    expect(screen.getByText('JBSW Y3DP EHPK 3PXP')).toBeInTheDocument();
+    expect(screen.getByLabelText('Código de verificação')).toHaveFocus();
+    await expectNoA11yViolations(el);
+    await userEvent.type(screen.getByLabelText('Código de verificação'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Ativar e entrar' }));
+    await vi.waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(post).toHaveBeenLastCalledWith(
+      '/v1/auth/mfa/enable',
+      { code: '123456' },
+      expect.objectContaining({ headers: { authorization: 'Bearer setup-1' } }),
+    );
+  });
+
   it('moves the focus to the e-mail field when the user goes back from the MFA step', async () => {
     post.mockResolvedValueOnce({ mfaRequired: true, mfaToken: 'mfa' });
     render(<LoginForm container={container} onSuccess={() => undefined} />);

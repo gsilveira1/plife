@@ -144,6 +144,7 @@ export default defineConfig({
         'react-dom/client',
         'react/jsx-dev-runtime',
         'react/jsx-runtime',
+        'uqr',
         'zod',
         'zustand',
         'zustand/middleware',

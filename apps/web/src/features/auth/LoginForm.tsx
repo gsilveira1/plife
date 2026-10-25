@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { TotpCode } from '@personallife/contracts';
+import { useStore } from 'zustand';
 import { Button } from '../../components/Button.tsx';
 import { useFocusFirstInvalid } from '../../components/focus.ts';
 import { Input } from '../../components/Input.tsx';
 import { t } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
+import type { LoginOutcome } from '../../stores/authStore.ts';
 import { AuthCard } from './AuthCard.tsx';
+import { QrCode } from './QrCode.tsx';
 import { useSubmit } from './useSubmit.ts';
 import { formValues, LoginForm as LoginSchema, validate } from './validation.ts';
 
@@ -16,11 +19,22 @@ export interface LoginFormProps {
   notice?: string | undefined;
 }
 
-/** E-mail + password, then the MFA code step when the API answers `mfaRequired` (section 7.5). */
+type Step = 'credentials' | 'mfa' | 'mfa-setup';
+
+/** The secret in groups of 4 characters, so that the user can type it in the authenticator app. */
+function groupSecret(secret: string): string {
+  return secret.match(/.{1,4}/g)?.join(' ') ?? secret;
+}
+
+/**
+ * E-mail + password, then the MFA code step when the API answers `mfaRequired` (section 7.5). A platform
+ * user without MFA gets the setup step first: QR code, secret, and the first code (RN05).
+ */
 export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
-  const [step, setStep] = useState<'credentials' | 'mfa'>('credentials');
+  const [step, setStep] = useState<Step>('credentials');
   const submit = useSubmit(container.telemetry, 'login');
   const auth = container.authStore;
+  const mfaSetup = useStore(auth, (s) => s.mfaSetup);
   const formRef = useFocusFirstInvalid(submit.fieldErrors);
   const codeRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -29,10 +43,10 @@ export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
   // The step swap removes the focused button. Move the focus to the first field of the new step.
   useEffect(() => {
     if (!stepChanged.current) return;
-    (step === 'mfa' ? codeRef : emailRef).current?.focus();
+    (step === 'credentials' ? emailRef : codeRef).current?.focus();
   }, [step]);
 
-  function changeStep(next: 'credentials' | 'mfa') {
+  function changeStep(next: Step) {
     stepChanged.current = true;
     setStep(next);
   }
@@ -45,13 +59,13 @@ export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
       return;
     }
     const data = parsed.data;
-    const outcome = { value: 'ok' as 'ok' | 'mfa' };
+    const outcome = { value: 'ok' as LoginOutcome };
     const ok = await submit.run(async () => {
       outcome.value = await auth.getState().login(data.email, data.password);
     });
     if (!ok) return;
-    if (outcome.value === 'mfa') changeStep('mfa');
-    else onSuccess();
+    if (outcome.value === 'ok') onSuccess();
+    else changeStep(outcome.value);
   }
 
   async function handleMfa(event: FormEvent<HTMLFormElement>) {
@@ -61,14 +75,32 @@ export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
       await submit.run(async () => undefined, { code: t('errors.MFA_INVALID') });
       return;
     }
-    const ok = await submit.run(() => auth.getState().verifyMfa(code));
+    const state = auth.getState();
+    const ok = await submit.run(() =>
+      step === 'mfa-setup' ? state.enableMfa(code) : state.verifyMfa(code),
+    );
     if (ok) onSuccess();
   }
 
-  if (step === 'mfa') {
+  if (step !== 'credentials') {
+    const setup = step === 'mfa-setup' ? mfaSetup : null;
     return (
-      <AuthCard title={t('auth.mfaTitle')} subtitle={t('auth.mfaSubtitle')}>
+      <AuthCard
+        title={t(setup ? 'auth.mfaSetupTitle' : 'auth.mfaTitle')}
+        subtitle={t(setup ? 'auth.mfaSetupSubtitle' : 'auth.mfaSubtitle')}
+      >
         <form ref={formRef} onSubmit={handleMfa} noValidate className="flex flex-col gap-4">
+          {setup && (
+            <>
+              <QrCode value={setup.otpauthUrl} label={t('auth.mfaSetupQr')} />
+              <div className="flex flex-col gap-1 text-center">
+                <p className="text-sm text-text-muted">{t('auth.mfaSetupSecret')}</p>
+                <code className="font-mono text-base font-semibold break-all text-text">
+                  {groupSecret(setup.secret)}
+                </code>
+              </div>
+            </>
+          )}
           <Input
             ref={codeRef}
             name="code"
@@ -86,7 +118,7 @@ export function LoginForm({ container, onSuccess, notice }: LoginFormProps) {
             </p>
           )}
           <Button type="submit" block size="lg" loading={submit.busy}>
-            {t('auth.mfaAction')}
+            {t(setup ? 'auth.mfaSetupAction' : 'auth.mfaAction')}
           </Button>
           <Button
             type="button"

@@ -132,6 +132,23 @@ export default defineConfig({
     }),
   ],
   vite: {
+    optimizeDeps: {
+      // Pre-bundle all React island dependencies upfront so navigating between islands in dev
+      // does not trigger mid-flight re-optimization (`504 Outdated Optimize Dep`).
+      include: [
+        '@tanstack/react-query',
+        '@tanstack/react-router',
+        'dexie',
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-dev-runtime',
+        'react/jsx-runtime',
+        'zod',
+        'zustand',
+        'zustand/middleware',
+      ],
+    },
     build: {
       // One chunk for each island keeps the client page light (section 6.1).
       rollupOptions: { output: { manualChunks: undefined } },

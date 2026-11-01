@@ -186,6 +186,11 @@ services:
     image: axllent/mailpit:v1.31
     container_name: ${COMPOSE_PROJECT_NAME:-personallife}-mailpit
     profiles: ['dev']
+    depends_on:
+      # Docker Compose `up --wait` expects every active service to stay running unless another
+      # active service depends on it with `service_completed_successfully` (worker is optional).
+      minio-init:
+        condition: service_completed_successfully
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: '1'
       MP_SMTP_AUTH_ALLOW_INSECURE: '1'

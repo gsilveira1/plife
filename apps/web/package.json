@@ -5,7 +5,7 @@
   "description": "PersonalLife PWA: Astro static shell with three React islands (/app, /admin, /l/:token)",
   "type": "module",
   "scripts": {
-    "dev": "astro dev --host",
+    "dev": "pnpm --filter \"@personallife/web^...\" build && astro dev --host",
     "build": "astro build",
     "preview": "astro preview",
     "size": "node scripts/check-size.mjs",

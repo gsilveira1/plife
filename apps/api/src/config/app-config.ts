@@ -1,4 +1,4 @@
-import { REPDB_EXERCISES_URL } from '@personallife/contracts';
+import { BotCenterWebhookSecret, REPDB_EXERCISES_URL } from '@personallife/contracts';
 import { z } from 'zod';
 
 /**
@@ -255,6 +255,14 @@ const EnvSchema = z
     JOBS_CRON_MEDIA_PURGE_DELETED: cron.default('0 5 * * *'),
     /** LGPD retention of a soft-deleted client before the anonymization (section 9). Default: 30 days. */
     CLIENT_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).optional(),
+    /** BotCenter WhatsApp hub base URL (for example `http://localhost:13000` in development). */
+    BOTCENTER_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /** BotCenter API key (`bc_live_<prefix>_<secret>`). */
+    BOTCENTER_API_KEY: z.string().min(1).optional(),
+    /** BotCenter HMAC-SHA256 secret (`whsec_...`) returned by `POST /v1/webhooks`. */
+    BOTCENTER_WEBHOOK_SECRET: BotCenterWebhookSecret.optional(),
+    /** BotCenter HMAC-SHA256 signing secret (`whsec_...`) returned by `PUT /v1/bots/:id`. */
+    BOTCENTER_BOT_SIGNING_SECRET: BotCenterWebhookSecret.optional(),
   })
   .superRefine((env, ctx) => {
     if (env.MAIL_TRANSPORT === 'smtp' && !env.MAIL_SMTP_URL) {

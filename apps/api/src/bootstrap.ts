@@ -21,8 +21,19 @@ const BODY_LIMIT_ANAMNESIS = '1mb';
 
 /** Body limit of 100 kb, raised to 1 MB only for the anamnesis submit (section 9). */
 function bodyParser(): (request: Request, response: Response, next: NextFunction) => void {
-  const small = express.json({ limit: BODY_LIMIT_DEFAULT, type: 'application/json' });
-  const large = express.json({ limit: BODY_LIMIT_ANAMNESIS, type: 'application/json' });
+  const captureRawBody = (req: Request & { rawBody?: Buffer }, _res: Response, buf: Buffer) => {
+    req.rawBody = buf;
+  };
+  const small = express.json({
+    limit: BODY_LIMIT_DEFAULT,
+    type: 'application/json',
+    verify: captureRawBody,
+  });
+  const large = express.json({
+    limit: BODY_LIMIT_ANAMNESIS,
+    type: 'application/json',
+    verify: captureRawBody,
+  });
   return (request, response, next) => {
     const parser =
       request.method === 'POST' && request.path === '/v1/link/anamnesis' ? large : small;

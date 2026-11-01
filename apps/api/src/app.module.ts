@@ -30,6 +30,7 @@ import { TrainingLogsModule } from './training-logs/training-logs.module';
 import { ClientDataModule } from './client-data/client-data.module';
 import { JobsModule } from './jobs/jobs.module';
 import { WorkoutSheetsModule } from './workout-sheets/workout-sheets.module';
+import { BotCenterModule } from './botcenter/botcenter.module';
 
 /**
  * Root module. The order of the global guards matters: the throttler runs before any database work,
@@ -69,6 +70,7 @@ import { WorkoutSheetsModule } from './workout-sheets/workout-sheets.module';
     JobsModule,
     // Patch 1: runs the media jobs only when JOBS_ROLE is `worker` or `all` (local development).
     MediaWorkerModule,
+    BotCenterModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

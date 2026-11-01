@@ -98,6 +98,11 @@
       "import": "./dist/repdb-mapping.js",
       "default": "./dist/repdb-mapping.js"
     },
+    "./botcenter": {
+      "types": "./dist/botcenter.d.ts",
+      "import": "./dist/botcenter.js",
+      "default": "./dist/botcenter.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

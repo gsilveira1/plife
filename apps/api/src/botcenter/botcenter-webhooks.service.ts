@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
   BotCenterBotAction,
   BotCenterBotCallbackAckResponse,
@@ -11,6 +11,7 @@ import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { getLogger } from '../telemetry/logger';
 import { verifyBotCenterWebhookDetailed } from './botcenter-signature';
+import { BotCenterWhatsappService } from './botcenter-whatsapp.service';
 
 /** 24 hours: matches BotCenter's maximum retry schedule horizon. */
 export const DEDUPE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -44,7 +45,10 @@ export class BotCenterWebhooksService {
   private readonly recentEvents: RecordedBotCenterEvent[] = [];
   private readonly recentCallbacks: RecordedBotCenterCallback[] = [];
 
-  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
+  constructor(
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Optional() private readonly whatsapp?: BotCenterWhatsappService,
+  ) {}
 
   /**
    * Verifies the HMAC-SHA256 signature using `BOTCENTER_WEBHOOK_SECRET` and processes an incoming
@@ -161,6 +165,12 @@ export class BotCenterWebhooksService {
         };
       }
       case 'instance.status': {
+        this.whatsapp?.syncInstanceStatusFromWebhook({
+          instanceId: event.data.instance_id,
+          externalRef: event.data.external_ref,
+          status: event.data.status,
+          phoneMasked: event.data.phone_masked,
+        });
         const logContext = {
           eventId: event.id,
           instanceId: event.data.instance_id,

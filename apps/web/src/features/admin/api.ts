@@ -1,9 +1,14 @@
 /**
  * Typed calls of the admin console. Every response is validated against the contract.
  */
-import type { UpdatePlatformConfigRequest } from '@personallife/contracts';
+import type {
+  UpdatePlatformConfigRequest,
+  UpdateTenantWhatsappRequest,
+  UpdateWhatsappPlatformConfigRequest,
+} from '@personallife/contracts';
 import {
   AdminTenantDetail,
+  AdminTenantWhatsappConfig,
   AdminUserDetail,
   AdminUserPage,
   AnamnesisTemplate,
@@ -15,6 +20,7 @@ import {
   PlatformStats,
   TenantAccessResponse,
   TenantPage,
+  WhatsappPlatformConfig,
   type CreatePlatformUserRequest,
   type SaveExerciseRequest,
   type SavePlatformTemplateRequest,
@@ -32,6 +38,10 @@ export function adminApi(http: HttpClient) {
     tenant: (id: string) => http.get(`/v1/admin/tenants/${id}`, { schema: AdminTenantDetail }),
     updatePlan: (id: string, body: UpdateTenantPlanRequest) =>
       http.put(`/v1/admin/tenants/${id}/plan`, body, { schema: AdminTenantDetail }),
+    tenantWhatsapp: (id: string) =>
+      http.get(`/v1/admin/tenants/${id}/whatsapp`, { schema: AdminTenantWhatsappConfig }),
+    updateTenantWhatsapp: (id: string, body: UpdateTenantWhatsappRequest) =>
+      http.put(`/v1/admin/tenants/${id}/whatsapp`, body, { schema: AdminTenantWhatsappConfig }),
     access: (id: string, body: TenantAccessRequest) =>
       http.post(`/v1/admin/tenants/${id}/access`, body, { schema: TenantAccessResponse }),
     users: (params: { q?: string; tenantId?: string; cursor?: string | null }) =>
@@ -43,6 +53,10 @@ export function adminApi(http: HttpClient) {
     config: () => http.get('/v1/admin/config', { schema: PlatformConfig }),
     saveConfig: (body: UpdatePlatformConfigRequest) =>
       http.put('/v1/admin/config', body, { schema: PlatformConfig }),
+    whatsappConfig: () =>
+      http.get('/v1/admin/whatsapp/config', { schema: WhatsappPlatformConfig }),
+    saveWhatsappConfig: (body: UpdateWhatsappPlatformConfigRequest) =>
+      http.put('/v1/admin/whatsapp/config', body, { schema: WhatsappPlatformConfig }),
     library: (params: {
       q?: string;
       includeInactive?: string;

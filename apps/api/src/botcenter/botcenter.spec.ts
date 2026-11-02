@@ -1,11 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   BotCenterBotCallbackRequest,
   BotCenterWebhookEvent,
+  Plan,
 } from '@personallife/contracts';
 import type { Request } from 'express';
-import { UnauthenticatedError } from '../common/errors/domain-error';
+import type { AuditEntryInput, AuditService } from '../audit/audit.service';
+import type { UserPrincipal } from '../authz/principal';
+import {
+  ConflictError,
+  DomainError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthenticatedError,
+  ValidationError,
+} from '../common/errors/domain-error';
 import type { AppConfig } from '../config/app-config';
+import type { PrismaService } from '../tenancy/prisma.service';
+import { BotCenterClientService, buildPersonalLifeBotDefinition } from './botcenter-client.service';
 import {
   signBotCenterWebhook,
   verifyBotCenterWebhook,
@@ -14,6 +26,15 @@ import {
 import { BotCenterWebhooksController } from './botcenter-webhooks.controller';
 import type { RequestWithRawBody } from './botcenter-webhooks.controller';
 import { BotCenterWebhooksService } from './botcenter-webhooks.service';
+import {
+  AdminWhatsappController,
+  BotCenterWhatsappController,
+} from './botcenter-whatsapp.controller';
+import {
+  BotCenterWhatsappService,
+  normalizeBrazilPhone,
+  resolveWhatsappMessageText,
+} from './botcenter-whatsapp.service';
 
 const WEBHOOK_SECRET = 'whsec_WTW66VU6wJyGiWIqF4dFxfIUjhOv_bPvDJNXbRhpW6M';
 const BOT_SECRET = 'whsec_iGsryevBy4dVcENRvx2y2HYf23WWzx5yoj-8UNW4wWE';
@@ -23,16 +44,161 @@ const NOW_MS = NOW_SECONDS * 1000;
 const EVENT_ID = '01928f3e-8a3b-7c4d-9e5f-0123456789ab';
 const INSTANCE_ID = '01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7';
 const CONVERSATION_ID = '01928f3e-9999-7c4d-9e5f-0123456789ab';
+const TENANT_ID = '01928f3e-7777-7c4d-9e5f-0123456789ab';
+const CLIENT_ID = '01928f3e-5555-7c4d-9e5f-0123456789ab';
+const ADMIN_USER_ID = '01928f3e-1111-7c4d-9e5f-0123456789ab';
+const TRAINER_USER_ID = '01928f3e-2222-7c4d-9e5f-0123456789ab';
 
 function createService(
   overrides: Partial<Pick<AppConfig, 'BOTCENTER_WEBHOOK_SECRET' | 'BOTCENTER_BOT_SIGNING_SECRET'>> = {},
+  whatsapp?: BotCenterWhatsappService,
 ): BotCenterWebhooksService {
   const config = {
     BOTCENTER_WEBHOOK_SECRET: WEBHOOK_SECRET,
     BOTCENTER_BOT_SIGNING_SECRET: BOT_SECRET,
     ...overrides,
   } as AppConfig;
-  return new BotCenterWebhooksService(config);
+  return new BotCenterWebhooksService(config, whatsapp);
+}
+
+function createWhatsappTestHarness(options?: {
+  plan?: Plan;
+  botcenterConfigured?: boolean;
+  clientPhone?: string | null;
+  clientTrainerId?: string;
+}) {
+  const platformConfigRows = new Map<string, unknown>();
+  const tenants = new Map<string, { id: string; plan: Plan }>([
+    [TENANT_ID, { id: TENANT_ID, plan: options?.plan ?? 'PRO' }],
+  ]);
+  const clients = new Map<
+    string,
+    { id: string; name: string; phone: string | null; trainerId: string; deletedAt: Date | null }
+  >([
+    [
+      CLIENT_ID,
+      {
+        id: CLIENT_ID,
+        name: 'Maria Oliveira',
+        phone: options?.clientPhone === undefined ? '(11) 98765-4321' : options.clientPhone,
+        trainerId: options?.clientTrainerId ?? TRAINER_USER_ID,
+        deletedAt: null,
+      },
+    ],
+  ]);
+  const auditEntries: AuditEntryInput[] = [];
+
+  const prisma = {
+    base: {
+      platformConfig: {
+        findUnique: vi.fn(async ({ where }: { where: { key: string } }) => {
+          const val = platformConfigRows.get(where.key);
+          return val !== undefined ? { key: where.key, value: val } : null;
+        }),
+        upsert: vi.fn(
+          async ({
+            where,
+            create,
+            update,
+          }: {
+            where: { key: string };
+            create: { key: string; value: unknown };
+            update: { value: unknown };
+          }) => {
+            const next = platformConfigRows.has(where.key) ? update.value : create.value;
+            platformConfigRows.set(where.key, next);
+            return { key: where.key, value: next };
+          },
+        ),
+      },
+      tenant: {
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+          return tenants.get(where.id) ?? null;
+        }),
+      },
+    },
+    forTenant: vi.fn((tenantId: string) => ({
+      tenantId,
+      tenant: {
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+          return tenants.get(where.id) ?? null;
+        }),
+      },
+      client: {
+        findFirst: vi.fn(async ({ where }: { where: { id: string; deletedAt: null } }) => {
+          const found = clients.get(where.id);
+          if (!found || found.deletedAt !== null) return null;
+          return found;
+        }),
+      },
+    })),
+  } as unknown as PrismaService;
+
+  const audit = {
+    record: vi.fn(async (entry: AuditEntryInput) => {
+      auditEntries.push(entry);
+      return { id: EVENT_ID };
+    }),
+  } as unknown as AuditService;
+
+  const appConfig = {
+    BOTCENTER_BASE_URL:
+      options?.botcenterConfigured === false ? undefined : 'http://localhost:13000',
+    BOTCENTER_API_KEY:
+      options?.botcenterConfigured === false ? undefined : 'bc_live_test_secret123',
+    BOTCENTER_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    BOTCENTER_BOT_SIGNING_SECRET: BOT_SECRET,
+    publicApiUrl: 'http://localhost:3001',
+  } as AppConfig;
+
+  const botcenterClient = new BotCenterClientService(appConfig);
+  const whatsappService = new BotCenterWhatsappService(prisma, audit, botcenterClient);
+
+  const adminPrincipal: UserPrincipal = {
+    kind: 'user',
+    userId: ADMIN_USER_ID,
+    tenantId: null,
+    roleIds: ['role-admin'],
+    roleKeys: ['PLATFORM_ADMIN'],
+    permissions: new Set([
+      'platform:config:manage',
+      'platform:tenants:read',
+      'platform:tenants:manage',
+    ]),
+    isPlatform: true,
+  };
+
+  const ownerPrincipal: UserPrincipal = {
+    kind: 'user',
+    userId: TRAINER_USER_ID,
+    tenantId: TENANT_ID,
+    roleIds: ['role-owner'],
+    roleKeys: ['TENANT_OWNER'],
+    permissions: new Set(['tenant:read', 'tenant:manage', 'client:read:tenant', 'client:write']),
+    isPlatform: false,
+  };
+
+  const trainerPrincipal: UserPrincipal = {
+    kind: 'user',
+    userId: TRAINER_USER_ID,
+    tenantId: TENANT_ID,
+    roleIds: ['role-trainer'],
+    roleKeys: ['TRAINER'],
+    permissions: new Set(['tenant:read', 'client:read:own', 'client:write']),
+    isPlatform: false,
+  };
+
+  return {
+    prisma,
+    audit,
+    auditEntries,
+    botcenterClient,
+    whatsappService,
+    adminPrincipal,
+    ownerPrincipal,
+    trainerPrincipal,
+    tenants,
+  };
 }
 
 describe('verifyBotCenterWebhook (HMAC-SHA256)', () => {
@@ -169,7 +335,8 @@ describe('verifyBotCenterWebhook (HMAC-SHA256)', () => {
 
 describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
   it('processes message.received, message.status, conversation.transitioned (handoff), and instance.status events', () => {
-    const service = createService();
+    const { whatsappService } = createWhatsappTestHarness();
+    const service = createService({}, whatsappService);
 
     const events: BotCenterWebhookEvent[] = [
       {
@@ -178,7 +345,7 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
         created_at: '2026-11-01T22:00:00.000Z',
         data: {
           instance_id: INSTANCE_ID,
-          external_ref: 'trainer_1',
+          external_ref: `tenant_${TENANT_ID}`,
           message_id: '01928f3e-1111-7c4d-9e5f-0123456789ab',
           from: '5511987654321',
           type: 'text',
@@ -192,7 +359,7 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
         created_at: '2026-11-01T22:00:01.000Z',
         data: {
           instance_id: INSTANCE_ID,
-          external_ref: 'trainer_1',
+          external_ref: `tenant_${TENANT_ID}`,
           message_id: '01928f3e-2222-7c4d-9e5f-0123456789ab',
           status: 'failed',
           failure_reason: 'number_not_on_whatsapp',
@@ -204,7 +371,7 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
         created_at: '2026-11-01T22:00:02.000Z',
         data: {
           instance_id: INSTANCE_ID,
-          external_ref: 'trainer_1',
+          external_ref: `tenant_${TENANT_ID}`,
           conversation_id: CONVERSATION_ID,
           contact: '5511987654321',
           bot_id: 'personallife',
@@ -221,9 +388,9 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
         created_at: '2026-11-01T22:00:03.000Z',
         data: {
           instance_id: INSTANCE_ID,
-          external_ref: 'trainer_1',
-          status: 'disconnected',
-          previous_status: 'connected',
+          external_ref: `tenant_${TENANT_ID}`,
+          status: 'connected',
+          previous_status: 'connecting',
           phone_masked: '5511*****4321',
         },
       },
@@ -247,6 +414,11 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
     }
 
     expect(service.getRecentEvents()).toHaveLength(4);
+    expect(whatsappService.getCachedTenantState(TENANT_ID)).toMatchObject({
+      instanceId: INSTANCE_ID,
+      instanceStatus: 'connected',
+      phoneMasked: '5511*****4321',
+    });
   });
 
   it('deduplicates repeated deliveries with the same Webhook-Id', () => {
@@ -359,5 +531,386 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
     });
 
     expect(service.getRecentCallbacks()).toHaveLength(2);
+  });
+});
+
+describe('BotCenterWhatsappService & Controllers (Paid Configurable Tenant Feature)', () => {
+  it('manages platform-level WhatsApp config and per-tenant entitlement overrides with audit trail', async () => {
+    const { whatsappService, adminPrincipal, ownerPrincipal, auditEntries } =
+      createWhatsappTestHarness({ plan: 'START' });
+    const adminController = new AdminWhatsappController(whatsappService);
+
+    const initialConfig = await adminController.getConfig();
+    expect(initialConfig).toEqual({
+      whatsappByPlan: { FREE: false, START: false, PRO: true, STUDIO: true },
+      whatsappPriceCents: 4990,
+    });
+
+    // START plan does not include WhatsApp by default
+    const initialTenant = await adminController.getTenantWhatsapp(TENANT_ID);
+    expect(initialTenant.plan).toBe('START');
+    expect(initialTenant.planIncluded).toBe(false);
+    expect(initialTenant.override).toBeNull();
+    expect(initialTenant.enabled).toBe(false);
+
+    // Override enabled=true for this START tenant
+    const reqAdmin = { principal: adminPrincipal } as never;
+    const overridden = await adminController.updateTenantWhatsapp(reqAdmin, TENANT_ID, {
+      enabled: true,
+      reason: 'Comprou o add-on WhatsApp BotCenter avulso',
+    });
+    expect(overridden.override).toBe(true);
+    expect(overridden.enabled).toBe(true);
+
+    // Tenant status reflects override=true
+    const tenantStatus = await whatsappService.getTenantStatus(ownerPrincipal);
+    expect(tenantStatus.enabled).toBe(true);
+    expect(tenantStatus.override).toBe(true);
+    expect(tenantStatus.planIncluded).toBe(false);
+    expect(tenantStatus.priceCents).toBe(4990);
+
+    // Reset override=null and enable START plan at platform level
+    await adminController.updateTenantWhatsapp(reqAdmin, TENANT_ID, {
+      enabled: null,
+      reason: 'Voltar para regra padrão do plano',
+    });
+    const updatedPlatform = await adminController.updateConfig(reqAdmin, {
+      whatsappByPlan: { FREE: false, START: true, PRO: true, STUDIO: true },
+      whatsappPriceCents: 3990,
+    });
+    expect(updatedPlatform.whatsappByPlan.START).toBe(true);
+    expect(updatedPlatform.whatsappPriceCents).toBe(3990);
+
+    const statusAfterPlanUpdate = await whatsappService.getTenantStatus(ownerPrincipal);
+    expect(statusAfterPlanUpdate.enabled).toBe(true);
+    expect(statusAfterPlanUpdate.planIncluded).toBe(true);
+    expect(statusAfterPlanUpdate.override).toBeNull();
+
+    expect(auditEntries.map((a) => a.action)).toEqual([
+      'admin.tenant.whatsapp',
+      'admin.tenant.whatsapp',
+      'admin.whatsapp.config.change',
+    ]);
+  });
+
+  it('enforces 403 WHATSAPP_FEATURE_DISABLED on FREE/START without override and on PRO when admin sets override: false', async () => {
+    for (const plan of ['FREE', 'START'] as const) {
+      const { whatsappService, ownerPrincipal } = createWhatsappTestHarness({ plan });
+
+      await expect(
+        whatsappService.connectInstance(ownerPrincipal, { method: 'qrcode' }),
+      ).rejects.toThrowError(ForbiddenError);
+
+      await expect(
+        whatsappService.connectInstance(ownerPrincipal, { method: 'qrcode' }),
+      ).rejects.toMatchObject({
+        code: 'WHATSAPP_FEATURE_DISABLED',
+        status: 403,
+      });
+
+      await expect(whatsappService.publishBot(ownerPrincipal)).rejects.toMatchObject({
+        code: 'WHATSAPP_FEATURE_DISABLED',
+        status: 403,
+      });
+
+      await expect(
+        whatsappService.sendClientMessage(ownerPrincipal, CLIENT_ID, {
+          kind: 'WORKOUT_REMINDER',
+        }),
+      ).rejects.toMatchObject({
+        code: 'WHATSAPP_FEATURE_DISABLED',
+        status: 403,
+      });
+    }
+
+    // Admin explicitly disables WhatsApp (override: false) on a PRO tenant
+    const {
+      whatsappService: proWhatsapp,
+      adminPrincipal,
+      ownerPrincipal: proOwner,
+    } = createWhatsappTestHarness({ plan: 'PRO' });
+
+    await proWhatsapp.updateAdminTenantWhatsapp(adminPrincipal, TENANT_ID, {
+      enabled: false,
+      reason: 'Suspensão administrativa do add-on WhatsApp',
+    });
+
+    const proStatus = await proWhatsapp.getTenantStatus(proOwner);
+    expect(proStatus.plan).toBe('PRO');
+    expect(proStatus.planIncluded).toBe(true);
+    expect(proStatus.override).toBe(false);
+    expect(proStatus.enabled).toBe(false);
+
+    await expect(
+      proWhatsapp.connectInstance(proOwner, { method: 'qrcode' }),
+    ).rejects.toMatchObject({
+      code: 'WHATSAPP_FEATURE_DISABLED',
+      status: 403,
+    });
+
+    await expect(proWhatsapp.publishBot(proOwner)).rejects.toMatchObject({
+      code: 'WHATSAPP_FEATURE_DISABLED',
+      status: 403,
+    });
+
+    await expect(
+      proWhatsapp.sendClientMessage(proOwner, CLIENT_ID, {
+        kind: 'WORKOUT_REMINDER',
+      }),
+    ).rejects.toMatchObject({
+      code: 'WHATSAPP_FEATURE_DISABLED',
+      status: 403,
+    });
+  });
+
+  it('enforces 409 WHATSAPP_INSTANCE_NOT_READY before instance is connected and 503 WHATSAPP_UNAVAILABLE when unconfigured or upstream fails', async () => {
+    const { whatsappService, ownerPrincipal } = createWhatsappTestHarness({
+      plan: 'PRO',
+      botcenterConfigured: false,
+    });
+
+    await expect(
+      whatsappService.connectInstance(ownerPrincipal, { method: 'qrcode' }),
+    ).rejects.toMatchObject({
+      code: 'WHATSAPP_UNAVAILABLE',
+      status: 503,
+    });
+
+    await expect(whatsappService.publishBot(ownerPrincipal)).rejects.toThrowError(ConflictError);
+    await expect(whatsappService.publishBot(ownerPrincipal)).rejects.toMatchObject({
+      code: 'WHATSAPP_INSTANCE_NOT_READY',
+      status: 409,
+    });
+
+    await expect(
+      whatsappService.sendClientMessage(ownerPrincipal, CLIENT_ID, {
+        kind: 'WORKOUT_REMINDER',
+      }),
+    ).rejects.toMatchObject({
+      code: 'WHATSAPP_INSTANCE_NOT_READY',
+      status: 409,
+    });
+
+    // Upstream HTTP failure and network error both produce 503 WHATSAPP_UNAVAILABLE
+    const { botcenterClient } = createWhatsappTestHarness({ plan: 'PRO' });
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
+      .mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:13000'));
+
+    await expect(botcenterClient.ensureInstance(`tenant_${TENANT_ID}`)).rejects.toMatchObject({
+      code: 'WHATSAPP_UNAVAILABLE',
+      status: 503,
+    });
+
+    await expect(
+      botcenterClient.sendTextMessage({
+        instanceId: INSTANCE_ID,
+        to: '5511987654321',
+        text: 'Teste',
+      }),
+    ).rejects.toMatchObject({
+      code: 'WHATSAPP_UNAVAILABLE',
+      status: 503,
+    });
+
+    fetchSpy.mockRestore();
+  });
+
+  it('connects instance (qrcode & pairing_code), publishes PersonalLife bot, and sends outbound client messages (WORKOUT_REMINDER, MAGIC_LINK, EVALUATION_REMINDER, CUSTOM) via BotCenter', async () => {
+    const { whatsappService, botcenterClient, ownerPrincipal, trainerPrincipal, auditEntries } =
+      createWhatsappTestHarness({ plan: 'PRO' });
+    const controller = new BotCenterWhatsappController(whatsappService);
+
+    vi.spyOn(botcenterClient, 'ensureInstance').mockResolvedValue({
+      instanceId: INSTANCE_ID,
+      status: 'created',
+      phoneMasked: '5511*****4321',
+    });
+    vi.spyOn(botcenterClient, 'connectInstance').mockImplementation(async (_id, input) => ({
+      status: 'connecting',
+      eventsUrl: `http://localhost:13000/v1/instances/${INSTANCE_ID}/events`,
+      pairingCode: input.method === 'pairing_code' ? '1234-5678' : null,
+    }));
+    vi.spyOn(botcenterClient, 'publishPersonalLifeBot').mockResolvedValue({
+      botId: 'personallife-assistant',
+      signingSecret: BOT_SECRET,
+    });
+    const sendSpy = vi.spyOn(botcenterClient, 'sendTextMessage').mockResolvedValue({
+      messageId: EVENT_ID,
+      status: 'queued',
+    });
+
+    const reqOwner = {
+      principal: ownerPrincipal,
+      header: () => 'idem-key-12345678',
+    } as never;
+
+    const connectedQr = await controller.connectInstance(reqOwner, {
+      method: 'qrcode',
+    });
+    expect(connectedQr).toEqual({
+      instanceId: INSTANCE_ID,
+      status: 'connecting',
+      eventsUrl: `http://localhost:13000/v1/instances/${INSTANCE_ID}/events`,
+      pairingCode: null,
+    });
+
+    const connected = await controller.connectInstance(reqOwner, {
+      method: 'pairing_code',
+      phone: '5511987654321',
+    });
+    expect(connected).toEqual({
+      instanceId: INSTANCE_ID,
+      status: 'connecting',
+      eventsUrl: `http://localhost:13000/v1/instances/${INSTANCE_ID}/events`,
+      pairingCode: '1234-5678',
+    });
+
+    const published = await controller.publishBot(reqOwner);
+    expect(published).toEqual({
+      botId: 'personallife-assistant',
+      instanceId: INSTANCE_ID,
+      published: true,
+    });
+
+    const sentWorkout = await controller.sendClientMessage(reqOwner, CLIENT_ID, {
+      kind: 'WORKOUT_REMINDER',
+    });
+    expect(sentWorkout).toEqual({
+      messageId: EVENT_ID,
+      status: 'queued',
+      to: '5511987654321',
+      clientId: CLIENT_ID,
+      kind: 'WORKOUT_REMINDER',
+      text: 'Olá, Maria! Seu treino atualizado já está disponível no PersonalLife 💪',
+    });
+
+    const sentMsg = await controller.sendClientMessage(reqOwner, CLIENT_ID, {
+      kind: 'MAGIC_LINK',
+      url: 'https://app.personallife.com.br/l/tok123',
+    });
+    expect(sentMsg).toEqual({
+      messageId: EVENT_ID,
+      status: 'queued',
+      to: '5511987654321',
+      clientId: CLIENT_ID,
+      kind: 'MAGIC_LINK',
+      text: 'Olá, Maria! Acesse seu portal de treinos no PersonalLife: https://app.personallife.com.br/l/tok123',
+    });
+    expect(sendSpy).toHaveBeenCalledWith({
+      instanceId: INSTANCE_ID,
+      to: '5511987654321',
+      text: 'Olá, Maria! Acesse seu portal de treinos no PersonalLife: https://app.personallife.com.br/l/tok123',
+      idempotencyKey: 'idem-key-12345678',
+    });
+
+    const sentEval = await controller.sendClientMessage(reqOwner, CLIENT_ID, {
+      kind: 'EVALUATION_REMINDER',
+    });
+    expect(sentEval).toEqual({
+      messageId: EVENT_ID,
+      status: 'queued',
+      to: '5511987654321',
+      clientId: CLIENT_ID,
+      kind: 'EVALUATION_REMINDER',
+      text: 'Olá, Maria! Passando para lembrar da sua avaliação física no PersonalLife 📋',
+    });
+
+    const sentCustom = await controller.sendClientMessage(reqOwner, CLIENT_ID, {
+      kind: 'CUSTOM',
+      text: 'Parabéns pela evolução na semana!',
+    });
+    expect(sentCustom).toEqual({
+      messageId: EVENT_ID,
+      status: 'queued',
+      to: '5511987654321',
+      clientId: CLIENT_ID,
+      kind: 'CUSTOM',
+      text: 'Parabéns pela evolução na semana!',
+    });
+
+    // Trainer who does not own the client and lacks client:read:tenant gets 404 NOT_FOUND
+    const otherTrainer: UserPrincipal = {
+      ...trainerPrincipal,
+      userId: '01928f3e-8888-7c4d-9e5f-0123456789ab',
+    };
+    await expect(
+      whatsappService.sendClientMessage(otherTrainer, CLIENT_ID, {
+        kind: 'WORKOUT_REMINDER',
+      }),
+    ).rejects.toThrowError(NotFoundError);
+
+    // CUSTOM message without text throws ValidationError (400)
+    await expect(
+      whatsappService.sendClientMessage(ownerPrincipal, CLIENT_ID, {
+        kind: 'CUSTOM',
+      }),
+    ).rejects.toThrowError(ValidationError);
+
+    expect(auditEntries.map((a) => a.action)).toEqual([
+      'whatsapp.instance.connect',
+      'whatsapp.instance.connect',
+      'whatsapp.bot.publish',
+      'whatsapp.message.send',
+      'whatsapp.message.send',
+      'whatsapp.message.send',
+      'whatsapp.message.send',
+    ]);
+  });
+
+  it('normalizes Brazilian phone numbers and rejects missing or invalid E.164 numbers with 422 WHATSAPP_CLIENT_PHONE_INVALID unless overridden', async () => {
+    expect(normalizeBrazilPhone('(11) 98765-4321')).toBe('5511987654321');
+    expect(normalizeBrazilPhone('+55 21 99888-7766')).toBe('5521998887766');
+    expect(normalizeBrazilPhone(null)).toBeNull();
+
+    const botDef = buildPersonalLifeBotDefinition('http://localhost:3001/', INSTANCE_ID);
+    expect(botDef.id).toBe('personallife-assistant');
+    expect(botDef.instance_ids).toEqual([INSTANCE_ID]);
+    expect(resolveWhatsappMessageText('EVALUATION_REMINDER', 'João Silva')).toContain('João');
+
+    for (const invalidClientPhone of ['123', null] as const) {
+      const { whatsappService, botcenterClient, ownerPrincipal } = createWhatsappTestHarness({
+        plan: 'PRO',
+        clientPhone: invalidClientPhone,
+      });
+      vi.spyOn(botcenterClient, 'ensureInstance').mockResolvedValue({
+        instanceId: INSTANCE_ID,
+        status: 'connected',
+        phoneMasked: '5511*****4321',
+      });
+      vi.spyOn(botcenterClient, 'connectInstance').mockResolvedValue({
+        status: 'connected',
+        eventsUrl: null,
+        pairingCode: null,
+      });
+      vi.spyOn(botcenterClient, 'sendTextMessage').mockResolvedValue({
+        messageId: EVENT_ID,
+        status: 'queued',
+      });
+      await whatsappService.connectInstance(ownerPrincipal, { method: 'qrcode' });
+
+      await expect(
+        whatsappService.sendClientMessage(ownerPrincipal, CLIENT_ID, {
+          kind: 'WORKOUT_REMINDER',
+        }),
+      ).rejects.toThrowError(DomainError);
+
+      await expect(
+        whatsappService.sendClientMessage(ownerPrincipal, CLIENT_ID, {
+          kind: 'WORKOUT_REMINDER',
+        }),
+      ).rejects.toMatchObject({
+        code: 'WHATSAPP_CLIENT_PHONE_INVALID',
+        status: 422,
+      });
+
+      // Valid phone override succeeds even when stored client phone is missing/invalid
+      const withOverride = await whatsappService.sendClientMessage(ownerPrincipal, CLIENT_ID, {
+        kind: 'WORKOUT_REMINDER',
+        phone: '5511999998888',
+      });
+      expect(withOverride.to).toBe('5511999998888');
+    }
   });
 });

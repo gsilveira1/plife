@@ -227,3 +227,14 @@ export const DEFAULT_PLAN_PRICES: Record<Plan, number | null> = {
   PRO: null,
   STUDIO: null,
 };
+
+/**
+ * Default WhatsApp (BotCenter) inclusion per platform plan.
+ * Platform admins can change this at runtime (`whatsappByPlan`) or override per tenant.
+ */
+export const DEFAULT_WHATSAPP_BY_PLAN: Record<Plan, boolean> = {
+  FREE: false,
+  START: false,
+  PRO: true,
+  STUDIO: true,
+};

@@ -85,7 +85,7 @@ describe('ENDPOINT_CATALOGUE', () => {
 });
 
 describe('createApi', () => {
-  it('exposes the thirteen groups (patch 2: platform, servicePlans)', () => {
+  it('exposes the fourteen groups (patch 2: platform, servicePlans; BotCenter: whatsapp)', () => {
     const { http } = fakeHttp();
     const api = createApi(http);
     expect(Object.keys(api).sort()).toEqual(
@@ -103,6 +103,7 @@ describe('createApi', () => {
         'servicePlans',
         'sheets',
         'trainingLogs',
+        'whatsapp',
       ].sort(),
     );
   });

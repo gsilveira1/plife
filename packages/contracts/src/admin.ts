@@ -11,6 +11,10 @@ export const AdminTenant = z.object({
   activeClients: z.number().int(),
   memberCount: z.number().int(),
   createdAt: isoDateTime,
+  /** Additive (BotCenter WhatsApp): effective WhatsApp feature state (plan inclusion or admin override). */
+  whatsappEnabled: z.boolean().optional(),
+  /** Additive (BotCenter WhatsApp): explicit per-tenant override (`true`, `false`, or `null` to follow plan). */
+  whatsappOverride: z.boolean().nullable().optional(),
 });
 export type AdminTenant = z.infer<typeof AdminTenant>;
 
@@ -110,6 +114,17 @@ export const PlatformConfig = z.object({
    * A stored row without prices reads as `DEFAULT_PLAN_PRICES`.
    */
   planPrices: PlanPrices.default({ ...DEFAULT_PLAN_PRICES }),
+  /** Additive (BotCenter WhatsApp): which platform plans include WhatsApp by default. */
+  whatsappByPlan: z
+    .object({
+      FREE: z.boolean(),
+      START: z.boolean(),
+      PRO: z.boolean(),
+      STUDIO: z.boolean(),
+    })
+    .optional(),
+  /** Additive (BotCenter WhatsApp): monthly add-on price in centavos (BRL). */
+  whatsappPriceCents: PriceCents.nullable().optional(),
 });
 export type PlatformConfig = z.infer<typeof PlatformConfig>;
 
@@ -119,6 +134,15 @@ export type PlatformConfig = z.infer<typeof PlatformConfig>;
  */
 export const UpdatePlatformConfigRequest = PlatformConfig.extend({
   planPrices: PlanPrices.optional(),
+  whatsappByPlan: z
+    .object({
+      FREE: z.boolean(),
+      START: z.boolean(),
+      PRO: z.boolean(),
+      STUDIO: z.boolean(),
+    })
+    .optional(),
+  whatsappPriceCents: PriceCents.nullable().optional(),
 });
 export type UpdatePlatformConfigRequest = z.infer<typeof UpdatePlatformConfigRequest>;
 
@@ -131,10 +155,16 @@ export const PlatformPlanCatalog = z.object({
       clientLimit: z.number().int().min(0).nullable(),
       /** Monthly price in centavos. `null` = not decided yet. */
       priceCents: PriceCents.nullable(),
+      /** Additive (BotCenter WhatsApp): whether this plan includes WhatsApp BotCenter by default. */
+      whatsappIncluded: z.boolean().optional(),
     }),
   ),
   /** The plan of the tenant of the session. */
   currentPlan: Plan,
+  /** Additive (BotCenter WhatsApp): monthly add-on price in centavos (BRL) when purchased separately. */
+  whatsappPriceCents: PriceCents.nullable().optional(),
+  /** Additive (BotCenter WhatsApp): whether the current session's tenant has WhatsApp enabled. */
+  tenantWhatsappEnabled: z.boolean().optional(),
 });
 export type PlatformPlanCatalog = z.infer<typeof PlatformPlanCatalog>;
 

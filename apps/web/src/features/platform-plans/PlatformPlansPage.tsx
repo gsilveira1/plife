@@ -1,4 +1,4 @@
-import type { PlatformPlanCatalog } from '@personallife/contracts';
+import { DEFAULT_WHATSAPP_BY_PLAN, type PlatformPlanCatalog } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -19,6 +19,7 @@ export function formatClientLimit(limit: number | null): string {
 }
 
 function PlanCard({ entry, current }: { entry: PlanEntry; current: boolean }) {
+  const whatsappIncluded = entry.whatsappIncluded ?? DEFAULT_WHATSAPP_BY_PLAN[entry.plan];
   return (
     <li
       aria-current={current ? 'true' : undefined}
@@ -45,6 +46,14 @@ function PlanCard({ entry, current }: { entry: PlanEntry; current: boolean }) {
         <div className="flex flex-col">
           <dt className="text-xs font-medium text-text-muted">{t('platformPlans.priceLabel')}</dt>
           <dd className="text-base font-semibold text-text">{formatPrice(entry.priceCents)}</dd>
+        </div>
+        <div className="col-span-2 flex flex-col">
+          <dt className="text-xs font-medium text-text-muted">{t('platformPlans.whatsappLabel')}</dt>
+          <dd className="text-sm font-semibold text-text">
+            {whatsappIncluded
+              ? t('platformPlans.whatsappIncluded')
+              : t('platformPlans.whatsappPaidAddon')}
+          </dd>
         </div>
       </dl>
     </li>
@@ -80,6 +89,14 @@ export function PlatformPlansPage() {
               />
             ))}
           </ul>
+          {catalog.data.whatsappPriceCents !== undefined &&
+            catalog.data.whatsappPriceCents !== null && (
+              <p className="mt-3 text-sm text-text-muted">
+                {t('platformPlans.whatsappAddonPrice', {
+                  price: formatPrice(catalog.data.whatsappPriceCents),
+                })}
+              </p>
+            )}
           <p className="mt-4 text-sm text-text-muted">{t('platformPlans.changeHint')}</p>
         </>
       )}

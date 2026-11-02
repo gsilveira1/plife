@@ -17,12 +17,14 @@ import { exercisesSheets } from './exercises-sheets.ts';
 import { exerciseMediaClient, exerciseMediaTrainer } from './exercise-media.ts';
 import { platformPlans } from './platform-plans.ts';
 import { trainingClient, trainingTrainer } from './training.ts';
+import { whatsapp } from './whatsapp.ts';
 
 export const ptBR = {
   ...clients,
   ...servicePlans,
   ...adminConsole,
   ...platformPlans,
+  ...whatsapp,
   anamnesis: { ...anamnesisClient.anamnesis, ...anamnesisTrainer.anamnesis },
   ...assessments,
   ...exercisesSheets,

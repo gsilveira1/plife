@@ -207,22 +207,103 @@ export class BotCenterClientService {
     phoneMasked: string | null;
   }> {
     const { baseUrl, apiKey } = this.requireCredentials();
-    const data = await this.requestJson(
-      `${baseUrl}/v1/instances`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': `instance:${externalRef}`,
+
+    // 1. Check if an active instance already exists in BotCenter (e.g. configured via BotCenter dashboard or previous call)
+    try {
+      const listData = await this.requestJson(
+        `${baseUrl}/v1/instances?external_ref=${encodeURIComponent(externalRef)}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+          },
         },
-        body: JSON.stringify({
-          external_ref: externalRef,
-          consent_at: new Date().toISOString(),
-        }),
-      },
-      'ensureInstance',
-    );
+        'listInstances',
+      );
+      const items = Array.isArray(listData['data']) ? listData['data'] : [];
+      const matched = items.find(
+        (item) =>
+          typeof item === 'object' &&
+          item !== null &&
+          item['external_ref'] === externalRef &&
+          item['status'] !== 'logged_out',
+      ) as Record<string, unknown> | undefined;
+
+      if (matched) {
+        const instanceId =
+          (typeof matched['id'] === 'string' ? matched['id'] : undefined) ??
+          (typeof matched['instance_id'] === 'string' ? matched['instance_id'] : undefined) ??
+          (typeof matched['instanceId'] === 'string' ? matched['instanceId'] : undefined);
+
+        if (instanceId) {
+          return {
+            instanceId,
+            status: parseInstanceStatus(matched['status'], 'created'),
+            phoneMasked:
+              typeof matched['phone_masked'] === 'string'
+                ? matched['phone_masked']
+                : typeof matched['phoneMasked'] === 'string'
+                  ? matched['phoneMasked']
+                  : null,
+          };
+        }
+      }
+    } catch (listErr) {
+      this.logger.warn({ err: listErr, externalRef }, 'could not query existing instances before create');
+    }
+
+    // 2. Create the instance. Do NOT send a static Idempotency-Key with a dynamic consent_at timestamp,
+    // which causes 409 IDEMPOTENCY_KEY_REUSED if retried.
+    let data: Record<string, unknown>;
+    try {
+      data = await this.requestJson(
+        `${baseUrl}/v1/instances`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            external_ref: externalRef,
+            consent_at: new Date().toISOString(),
+          }),
+        },
+        'createInstance',
+      );
+    } catch (createErr) {
+      // If a 409 conflict occurred (e.g. stale idempotency key from previous run or race condition),
+      // attempt recovery by querying the instance again
+      try {
+        const fallbackList = await this.requestJson(
+          `${baseUrl}/v1/instances?external_ref=${encodeURIComponent(externalRef)}`,
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+            },
+          },
+          'listInstancesFallback',
+        );
+        const fallbackItems = Array.isArray(fallbackList['data']) ? fallbackList['data'] : [];
+        const fallbackMatched = fallbackItems.find(
+          (item) => typeof item === 'object' && item !== null && item['external_ref'] === externalRef,
+        ) as Record<string, unknown> | undefined;
+        if (fallbackMatched && typeof fallbackMatched['id'] === 'string') {
+          return {
+            instanceId: fallbackMatched['id'],
+            status: parseInstanceStatus(fallbackMatched['status'], 'created'),
+            phoneMasked:
+              typeof fallbackMatched['phone_masked'] === 'string'
+                ? fallbackMatched['phone_masked']
+                : null,
+          };
+        }
+      } catch {
+        // Fall through to re-throw original error
+      }
+      throw createErr;
+    }
 
     const instanceId =
       (typeof data['id'] === 'string' ? data['id'] : undefined) ??

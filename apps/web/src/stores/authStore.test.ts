@@ -323,6 +323,8 @@ describe('authStore impersonation (RN05)', () => {
     expect(store.getState().accessToken).toBe('imp-tok');
     expect(store.getState().impersonation).toEqual(info);
     expect(store.getState().can('client:read:tenant')).toBe(true);
+    expect(store.getState().can('tenant:read')).toBe(true);
+    expect(store.getState().can('tenant:manage')).toBe(true);
     expect(post).not.toHaveBeenCalled();
   });
 

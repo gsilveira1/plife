@@ -288,7 +288,12 @@ export function createAuthStore(
           });
           try {
             const user = await ports.http().get('/v1/auth/me', { schema: AuthUser });
-            set({ status: 'authenticated', user, permissions: user.permissions, mfaToken: null });
+            set({
+              status: 'authenticated',
+              user: { ...user, tenantId: persisted.info.tenantId },
+              permissions: permissionsOf(['TENANT_OWNER']),
+              mfaToken: null,
+            });
             return;
           } catch (error) {
             console.warn('[auth] impersonation could not be restored', error);

@@ -717,6 +717,37 @@ describe('BotCenterWhatsappService & Controllers (Paid Configurable Tenant Featu
     fetchSpy.mockRestore();
   });
 
+  it('reuses existing active instance from BotCenter without calling POST /v1/instances', async () => {
+    const { botcenterClient } = createWhatsappTestHarness({ plan: 'PRO' });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: INSTANCE_ID,
+              external_ref: `tenant_${TENANT_ID}`,
+              status: 'connecting',
+              phone_masked: '5511*****4321',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const instance = await botcenterClient.ensureInstance(`tenant_${TENANT_ID}`);
+    expect(instance.instanceId).toBe(INSTANCE_ID);
+    expect(instance.status).toBe('connecting');
+    expect(instance.phoneMasked).toBe('5511*****4321');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/v1/instances?external_ref='),
+      expect.objectContaining({ method: 'GET' }),
+    );
+
+    fetchSpy.mockRestore();
+  });
+
   it('connects instance (qrcode & pairing_code), publishes PersonalLife bot, and sends outbound client messages (WORKOUT_REMINDER, MAGIC_LINK, EVALUATION_REMINDER, CUSTOM) via BotCenter', async () => {
     const { whatsappService, botcenterClient, ownerPrincipal, trainerPrincipal, auditEntries } =
       createWhatsappTestHarness({ plan: 'PRO' });

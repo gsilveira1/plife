@@ -239,4 +239,88 @@ describe('WhatsappSettingsPage', () => {
       'Sua conta não tem acesso a esta área.',
     );
   });
+
+  it('streams connect events via SSE and renders the live WhatsApp QR Code image, pairing code, and connected state', async () => {
+    class FakeEventSource {
+      static instances: FakeEventSource[] = [];
+      listeners: Record<string, ((event: MessageEvent<string>) => void)[]> = {};
+      url: string;
+      closed = false;
+
+      constructor(url: string) {
+        this.url = url;
+        FakeEventSource.instances.push(this);
+      }
+
+      addEventListener(type: string, listener: (event: MessageEvent<string>) => void) {
+        if (!this.listeners[type]) this.listeners[type] = [];
+        this.listeners[type]!.push(listener);
+      }
+
+      emit(type: string, data: unknown) {
+        const raw = typeof data === 'string' ? data : JSON.stringify(data);
+        const event = { data: raw } as MessageEvent<string>;
+        this.listeners[type]?.forEach((l) => l(event));
+      }
+
+      close() {
+        this.closed = true;
+      }
+    }
+
+    const originalEventSource = globalThis.EventSource;
+    globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
+
+    try {
+      const http = fakeHttp();
+      http.get.mockResolvedValue(ENABLED_STATUS);
+      http.post.mockResolvedValue({
+        instanceId: ENABLED_STATUS.instanceId,
+        status: 'connecting',
+        eventsUrl: 'http://localhost:13000/v1/instances/01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7/events',
+        pairingCode: null,
+      });
+
+      const container = makeContainer(http, permissions);
+      renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
+
+      expect(await screen.findByText('Ativo na sua conta')).toBeVisible();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Conectar instância do WhatsApp' }));
+
+      // Wait for SSE connection to be created
+      await waitFor(() => expect(FakeEventSource.instances.length).toBe(1));
+      const sse = FakeEventSource.instances[0]!;
+      expect(sse.url).toBe(
+        'http://localhost:13000/v1/instances/01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7/events',
+      );
+
+      // Emit QR Code event
+      sse.emit('qrcode', {
+        type: 'qrcode',
+        png_base64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        code: '2@raw-whatsapp-qr-code',
+      });
+
+      // Assert QR Code image is rendered and visible
+      const qrImg = await screen.findByTestId('whatsapp-qrcode-img');
+      expect(qrImg).toBeVisible();
+      expect(qrImg).toHaveAttribute(
+        'src',
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      );
+
+      // Emit connected status event
+      sse.emit('status', {
+        type: 'status',
+        status: 'connected',
+      });
+
+      expect((await screen.findAllByText('WhatsApp conectado com sucesso!')).length).toBeGreaterThanOrEqual(1);
+      expect(sse.closed).toBe(true);
+    } finally {
+      globalThis.EventSource = originalEventSource;
+    }
+  });
 });

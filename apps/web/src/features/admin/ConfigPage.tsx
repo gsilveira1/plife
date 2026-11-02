@@ -277,12 +277,27 @@ function WhatsappConfigSection() {
       try {
         return await api.whatsappConfig();
       } catch {
-        return null;
+        return {
+          whatsappByPlan: { ...DEFAULT_WHATSAPP_BY_PLAN },
+          whatsappPriceCents: null,
+        };
       }
     },
   });
-  if (!whatsappConfig.data) return null;
-  return <WhatsappConfigForm initial={whatsappConfig.data} />;
+
+  if (whatsappConfig.isPending) {
+    return (
+      <section aria-labelledby="whatsapp-config-title" className="mt-8 border-t border-border pt-6">
+        <Skeleton lines={4} />
+      </section>
+    );
+  }
+
+  const initialData = whatsappConfig.data ?? {
+    whatsappByPlan: { ...DEFAULT_WHATSAPP_BY_PLAN },
+    whatsappPriceCents: null,
+  };
+  return <WhatsappConfigForm initial={initialData} />;
 }
 
 /** RN37 and RN43: the plan limits, the plan prices, and the terms version, editable without a deploy. */

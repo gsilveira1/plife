@@ -18,6 +18,7 @@
     "test:load": "pnpm --filter @personallife/tests-load test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "mfa": "pnpm --filter @personallife/api mfa",
     "db:migrate": "pnpm --filter @personallife/api db:migrate",
     "db:seed": "pnpm --filter @personallife/api db:seed",
     "gate": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"

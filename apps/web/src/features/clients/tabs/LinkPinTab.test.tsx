@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpError } from '../../../services/http.ts';
 import { expectNoA11yViolations } from '../../../test/axe.ts';
 import { fakeContainer, renderWithQuery, sampleClient } from '../testing.tsx';
 import { LinkPinTab, whatsappShareUrl } from './LinkPinTab.tsx';
@@ -95,5 +96,50 @@ describe('LinkPinTab', () => {
 
   it('builds the WhatsApp URL without a phone, with the message encoded', () => {
     expect(whatsappShareUrl('olá & tchau')).toBe('https://wa.me/?text=ol%C3%A1%20%26%20tchau');
+  });
+
+  it('sends an active WhatsApp message via BotCenter and shows paid-feature error when disabled', async () => {
+    const client = sampleClient();
+    setup.http.post
+      .mockResolvedValueOnce({
+        messageId: '01928f3e-8a3b-7c4d-9e5f-0123456789ab',
+        status: 'queued',
+        to: '5511999990000',
+        clientId: client.id,
+        kind: 'WORKOUT_REMINDER',
+        text: 'Olá!',
+      })
+      .mockRejectedValueOnce(
+        new HttpError({
+          type: 'about:blank',
+          title: 'Forbidden',
+          status: 403,
+          code: 'WHATSAPP_FEATURE_DISABLED',
+        }),
+      );
+
+    renderWithQuery(
+      setup.container,
+      <LinkPinTab container={setup.container} client={client} />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar pelo BotCenter' }));
+    await vi.waitFor(() =>
+      expect(setup.http.post).toHaveBeenCalledWith(
+        `/v1/clients/${client.id}/whatsapp/messages`,
+        { kind: 'WORKOUT_REMINDER', text: undefined, url: undefined },
+        expect.anything(),
+      ),
+    );
+    expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toBe(
+      'Mensagem enviada pelo WhatsApp (BotCenter)!',
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar pelo BotCenter' }));
+    await vi.waitFor(() =>
+      expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toContain(
+        'recurso pago de WhatsApp (BotCenter) não está ativo',
+      ),
+    );
   });
 });

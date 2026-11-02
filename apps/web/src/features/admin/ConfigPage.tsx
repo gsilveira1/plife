@@ -1,7 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import type { PlatformConfig } from '@personallife/contracts';
-import { Plan, UpdatePlatformConfigRequest } from '@personallife/contracts';
+import type { PlatformConfig, WhatsappByPlan, WhatsappPlatformConfig } from '@personallife/contracts';
+import {
+  DEFAULT_WHATSAPP_BY_PLAN,
+  Plan,
+  UpdatePlatformConfigRequest,
+} from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
 import { Input } from '../../components/Input.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -12,7 +16,7 @@ import { formatPriceInput, parsePriceInput, type PriceParseError } from '../../u
 import { useSubmit } from '../auth/useSubmit.ts';
 import type { FieldErrors } from '../auth/validation.ts';
 import { adminApi } from './api.ts';
-import { FormError, LoadError } from './fields.tsx';
+import { Checkbox, FormError, LoadError } from './fields.tsx';
 import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 type Limits = Record<Plan, string>;
@@ -184,6 +188,103 @@ function ConfigForm({ initial }: { initial: PlatformConfig }) {
   );
 }
 
+function WhatsappConfigForm({ initial }: { initial: Partial<WhatsappPlatformConfig> }) {
+  const container = getContainer();
+  const api = adminApi(container.http);
+  const [byPlan, setByPlan] = useState<WhatsappByPlan>(() => ({
+    ...DEFAULT_WHATSAPP_BY_PLAN,
+    ...(initial.whatsappByPlan ?? {}),
+  }));
+  const [price, setPrice] = useState<string>(() =>
+    formatPriceInput(initial.whatsappPriceCents ?? null),
+  );
+  const submit = useSubmit(container.telemetry, 'admin.whatsapp.config');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsedPrice = parsePriceInput(price);
+    if (!parsedPrice.ok) {
+      await submit.run(async () => undefined, {
+        whatsappPrice: t(PRICE_ERRORS[parsedPrice.reason]),
+      });
+      return;
+    }
+    const ok = await submit.run(async () => {
+      const saved = await api.saveWhatsappConfig({
+        whatsappByPlan: byPlan,
+        whatsappPriceCents: parsedPrice.cents,
+      });
+      container.queryClient.setQueryData(['admin', 'whatsapp-config'], saved);
+      setByPlan(saved.whatsappByPlan);
+      setPrice(formatPriceInput(saved.whatsappPriceCents));
+    });
+    if (ok) {
+      container.uiStore.getState().pushToast(t('adminConsole.whatsappConfigSaved'), 'success');
+    }
+  }
+
+  return (
+    <section aria-labelledby="whatsapp-config-title" className="mt-8 border-t border-border pt-6">
+      <h2 id="whatsapp-config-title" className="text-lg font-semibold text-text">
+        {t('adminConsole.whatsappConfigTitle')}
+      </h2>
+      <p className="mt-1 text-sm text-text-muted">{t('adminConsole.whatsappConfigSubtitle')}</p>
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit}
+        noValidate
+        className="mt-4 flex max-w-lg flex-col gap-4"
+      >
+        <fieldset className="flex flex-col gap-3">
+          <legend className="text-sm font-semibold text-text">
+            {t('adminConsole.whatsappByPlanLegend')}
+          </legend>
+          {Plan.options.map((plan) => (
+            <Checkbox
+              key={plan}
+              name={`whatsapp.${plan}`}
+              label={t('adminConsole.whatsappPlanLabel', { plan })}
+              checked={byPlan[plan]}
+              onChange={(checked) => setByPlan({ ...byPlan, [plan]: checked })}
+            />
+          ))}
+        </fieldset>
+        <Input
+          name="whatsappPrice"
+          label={t('adminConsole.whatsappPriceLabel')}
+          inputMode="decimal"
+          autoComplete="off"
+          value={price}
+          onChange={(e) => setPrice(e.target.value)}
+          hint={t('adminConsole.whatsappPriceHint')}
+          error={submit.fieldErrors['whatsappPrice']}
+        />
+        <FormError message={submit.formError} />
+        <Button type="submit" variant="secondary" loading={submit.busy}>
+          {t('adminConsole.whatsappSaveAction')}
+        </Button>
+      </form>
+    </section>
+  );
+}
+
+function WhatsappConfigSection() {
+  const api = adminApi(getContainer().http);
+  const whatsappConfig = useQuery({
+    queryKey: ['admin', 'whatsapp-config'],
+    queryFn: async () => {
+      try {
+        return await api.whatsappConfig();
+      } catch {
+        return null;
+      }
+    },
+  });
+  if (!whatsappConfig.data) return null;
+  return <WhatsappConfigForm initial={whatsappConfig.data} />;
+}
+
 /** RN37 and RN43: the plan limits, the plan prices, and the terms version, editable without a deploy. */
 export function ConfigPage() {
   const api = adminApi(getContainer().http);
@@ -202,7 +303,12 @@ export function ConfigPage() {
           retryLabel={t('common.retry')}
         />
       )}
-      {config.data && <ConfigForm initial={config.data} />}
+      {config.data && (
+        <>
+          <ConfigForm initial={config.data} />
+          <WhatsappConfigSection />
+        </>
+      )}
     </>
   );
 }

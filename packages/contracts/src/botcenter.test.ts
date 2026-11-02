@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AdminTenantWhatsappConfig,
   BotCenterBotCallbackAckResponse,
   BotCenterBotCallbackRequest,
   BotCenterWebhookAckResponse,
   BotCenterWebhookEvent,
   BotCenterWebhookSecret,
+  ConnectWhatsappInstanceRequest,
+  ConnectWhatsappInstanceResponse,
+  PublishWhatsappBotResponse,
+  SendClientWhatsappMessageRequest,
+  SendClientWhatsappMessageResponse,
+  TenantWhatsappStatus,
+  UpdateTenantWhatsappRequest,
+  UpdateWhatsappPlatformConfigRequest,
+  WhatsappByPlan,
+  WhatsappPlatformConfig,
 } from './botcenter.js';
+import { ErrorCode } from './common.js';
+import { DEFAULT_WHATSAPP_BY_PLAN } from './enums.js';
 
 const SAMPLE_UUID = '01928f3e-8a3b-7c4d-9e5f-0123456789ab';
 const SAMPLE_INSTANCE_ID = '01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7';
@@ -123,6 +136,119 @@ describe('BotCenter contracts', () => {
         action: 'workout-request',
         conversationId: SAMPLE_UUID,
         deduplicated: false,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('defines DEFAULT_WHATSAPP_BY_PLAN and WhatsApp ErrorCodes', () => {
+    expect(DEFAULT_WHATSAPP_BY_PLAN).toEqual({
+      FREE: false,
+      START: false,
+      PRO: true,
+      STUDIO: true,
+    });
+    expect(ErrorCode.safeParse('WHATSAPP_FEATURE_DISABLED').success).toBe(true);
+    expect(ErrorCode.safeParse('WHATSAPP_INSTANCE_NOT_READY').success).toBe(true);
+    expect(ErrorCode.safeParse('WHATSAPP_CLIENT_PHONE_INVALID').success).toBe(true);
+    expect(ErrorCode.safeParse('WHATSAPP_UNAVAILABLE').success).toBe(true);
+  });
+
+  it('validates platform and per-tenant WhatsApp governance schemas', () => {
+    expect(
+      WhatsappByPlan.safeParse({ FREE: false, START: false, PRO: true, STUDIO: true }).success,
+    ).toBe(true);
+    expect(
+      WhatsappPlatformConfig.safeParse({
+        whatsappByPlan: DEFAULT_WHATSAPP_BY_PLAN,
+        whatsappPriceCents: 4990,
+      }).success,
+    ).toBe(true);
+    expect(
+      UpdateWhatsappPlatformConfigRequest.safeParse({
+        whatsappByPlan: DEFAULT_WHATSAPP_BY_PLAN,
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminTenantWhatsappConfig.safeParse({
+        tenantId: SAMPLE_UUID,
+        plan: 'START',
+        planIncluded: false,
+        override: true,
+        enabled: true,
+        instanceId: SAMPLE_INSTANCE_ID,
+        externalRef: `tenant_${SAMPLE_UUID}`,
+        instanceStatus: 'connected',
+        phoneMasked: '5511*****4321',
+        botPublished: true,
+        updatedAt: SAMPLE_TIME,
+      }).success,
+    ).toBe(true);
+    expect(
+      UpdateTenantWhatsappRequest.safeParse({
+        enabled: true,
+        reason: 'Purchased WhatsApp add-on subscription',
+      }).success,
+    ).toBe(true);
+    expect(
+      UpdateTenantWhatsappRequest.safeParse({
+        enabled: null,
+        reason: 'no',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validates tenant WhatsApp status, instance connection, bot publish, and outbound messaging schemas', () => {
+    expect(
+      TenantWhatsappStatus.safeParse({
+        enabled: true,
+        plan: 'PRO',
+        planIncluded: true,
+        override: null,
+        priceCents: 4990,
+        botcenterConfigured: true,
+        instanceId: SAMPLE_INSTANCE_ID,
+        externalRef: `tenant_${SAMPLE_UUID}`,
+        instanceStatus: 'connected',
+        phoneMasked: '5511*****4321',
+        botPublished: true,
+        rateLimitPerMinute: 20,
+      }).success,
+    ).toBe(true);
+
+    const connectReq = ConnectWhatsappInstanceRequest.parse({});
+    expect(connectReq.method).toBe('qrcode');
+
+    expect(
+      ConnectWhatsappInstanceResponse.safeParse({
+        instanceId: SAMPLE_INSTANCE_ID,
+        status: 'connecting',
+        eventsUrl: 'http://localhost:13000/v1/instances/123/events',
+        pairingCode: null,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      PublishWhatsappBotResponse.safeParse({
+        botId: 'personallife-assistant',
+        instanceId: SAMPLE_INSTANCE_ID,
+        published: true,
+      }).success,
+    ).toBe(true);
+
+    const msgReq = SendClientWhatsappMessageRequest.parse({
+      kind: 'MAGIC_LINK',
+      url: 'https://app.personallife.com.br/l/abc123',
+    });
+    expect(msgReq.kind).toBe('MAGIC_LINK');
+
+    expect(
+      SendClientWhatsappMessageResponse.safeParse({
+        messageId: SAMPLE_UUID,
+        status: 'queued',
+        to: '5511987654321',
+        clientId: SAMPLE_UUID,
+        kind: 'MAGIC_LINK',
+        text: 'Olá! Acesse seu treino: https://app.personallife.com.br/l/abc123',
       }).success,
     ).toBe(true);
   });

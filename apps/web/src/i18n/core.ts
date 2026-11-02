@@ -78,6 +78,12 @@ export const core = {
     SHEET_READ_ONLY: 'Esta ficha é somente leitura.',
     NO_ACTIVE_SHEET: 'Nenhuma ficha ativa.',
     MODALITY_MODE_MISMATCH: 'Este tipo de registro não vale para a modalidade do cliente.',
+    WHATSAPP_FEATURE_DISABLED:
+      'O recurso pago de WhatsApp (BotCenter) não está ativo para a sua conta. Consulte os planos da plataforma.',
+    WHATSAPP_INSTANCE_NOT_READY:
+      'Conecte sua instância do WhatsApp antes de realizar esta ação.',
+    WHATSAPP_CLIENT_PHONE_INVALID: 'O cliente não possui um telefone válido para WhatsApp.',
+    WHATSAPP_UNAVAILABLE: 'O serviço de WhatsApp (BotCenter) está indisponível no momento.',
     RATE_LIMITED: 'Muitas tentativas. Aguarde um pouco e tente de novo.',
     INTERNAL: 'Erro no servidor. Tente novamente em instantes.',
   },

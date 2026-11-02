@@ -20,6 +20,7 @@ import { platformPlansRoutes } from '../features/platform-plans/routes.tsx';
 import { servicePlansRoutes } from '../features/service-plans/routes.tsx';
 import { sheetsRoutes } from '../features/sheets/routes.tsx';
 import { trainingRoutes } from '../features/training/routes.tsx';
+import { whatsappRoutes } from '../features/whatsapp/routes.tsx';
 import { t } from '../i18n/index.ts';
 import type { Container } from '../services/container.ts';
 import { EmptyState } from '../components/EmptyState.tsx';
@@ -49,6 +50,7 @@ export const TRAINER_FEATURES: RouteFactory[] = [
   assessmentsRoutes,
   servicePlansRoutes,
   platformPlansRoutes,
+  whatsappRoutes,
 ];
 
 /** Navigation entries. A feature route serves each path, except the "Conta" page (`/account`). */
@@ -102,6 +104,12 @@ export const ACCOUNT_LINKS: Section[] = [
     path: '/account/plans',
     label: () => t('platformPlans.title'),
     title: () => t('platformPlans.title'),
+    permission: 'tenant:read',
+  },
+  {
+    path: '/account/whatsapp',
+    label: () => t('whatsapp.title'),
+    title: () => t('whatsapp.title'),
     permission: 'tenant:read',
   },
 ];

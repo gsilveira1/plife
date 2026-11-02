@@ -192,4 +192,50 @@ describe('TenantsPage', () => {
       within(dialog).getByRole('button', { name: 'Acessar com motivo', hidden: true }),
     ).toBeInTheDocument();
   });
+
+  it('allows overriding the paid WhatsApp feature for a tenant with a reason', async () => {
+    mockList([{ ...tenant, plan: 'START', whatsappEnabled: false, whatsappOverride: null }]);
+    container.put.mockResolvedValue({
+      tenantId: tenant.id,
+      plan: 'START',
+      planIncluded: false,
+      override: true,
+      enabled: true,
+      instanceId: null,
+      externalRef: `tenant_${tenant.id}`,
+      instanceStatus: null,
+      phoneMasked: null,
+      botPublished: false,
+      updatedAt: '2026-10-01T10:00:00.000Z',
+    });
+    renderWithQuery(container, <TenantsPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Detalhes' }));
+    const dialog = await screen.findByRole('dialog', { hidden: true });
+    expect(within(dialog).getByText('Inativo')).toBeInTheDocument();
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Gerenciar WhatsApp', hidden: true }),
+    );
+    const whatsappDialog = await screen.findByRole('dialog', { hidden: true });
+    await userEvent.selectOptions(
+      within(whatsappDialog).getByLabelText('Regra de liberação do WhatsApp'),
+      'enable',
+    );
+    await userEvent.type(
+      within(whatsappDialog).getByLabelText(/Motivo/),
+      'Add-on contratado pelo cliente',
+    );
+    await userEvent.click(
+      within(whatsappDialog).getByRole('button', { name: 'Salvar', hidden: true }),
+    );
+    await vi.waitFor(() =>
+      expect(container.put).toHaveBeenCalledWith(
+        `/v1/admin/tenants/${tenant.id}/whatsapp`,
+        { enabled: true, reason: 'Add-on contratado pelo cliente' },
+        expect.anything(),
+      ),
+    );
+    expect(container.uiStore.getState().toasts[0]?.message).toBe(
+      'Configuração de WhatsApp do tenant atualizada.',
+    );
+  });
 });

@@ -9,6 +9,42 @@ import { ptBR } from '../i18n/pt-BR.ts';
 // `i18n/client-messages.test.ts` proves that the client page registers every text that it uses.
 setDictionary(ptBR);
 
+// Node 22.12+ / 24+ defines `globalThis.localStorage` as `undefined` without `--localstorage-file`,
+// shadowing jsdom's `window.localStorage`. Provide a spec-compliant in-memory Storage in tests.
+if (typeof window !== 'undefined' && !globalThis.localStorage) {
+  const store = new Map<string, string>();
+  const storage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(String(key)) ?? null;
+    },
+    key(index: number) {
+      return [...store.keys()][index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(String(key));
+    },
+    setItem(key: string, value: string) {
+      store.set(String(key), String(value));
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: storage,
+    writable: true,
+    configurable: true,
+  });
+  Object.defineProperty(window, 'localStorage', {
+    value: storage,
+    writable: true,
+    configurable: true,
+  });
+}
+
 // jsdom has no `matchMedia`; components read it for the theme and the install hint.
 if (typeof window !== 'undefined' && !window.matchMedia) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({

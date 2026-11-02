@@ -1,11 +1,14 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import {
+  DEFAULT_WHATSAPP_BY_PLAN,
   Plan,
   TenantAccessRequest,
   UpdateTenantPlanRequest,
+  UpdateTenantWhatsappRequest,
   type AdminTenant,
   type AdminTenantDetail,
+  type AdminTenantWhatsappConfig,
 } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
@@ -25,9 +28,12 @@ import { useFocusFirstInvalid } from '../../components/focus.ts';
 
 const PLAN_OPTIONS = Plan.options.map((p) => ({ value: p, label: p }));
 
-/** Validates the reason of a plan change or an access request; returns a pt-BR field error. */
+/** Validates the reason of a plan change, WhatsApp override, or an access request; returns a pt-BR field error. */
 export function reasonErrors(
-  schema: typeof UpdateTenantPlanRequest | typeof TenantAccessRequest,
+  schema:
+    | typeof UpdateTenantPlanRequest
+    | typeof TenantAccessRequest
+    | typeof UpdateTenantWhatsappRequest,
   input: unknown,
   min: number,
 ): FieldErrors {
@@ -168,15 +174,102 @@ function AccessModal({ tenant, onClose }: { tenant: AdminTenant; onClose: () => 
   );
 }
 
+function ManageWhatsappModal({
+  tenant,
+  onClose,
+  onSaved,
+}: {
+  tenant: AdminTenant;
+  onClose: () => void;
+  onSaved: (config: AdminTenantWhatsappConfig) => void;
+}) {
+  const container = getContainer();
+  const api = adminApi(container.http);
+  const submit = useSubmit(container.telemetry, 'admin.tenant.whatsapp');
+  const formRef = useFocusFirstInvalid(submit.fieldErrors);
+  const initialMode =
+    tenant.whatsappOverride === true
+      ? 'enable'
+      : tenant.whatsappOverride === false
+        ? 'disable'
+        : 'plan';
+  const [overrideMode, setOverrideMode] = useState<'plan' | 'enable' | 'disable'>(initialMode);
+  const [reason, setReason] = useState('');
+
+  const options = [
+    { value: 'plan', label: t('adminConsole.whatsappFollowPlan') },
+    { value: 'enable', label: t('adminConsole.whatsappForceEnable') },
+    { value: 'disable', label: t('adminConsole.whatsappForceDisable') },
+  ];
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const enabled = overrideMode === 'enable' ? true : overrideMode === 'disable' ? false : null;
+    const input = { enabled, reason };
+    const errors = reasonErrors(UpdateTenantWhatsappRequest, input, 3);
+    if (Object.keys(errors).length > 0) {
+      await submit.run(async () => undefined, errors);
+      return;
+    }
+    const body = UpdateTenantWhatsappRequest.parse(input);
+    const ok = await submit.run(async () => {
+      const updated = await api.updateTenantWhatsapp(tenant.id, body);
+      onSaved(updated);
+    });
+    if (ok) {
+      container.uiStore.getState().pushToast(t('adminConsole.whatsappSaved'), 'success');
+      onClose();
+    }
+  }
+
+  return (
+    <Modal
+      open
+      title={t('adminConsole.manageWhatsappTitle', { name: tenant.name })}
+      onClose={onClose}
+    >
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+        <Select
+          name="overrideMode"
+          label={t('adminConsole.whatsappOverrideLabel')}
+          options={options}
+          value={overrideMode}
+          onChange={(e) => setOverrideMode(e.target.value as 'plan' | 'enable' | 'disable')}
+        />
+        <TextArea
+          name="reason"
+          label={t('adminConsole.reason')}
+          hint={t('adminConsole.reasonHint')}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          required
+          error={submit.fieldErrors['reason']}
+        />
+        <FormError message={submit.formError} />
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" loading={submit.busy}>
+            {t('common.save')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function TenantDetailModal({
   tenant,
   onClose,
   onChangePlan,
+  onManageWhatsapp,
   onAccess,
 }: {
   tenant: AdminTenant;
   onClose: () => void;
   onChangePlan: () => void;
+  onManageWhatsapp: () => void;
   onAccess: () => void;
 }) {
   const api = adminApi(getContainer().http);
@@ -185,6 +278,7 @@ function TenantDetailModal({
     queryKey: ['admin', 'tenant', tenant.id],
     queryFn: () => api.tenant(tenant.id),
   });
+  const whatsappEnabled = tenant.whatsappEnabled ?? DEFAULT_WHATSAPP_BY_PLAN[tenant.plan];
   return (
     <Modal
       open
@@ -193,9 +287,14 @@ function TenantDetailModal({
       footer={
         <>
           {can('platform:tenants:manage') && (
-            <Button variant="secondary" onClick={onChangePlan}>
-              {t('adminConsole.changePlan')}
-            </Button>
+            <>
+              <Button variant="secondary" onClick={onChangePlan}>
+                {t('adminConsole.changePlan')}
+              </Button>
+              <Button variant="secondary" onClick={onManageWhatsapp}>
+                {t('adminConsole.manageWhatsapp')}
+              </Button>
+            </>
           )}
           {can('platform:tenants:impersonate') && (
             <Button variant="danger" onClick={onAccess}>
@@ -208,6 +307,10 @@ function TenantDetailModal({
       <dl className="grid grid-cols-2 gap-2 text-sm">
         <dt className="text-text-muted">{t('adminConsole.plan')}</dt>
         <dd className="font-semibold">{tenant.plan}</dd>
+        <dt className="text-text-muted">{t('adminConsole.tenantWhatsapp')}</dt>
+        <dd className="font-semibold">
+          {whatsappEnabled ? t('adminConsole.whatsappActive') : t('adminConsole.whatsappInactive')}
+        </dd>
         <dt className="text-text-muted">{t('adminConsole.tenantActiveClients')}</dt>
         <dd>{tenant.activeClients}</dd>
         <dt className="text-text-muted">{t('adminConsole.createdAt')}</dt>
@@ -251,7 +354,7 @@ export function TenantsPage() {
   const [plan, setPlan] = useState('');
   const [applied, setApplied] = useState<{ q?: string; plan?: string }>({});
   const [selected, setSelected] = useState<AdminTenant | null>(null);
-  const [mode, setMode] = useState<'detail' | 'plan' | 'access' | null>(null);
+  const [mode, setMode] = useState<'detail' | 'plan' | 'whatsapp' | 'access' | null>(null);
   const tenants = useInfiniteQuery({
     queryKey: ['admin', 'tenants', applied],
     queryFn: ({ pageParam }) => api.tenants({ ...applied, cursor: pageParam }),
@@ -265,7 +368,7 @@ export function TenantsPage() {
     setApplied({ q: q.trim() || undefined, plan: plan || undefined });
   }
 
-  function open(tenant: AdminTenant, next: 'detail' | 'plan' | 'access') {
+  function open(tenant: AdminTenant, next: 'detail' | 'plan' | 'whatsapp' | 'access') {
     setSelected(tenant);
     setMode(next);
   }
@@ -350,6 +453,7 @@ export function TenantsPage() {
           tenant={selected}
           onClose={() => setMode(null)}
           onChangePlan={() => setMode('plan')}
+          onManageWhatsapp={() => setMode('whatsapp')}
           onAccess={() => setMode('access')}
         />
       )}
@@ -361,6 +465,20 @@ export function TenantsPage() {
             setSelected({ ...selected, plan: detail.plan });
             void container.queryClient.invalidateQueries({ queryKey: ['admin', 'tenants'] });
             container.queryClient.setQueryData(['admin', 'tenant', detail.id], detail);
+          }}
+        />
+      )}
+      {selected && mode === 'whatsapp' && (
+        <ManageWhatsappModal
+          tenant={selected}
+          onClose={() => setMode('detail')}
+          onSaved={(whatsappConfig) => {
+            setSelected({
+              ...selected,
+              whatsappEnabled: whatsappConfig.enabled,
+              whatsappOverride: whatsappConfig.override,
+            });
+            void container.queryClient.invalidateQueries({ queryKey: ['admin', 'tenants'] });
           }}
         />
       )}

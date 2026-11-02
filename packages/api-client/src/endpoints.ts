@@ -227,6 +227,30 @@ const runPrimaryJob = route('admin', 'POST', '/v1/admin/jobs/run', 'contracts');
 const getJob = route('admin', 'GET', '/v1/admin/jobs/:queue/:id', 'contracts');
 const retryJob = route('admin', 'POST', '/v1/admin/jobs/:queue/:id/retry', 'contracts');
 const cancelJob = route('admin', 'POST', '/v1/admin/jobs/:queue/:id/cancel', 'contracts');
+// Additive (BotCenter WhatsApp): platform and per-tenant WhatsApp governance + tenant instance & messaging.
+const adminWhatsappConfig = route('admin', 'GET', '/v1/admin/whatsapp/config', 'contracts');
+const updateAdminWhatsappConfig = route('admin', 'PUT', '/v1/admin/whatsapp/config', 'contracts');
+const adminTenantWhatsapp = route('admin', 'GET', '/v1/admin/tenants/:id/whatsapp', 'contracts');
+const updateAdminTenantWhatsapp = route(
+  'admin',
+  'PUT',
+  '/v1/admin/tenants/:id/whatsapp',
+  'contracts',
+);
+const whatsappStatus = route('whatsapp', 'GET', '/v1/whatsapp/status', 'contracts');
+const connectWhatsappInstance = route(
+  'whatsapp',
+  'POST',
+  '/v1/whatsapp/instance/connect',
+  'contracts',
+);
+const publishWhatsappBot = route('whatsapp', 'POST', '/v1/whatsapp/bot/publish', 'contracts');
+const sendClientWhatsappMessage = route(
+  'whatsapp',
+  'POST',
+  '/v1/clients/:id/whatsapp/messages',
+  'contracts',
+);
 
 /**
  * Typed functions for every endpoint (section 7.4). Routes with `source: 'contracts'` exist
@@ -522,6 +546,37 @@ export function createApi(http: HttpClient) {
         }),
       runPrimaryJob: (body: In<typeof c.RunPrimaryJobRequest>) =>
         http.request('POST', runPrimaryJob.fill(), { body, schema: c.RunPrimaryJobResponse }),
+      whatsappConfig: () =>
+        http.request('GET', adminWhatsappConfig.fill(), { schema: c.WhatsappPlatformConfig }),
+      updateWhatsappConfig: (body: In<typeof c.UpdateWhatsappPlatformConfigRequest>) =>
+        http.request('PUT', updateAdminWhatsappConfig.fill(), {
+          body,
+          schema: c.WhatsappPlatformConfig,
+        }),
+      tenantWhatsapp: (tenantId: string) =>
+        http.request('GET', adminTenantWhatsapp.fill({ id: tenantId }), {
+          schema: c.AdminTenantWhatsappConfig,
+        }),
+      updateTenantWhatsapp: (tenantId: string, body: In<typeof c.UpdateTenantWhatsappRequest>) =>
+        http.request('PUT', updateAdminTenantWhatsapp.fill({ id: tenantId }), {
+          body,
+          schema: c.AdminTenantWhatsappConfig,
+        }),
+    },
+    whatsapp: {
+      status: () => http.request('GET', whatsappStatus.fill(), { schema: c.TenantWhatsappStatus }),
+      connectInstance: (body: In<typeof c.ConnectWhatsappInstanceRequest> = {}) =>
+        http.request('POST', connectWhatsappInstance.fill(), {
+          body,
+          schema: c.ConnectWhatsappInstanceResponse,
+        }),
+      publishBot: () =>
+        http.request('POST', publishWhatsappBot.fill(), { schema: c.PublishWhatsappBotResponse }),
+      sendClientMessage: (clientId: string, body: In<typeof c.SendClientWhatsappMessageRequest>) =>
+        http.request('POST', sendClientWhatsappMessage.fill({ id: clientId }), {
+          body,
+          schema: c.SendClientWhatsappMessageResponse,
+        }),
     },
   };
 }

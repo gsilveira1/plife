@@ -85,6 +85,14 @@ export const ErrorCode = z.enum([
   'JOBS_DISABLED',
   /** Additive (patch 2): `MEDIA_ENABLED=false` (preview apps). The media routes answer 503. */
   'MEDIA_DISABLED',
+  /** Additive (BotCenter WhatsApp): the tenant's plan/override does not include the paid WhatsApp feature (403). */
+  'WHATSAPP_FEATURE_DISABLED',
+  /** Additive (BotCenter WhatsApp): the tenant has not provisioned/connected a WhatsApp instance yet (409). */
+  'WHATSAPP_INSTANCE_NOT_READY',
+  /** Additive (BotCenter WhatsApp): the client does not have a valid E.164 phone number (422). */
+  'WHATSAPP_CLIENT_PHONE_INVALID',
+  /** Additive (BotCenter WhatsApp): BotCenter is not configured or upstream returned an error (503). */
+  'WHATSAPP_UNAVAILABLE',
   'SHEET_NOT_ACTIVE',
   'SHEET_READ_ONLY',
   'NO_ACTIVE_SHEET',

@@ -148,6 +148,21 @@ export const clients = {
       pinSaving: 'Salvando…',
       pinSaved: 'PIN salvo. Informe o novo PIN ao cliente por outro canal.',
       pinHint: 'Redefinir o PIN encerra as sessões abertas do cliente e zera o bloqueio.',
+      botcenterTitle: 'WhatsApp Oficial (BotCenter)',
+      botcenterSubtitle:
+        'Envie mensagens ativas diretamente pela instância conectada da sua conta (recurso pago).',
+      botcenterKindLabel: 'Tipo de mensagem',
+      botcenterKindWORKOUT_REMINDER: 'Lembrete de treino',
+      botcenterKindMAGIC_LINK: 'Link de acesso ao portal',
+      botcenterKindEVALUATION_REMINDER: 'Lembrete de avaliação',
+      botcenterKindCUSTOM: 'Mensagem personalizada',
+      botcenterTextLabel: 'Texto da mensagem (opcional para modelos)',
+      botcenterTextPlaceholder:
+        'Digite a mensagem ou deixe em branco para usar o modelo automático',
+      botcenterTextRequired: 'Digite o texto da mensagem personalizada.',
+      botcenterSendAction: 'Enviar pelo BotCenter',
+      botcenterSending: 'Enviando…',
+      botcenterSent: 'Mensagem enviada pelo WhatsApp (BotCenter)!',
     },
     lgpd: {
       title: 'Direitos do titular (LGPD)',

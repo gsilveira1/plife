@@ -45,6 +45,15 @@ export const whatsapp = {
     connectedToast: 'Solicitação de conexão enviada ao BotCenter.',
     eventsUrlLabel: 'Canal de eventos (QR Code SSE)',
     pairingCodeLabel: 'Código de pareamento',
+    qrCodeAlt: 'QR Code para conexão do WhatsApp',
+    qrWaiting: 'Aguardando o QR Code ser gerado pelo BotCenter…',
+    qrInstruction:
+      'Abra o WhatsApp no celular > Aparelhos Conectados > Conectar um aparelho e aponte para a tela.',
+    pairingInstruction: 'Digite este código no seu WhatsApp para confirmar a conexão:',
+    connectionSuccess: 'WhatsApp conectado com sucesso!',
+    connectionExpired:
+      'A sessão de conexão expirou. Clique em Conectar novamente para gerar um novo QR Code.',
+    connectionError: 'Falha na conexão em tempo real com o BotCenter.',
     botSectionTitle: 'Assistente conversacional (BotCenter)',
     botBody:
       'Publique a máquina de estados personallife-assistant para responder clientes automaticamente e encaminhar pedidos de treino e avaliação.',

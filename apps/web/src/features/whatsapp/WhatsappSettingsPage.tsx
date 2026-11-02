@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   BotCenterPhoneNumber,
   type ConnectWhatsappInstanceResponse,
@@ -15,6 +15,7 @@ import { getContainer } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
 import { formatPrice } from '../../utils/money.ts';
 import { Select } from '../admin/fields.tsx';
+import { QrCode } from '../auth/QrCode.tsx';
 import {
   useConnectWhatsappInstance,
   usePublishWhatsappBot,
@@ -32,6 +33,8 @@ function formatInstanceStatus(status: TenantWhatsappStatus['instanceStatus']): s
   return t(`whatsapp.instanceStatus_${status}`);
 }
 
+type StreamStatus = 'idle' | 'waiting' | 'ready' | 'connected' | 'expired' | 'error';
+
 export function WhatsappSettingsPage() {
   const container = getContainer();
   const status = useWhatsappStatus(container);
@@ -45,8 +48,97 @@ export function WhatsappSettingsPage() {
     null,
   );
 
-  const toast = (message: string, kind: 'success' | 'error' = 'success') =>
-    container.uiStore.getState().pushToast(message, kind);
+  const [qrBase64, setQrBase64] = useState<string | null>(null);
+  const [qrCode, setQrCode] = useState<string | null>(null);
+  const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const [streamStatus, setStreamStatus] = useState<StreamStatus>('idle');
+  const eventSourceRef = useRef<EventSource | null>(null);
+
+  const toast = useCallback(
+    (message: string, kind: 'success' | 'error' = 'success') =>
+      container.uiStore.getState().pushToast(message, kind),
+    [container],
+  );
+
+  const closeEventSource = useCallback(() => {
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+      eventSourceRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      closeEventSource();
+    };
+  }, [closeEventSource]);
+
+  const subscribeSse = useCallback(
+    (eventsUrl: string) => {
+      closeEventSource();
+      setQrBase64(null);
+      setQrCode(null);
+      setPairingCode(null);
+      setStreamStatus('waiting');
+
+      if (typeof EventSource === 'undefined') {
+        setStreamStatus('ready');
+        return;
+      }
+
+      try {
+        const es = new EventSource(eventsUrl);
+        eventSourceRef.current = es;
+
+        const handlePayload = (rawData: string) => {
+          try {
+            const parsed = JSON.parse(rawData) as {
+              type?: string;
+              png_base64?: string;
+              code?: string;
+              status?: string;
+            };
+            if (parsed.type === 'qrcode') {
+              if (parsed.png_base64) setQrBase64(parsed.png_base64);
+              if (parsed.code) setQrCode(parsed.code);
+              setStreamStatus('ready');
+            } else if (parsed.type === 'pairing_code' && parsed.code) {
+              setPairingCode(parsed.code);
+              setStreamStatus('ready');
+            } else if (parsed.type === 'status') {
+              if (parsed.status === 'connected') {
+                setStreamStatus('connected');
+                closeEventSource();
+                void status.refetch();
+                toast(t('whatsapp.connectionSuccess'), 'success');
+              }
+            } else if (parsed.type === 'expired') {
+              setStreamStatus('expired');
+              closeEventSource();
+            }
+          } catch {
+            // Non-JSON or malformed payload
+          }
+        };
+
+        es.addEventListener('qrcode', (ev) => handlePayload((ev as MessageEvent<string>).data));
+        es.addEventListener('pairing_code', (ev) =>
+          handlePayload((ev as MessageEvent<string>).data),
+        );
+        es.addEventListener('status', (ev) => handlePayload((ev as MessageEvent<string>).data));
+        es.addEventListener('expired', (ev) => handlePayload((ev as MessageEvent<string>).data));
+        es.onmessage = (ev) => handlePayload(String(ev.data));
+        es.onerror = () => {
+          if (es.readyState === EventSource.CLOSED) {
+            closeEventSource();
+          }
+        };
+      } catch {
+        setStreamStatus('error');
+      }
+    },
+    [closeEventSource, status, toast],
+  );
 
   async function handleConnect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,6 +156,13 @@ export function WhatsappSettingsPage() {
         phone: trimmedPhone.length > 0 ? trimmedPhone : undefined,
       });
       setConnectionResult(res);
+      if (res.pairingCode) {
+        setPairingCode(res.pairingCode);
+        setStreamStatus('ready');
+      }
+      if (res.eventsUrl) {
+        subscribeSse(res.eventsUrl);
+      }
       toast(t('whatsapp.connectedToast'), 'success');
     } catch (error) {
       toast(isHttpError(error) ? tError(error.code) : t('common.unknownError'), 'error');
@@ -228,16 +327,78 @@ export function WhatsappSettingsPage() {
                   </div>
                 </form>
 
-                {connectionResult?.eventsUrl && (
-                  <div className="rounded-card bg-primary-soft p-3 text-sm text-primary-soft-fg">
-                    <span className="font-semibold">{t('whatsapp.eventsUrlLabel')}: </span>
-                    <span className="font-mono">{connectionResult.eventsUrl}</span>
-                  </div>
-                )}
-                {connectionResult?.pairingCode && (
-                  <div className="rounded-card bg-primary-soft p-3 text-sm text-primary-soft-fg">
-                    <span className="font-semibold">{t('whatsapp.pairingCodeLabel')}: </span>
-                    <span className="font-mono font-bold">{connectionResult.pairingCode}</span>
+                {connectionResult && (
+                  <div
+                    className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 shadow-sm"
+                    data-testid="whatsapp-connect-panel"
+                  >
+                    {streamStatus === 'connected' ? (
+                      <div className="flex flex-col items-center gap-2 py-4 text-center">
+                        <div className="flex size-12 items-center justify-center rounded-full bg-success-soft text-2xl font-bold text-success">
+                          ✓
+                        </div>
+                        <p className="text-base font-semibold text-text">
+                          {t('whatsapp.connectionSuccess')}
+                        </p>
+                      </div>
+                    ) : streamStatus === 'expired' ? (
+                      <div className="rounded-card bg-danger-soft p-3 text-center text-sm text-danger-soft-fg">
+                        {t('whatsapp.connectionExpired')}
+                      </div>
+                    ) : (
+                      <>
+                        {method === 'qrcode' && (
+                          <div className="flex flex-col items-center gap-3 text-center">
+                            {qrBase64 ? (
+                              <img
+                                src={`data:image/png;base64,${qrBase64}`}
+                                alt={t('whatsapp.qrCodeAlt')}
+                                className="size-60 rounded-card border border-border bg-white p-2 shadow-card"
+                                data-testid="whatsapp-qrcode-img"
+                              />
+                            ) : qrCode ? (
+                              <div
+                                className="rounded-card border border-border bg-white p-2 shadow-card"
+                                data-testid="whatsapp-qrcode-svg"
+                              >
+                                <QrCode value={qrCode} label={t('whatsapp.qrCodeAlt')} />
+                              </div>
+                            ) : (
+                              <div className="flex size-60 flex-col items-center justify-center rounded-card border border-dashed border-border bg-surface-raised p-4 text-center text-xs text-text-muted">
+                                <span className="mb-2 text-2xl">⏳</span>
+                                {t('whatsapp.qrWaiting')}
+                              </div>
+                            )}
+                            <p className="max-w-xs text-xs text-text-muted">
+                              {t('whatsapp.qrInstruction')}
+                            </p>
+                          </div>
+                        )}
+
+                        {(pairingCode || connectionResult.pairingCode) && (
+                          <div className="flex flex-col items-center gap-2 text-center">
+                            <p className="text-xs text-text-muted">
+                              {t('whatsapp.pairingInstruction')}
+                            </p>
+                            <div
+                              className="rounded-card border border-primary bg-primary-soft px-6 py-3 font-mono text-2xl font-bold tracking-widest text-primary-soft-fg"
+                              data-testid="whatsapp-pairing-code"
+                            >
+                              {pairingCode ?? connectionResult.pairingCode}
+                            </div>
+                          </div>
+                        )}
+
+                        {connectionResult.eventsUrl && (
+                          <div className="rounded-card border border-border bg-surface-raised p-2 text-xs text-text-muted">
+                            <span className="font-semibold">{t('whatsapp.eventsUrlLabel')}: </span>
+                            <span className="break-all font-mono text-[11px]">
+                              {connectionResult.eventsUrl}
+                            </span>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
               </section>

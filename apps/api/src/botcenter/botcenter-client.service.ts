@@ -17,61 +17,136 @@ import { getLogger } from '../telemetry/logger';
 export const PERSONAL_LIFE_BOT_ID = 'personallife-assistant';
 export const DEFAULT_BOTCENTER_RATE_LIMIT_PER_MINUTE = 20;
 
-export interface PersonalLifeBotDefinition {
-  id: string;
+export interface PersonalLifeBotPayload {
+  id?: string;
   name: string;
   instance_ids: string[];
-  initial_state: string;
-  states: Record<string, Record<string, unknown>>;
+  definition: {
+    initial_state: string;
+    variables: Record<string, string | number | boolean>;
+    states: Record<string, unknown>;
+  };
 }
 
 export function buildPersonalLifeBotDefinition(
   publicApiUrl: string,
   instanceId: string,
-): PersonalLifeBotDefinition {
+): PersonalLifeBotPayload {
   const base = publicApiUrl.replace(/\/$/, '');
   return {
     id: PERSONAL_LIFE_BOT_ID,
-    name: 'PersonalLife Assistant',
+    name: 'Assistente PersonalLife',
     instance_ids: [instanceId],
-    initial_state: 'boas_vindas',
-    states: {
-      boas_vindas: {
-        message:
-          'Olá! Bem-vindo(a) ao atendimento automático do seu Personal Trainer pelo PersonalLife 💪\nComo posso ajudar hoje?',
-        options: [
-          { id: 'ver_treino', title: 'Ver meu treino', next_state: 'consultar_treino' },
-          {
-            id: 'agendar_avaliacao',
-            title: 'Agendar avaliação',
-            next_state: 'agendar_avaliacao',
+    definition: {
+      initial_state: 'boas_vindas',
+      variables: {
+        intencao: '',
+      },
+      states: {
+        boas_vindas: {
+          on_enter: [
+            {
+              type: 'send_message',
+              message: {
+                type: 'buttons',
+                text: 'Olá! Bem-vindo ao PersonalLife 💪\nComo posso ajudar hoje?',
+                buttons: [
+                  { id: 'ver_treino', title: 'Ver meu treino' },
+                  { id: 'agendar_aula', title: 'Agendar avaliação' },
+                  { id: 'falar_personal', title: 'Falar com o personal' },
+                ],
+                footer: 'Escolha uma opção',
+              },
+            },
+          ],
+          transitions: [
+            {
+              condition: { type: 'button', id: 'ver_treino' },
+              target: 'consultar_treino',
+              actions: [{ type: 'set_variable', name: 'intencao', value: 'ver_treino' }],
+            },
+            {
+              condition: { type: 'button', id: 'agendar_aula' },
+              target: 'agendar_avaliacao',
+              actions: [{ type: 'set_variable', name: 'intencao', value: 'agendar_aula' }],
+            },
+            {
+              condition: { type: 'button', id: 'falar_personal' },
+              target: 'atendimento_humano',
+              actions: [{ type: 'set_variable', name: 'intencao', value: 'falar_personal' }],
+            },
+            {
+              condition: { type: 'any' },
+              target: 'boas_vindas',
+            },
+          ],
+          timeout: {
+            after_seconds: 3600,
+            target: 'sem_resposta',
           },
-          {
-            id: 'falar_personal',
-            title: 'Falar com o personal',
-            next_state: 'atendimento_humano',
-          },
-        ],
-      },
-      consultar_treino: {
-        action: {
-          type: 'call_webhook',
-          url: `${base}/v1/webhooks/botcenter/workout-request`,
         },
-        message: 'Recebemos seu pedido! Seu personal enviará o link atualizado do seu treino.',
-        next_state: 'boas_vindas',
-      },
-      agendar_avaliacao: {
-        action: {
-          type: 'call_webhook',
-          url: `${base}/v1/webhooks/botcenter/schedule-evaluation`,
+        consultar_treino: {
+          final: true,
+          on_enter: [
+            {
+              type: 'call_webhook',
+              url: `${base}/v1/webhooks/botcenter/workout-request`,
+            },
+            {
+              type: 'send_message',
+              message: {
+                type: 'text',
+                text: 'Estou buscando seu treino atualizado no PersonalLife, só um instante!',
+              },
+            },
+          ],
+          transitions: [],
         },
-        message: 'Solicitação registrada! Seu personal entrará em contato para confirmar o horário.',
-        next_state: 'boas_vindas',
-      },
-      atendimento_humano: {
-        handoff: true,
-        message: 'Transferindo sua conversa para o seu Personal Trainer. Aguarde um instante!',
+        agendar_avaliacao: {
+          final: true,
+          on_enter: [
+            {
+              type: 'call_webhook',
+              url: `${base}/v1/webhooks/botcenter/schedule-evaluation`,
+            },
+            {
+              type: 'send_message',
+              message: {
+                type: 'text',
+                text: 'Recebemos seu pedido de avaliação! Seu personal enviará os horários disponíveis em instantes.',
+              },
+            },
+          ],
+          transitions: [],
+        },
+        atendimento_humano: {
+          on_enter: [
+            {
+              type: 'send_message',
+              message: {
+                type: 'text',
+                text: 'Transferindo para o seu Personal Trainer. Aguarde um instante!',
+              },
+            },
+            {
+              type: 'handoff',
+            },
+          ],
+          transitions: [],
+        },
+        sem_resposta: {
+          final: true,
+          on_enter: [
+            {
+              type: 'send_message',
+              message: {
+                type: 'text',
+                text: 'Vou encerrar o atendimento por inatividade. Quando precisar, é só mandar uma mensagem!',
+              },
+            },
+          ],
+          transitions: [],
+        },
       },
     },
   };
@@ -141,7 +216,10 @@ export class BotCenterClientService {
           'Content-Type': 'application/json',
           'Idempotency-Key': `instance:${externalRef}`,
         },
-        body: JSON.stringify({ external_ref: externalRef }),
+        body: JSON.stringify({
+          external_ref: externalRef,
+          consent_at: new Date().toISOString(),
+        }),
       },
       'ensureInstance',
     );
@@ -307,9 +385,18 @@ export class BotCenterClientService {
 
     if (!response.ok) {
       let detail = `HTTP ${response.status}`;
+      let errorDetail = '';
       try {
         const text = await response.text();
-        if (text) detail = `${detail}: ${text.slice(0, 200)}`;
+        if (text) {
+          detail = `${detail}: ${text.slice(0, 500)}`;
+          try {
+            const parsed = JSON.parse(text) as { detail?: string; message?: string };
+            errorDetail = parsed.detail ?? parsed.message ?? '';
+          } catch {
+            errorDetail = text.slice(0, 100);
+          }
+        }
       } catch {
         // Ignore body parse errors on error response
       }
@@ -317,11 +404,10 @@ export class BotCenterClientService {
         { url, operation, status: response.status, detail },
         'botcenter upstream returned non-2xx status',
       );
-      throw new DomainError(
-        'WHATSAPP_UNAVAILABLE',
-        503,
-        `BotCenter upstream returned ${response.status} during ${operation}`,
-      );
+      const msg = errorDetail
+        ? `BotCenter upstream returned ${response.status} during ${operation}: ${errorDetail}`
+        : `BotCenter upstream returned ${response.status} during ${operation}`;
+      throw new DomainError('WHATSAPP_UNAVAILABLE', 503, msg);
     }
 
     try {

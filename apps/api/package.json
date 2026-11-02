@@ -16,6 +16,7 @@
     "test:int": "vitest run --config vitest.int.config.mts",
     "openapi": "nest build && node dist/scripts/export-openapi.js",
     "gen:keys": "tsx scripts/gen-keys.ts",
+    "mfa": "tsx scripts/totp.ts",
     "db:generate": "pnpm --filter @personallife/prisma generate",
     "db:migrate": "prisma migrate deploy --config ../../prisma/prisma.config.ts",
     "db:jobs:install": "node dist/scripts/install-jobs-schema.js",

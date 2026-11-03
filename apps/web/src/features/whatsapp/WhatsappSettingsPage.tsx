@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   BotCenterPhoneNumber,
   type ConnectWhatsappInstanceResponse,
@@ -13,14 +13,11 @@ import { Skeleton } from '../../components/Skeleton.tsx';
 import { t, tError } from '../../i18n/index.ts';
 import { getContainer } from '../../services/container.ts';
 import { isHttpError } from '../../services/http.ts';
+import { cn } from '../../utils/cn.ts';
 import { formatPrice } from '../../utils/money.ts';
 import { Select } from '../admin/fields.tsx';
 import { QrCode } from '../auth/QrCode.tsx';
-import {
-  useConnectWhatsappInstance,
-  usePublishWhatsappBot,
-  useWhatsappStatus,
-} from './api.ts';
+import { useConnectWhatsappInstance, useSetWhatsappBot, useWhatsappStatus } from './api.ts';
 
 function formatEntitlementRule(status: TenantWhatsappStatus): string {
   if (status.override === true) return t('whatsapp.ruleAdminEnabled');
@@ -33,13 +30,64 @@ function formatInstanceStatus(status: TenantWhatsappStatus['instanceStatus']): s
   return t(`whatsapp.instanceStatus_${status}`);
 }
 
+interface BotSwitchProps {
+  checked: boolean;
+  hasInstance: boolean;
+  busy: boolean;
+  onToggle: (next: boolean) => void;
+}
+
+/** Accessible on/off switch of the tenant bot: the state is text + position, never color alone. */
+function BotSwitch({ checked, hasInstance, busy, onToggle }: BotSwitchProps) {
+  const labelId = useId();
+  const hintId = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-labelledby={labelId}
+          aria-describedby={hasInstance ? undefined : hintId}
+          aria-busy={busy || undefined}
+          disabled={!hasInstance || busy}
+          onClick={() => onToggle(!checked)}
+          className={cn(
+            'inline-flex min-h-11 min-w-14 items-center rounded-full border border-border-strong p-1 transition-colors',
+            'disabled:cursor-not-allowed disabled:opacity-60',
+            checked ? 'bg-success justify-end' : 'bg-surface-sunken justify-start',
+          )}
+        >
+          <span aria-hidden="true" className="size-8 rounded-full bg-surface-raised shadow-card" />
+        </button>
+        <span id={labelId} className="text-sm font-medium text-text">
+          {t('whatsapp.botSwitchLabel')}
+        </span>
+        <span className="text-sm font-semibold text-text">
+          {busy
+            ? t('whatsapp.botToggling')
+            : checked
+              ? t('whatsapp.botPublishedYes')
+              : t('whatsapp.botPublishedNo')}
+        </span>
+      </div>
+      {!hasInstance && (
+        <p id={hintId} className="text-sm text-text-muted">
+          {t('whatsapp.botNeedsInstance')}
+        </p>
+      )}
+    </div>
+  );
+}
+
 type StreamStatus = 'idle' | 'waiting' | 'ready' | 'connected' | 'expired' | 'error';
 
 export function WhatsappSettingsPage() {
   const container = getContainer();
   const status = useWhatsappStatus(container);
   const connectInstance = useConnectWhatsappInstance(container);
-  const publishBot = usePublishWhatsappBot(container);
+  const setBot = useSetWhatsappBot(container);
 
   const [method, setMethod] = useState<WhatsappConnectMethod>('qrcode');
   const [phone, setPhone] = useState('');
@@ -169,10 +217,10 @@ export function WhatsappSettingsPage() {
     }
   }
 
-  async function handlePublishBot() {
+  async function handleToggleBot(next: boolean) {
     try {
-      await publishBot.mutateAsync();
-      toast(t('whatsapp.botPublishedToast'), 'success');
+      await setBot.mutateAsync({ enabled: next });
+      toast(t(next ? 'whatsapp.botEnabledToast' : 'whatsapp.botDisabledToast'), 'success');
     } catch (error) {
       toast(isHttpError(error) ? tError(error.code) : t('common.unknownError'), 'error');
     }
@@ -211,9 +259,7 @@ export function WhatsappSettingsPage() {
               <div className="flex flex-col">
                 <dt className="text-xs font-medium text-text-muted">{t('whatsapp.statusLabel')}</dt>
                 <dd className="text-base font-semibold text-text">
-                  {status.data.enabled
-                    ? t('whatsapp.statusEnabled')
-                    : t('whatsapp.statusDisabled')}
+                  {status.data.enabled ? t('whatsapp.statusEnabled') : t('whatsapp.statusDisabled')}
                 </dd>
               </div>
               <div className="flex flex-col">
@@ -280,9 +326,7 @@ export function WhatsappSettingsPage() {
                       {t('whatsapp.instanceStatusLabel')}
                     </dt>
                     <dd className="text-sm font-semibold text-text">
-                      {formatInstanceStatus(
-                        connectionResult?.status ?? status.data.instanceStatus,
-                      )}
+                      {formatInstanceStatus(connectionResult?.status ?? status.data.instanceStatus)}
                     </dd>
                   </div>
                   <div className="flex flex-col">
@@ -295,11 +339,7 @@ export function WhatsappSettingsPage() {
                   </div>
                 </dl>
 
-                <form
-                  onSubmit={handleConnect}
-                  noValidate
-                  className="flex max-w-md flex-col gap-3"
-                >
+                <form onSubmit={handleConnect} noValidate className="flex max-w-md flex-col gap-3">
                   <Select
                     name="method"
                     label={t('whatsapp.connectMethodLabel')}
@@ -411,24 +451,12 @@ export function WhatsappSettingsPage() {
                   {t('whatsapp.botSectionTitle')}
                 </h2>
                 <p className="text-sm text-text-muted">{t('whatsapp.botBody')}</p>
-                <div className="text-sm">
-                  <span className="text-text-muted">{t('whatsapp.botStatusLabel')}: </span>
-                  <span className="font-semibold text-text">
-                    {status.data.botPublished
-                      ? t('whatsapp.botPublishedYes')
-                      : t('whatsapp.botPublishedNo')}
-                  </span>
-                </div>
-                <div>
-                  <Button
-                    variant="secondary"
-                    loading={publishBot.isPending}
-                    loadingLabel={t('whatsapp.publishingBot')}
-                    onClick={() => void handlePublishBot()}
-                  >
-                    {t('whatsapp.publishBotAction')}
-                  </Button>
-                </div>
+                <BotSwitch
+                  checked={status.data.botPublished}
+                  hasInstance={status.data.instanceId !== null}
+                  busy={setBot.isPending}
+                  onToggle={(next) => void handleToggleBot(next)}
+                />
               </section>
             </>
           )}

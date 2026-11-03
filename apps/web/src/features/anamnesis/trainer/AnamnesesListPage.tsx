@@ -106,7 +106,12 @@ export function AnamnesesListPage({
           ))}
         </ul>
       )}
-      <RequestLinkModal container={container} url={linkUrl} onClose={() => setLinkUrl(null)} />
+      <RequestLinkModal
+        container={container}
+        url={linkUrl}
+        clientId={clientId}
+        onClose={() => setLinkUrl(null)}
+      />
     </>
   );
 }

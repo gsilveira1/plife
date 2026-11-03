@@ -15,8 +15,7 @@ export type BotCenterVerificationFailureReason =
   | 'signature_mismatch';
 
 export type BotCenterWebhookVerificationResult =
-  | { valid: true }
-  | { valid: false; reason: BotCenterVerificationFailureReason };
+  { valid: true } | { valid: false; reason: BotCenterVerificationFailureReason };
 
 export interface VerifyBotCenterWebhookInput {
   rawBody: string | Buffer | undefined;

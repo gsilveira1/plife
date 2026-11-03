@@ -36,6 +36,7 @@ import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { ClientExportRegistry } from './client-export';
 import { ClientPurgeRegistry } from './client-purge';
+import { clientUpdateAuditReason } from './client-update-audit';
 import {
   fromIsoDate,
   toClientDto,
@@ -212,8 +213,7 @@ export class ClientsService {
           actorId: user.userId,
           action: 'client.update',
           targetId: id,
-          reason:
-            input.status && input.status !== existing.status ? `status:${input.status}` : null,
+          reason: clientUpdateAuditReason(existing, input),
         },
         tx,
       );
@@ -609,6 +609,7 @@ export class ClientsService {
     if (input.sex !== undefined) data.sex = input.sex;
     if (input.goal !== undefined) data.goal = input.goal;
     if (input.status !== undefined) data.status = input.status;
+    if (input.paymentStatus !== undefined) data.paymentStatus = input.paymentStatus;
     if (input.trainerId !== undefined) data.trainerId = input.trainerId;
     return data;
   }

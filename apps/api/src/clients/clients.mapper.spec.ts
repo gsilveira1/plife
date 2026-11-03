@@ -13,6 +13,7 @@ function row(overrides: Partial<ClientRow> = {}): ClientRow {
     sex: 'FEMALE',
     goal: null,
     status: 'ACTIVE',
+    paymentStatus: 'CURRENT',
     pinHash: '$argon2id$x',
     pinFailedAttempts: 0,
     pinLockedUntil: null,
@@ -45,6 +46,12 @@ describe('client mapper', () => {
     expect(dto).not.toHaveProperty('pinHash');
   });
 
+  it('exposes the payment status in the detail and in the summary', () => {
+    expect(toClientDto(row()).paymentStatus).toBe('CURRENT');
+    expect(toClientDto(row({ paymentStatus: 'OVERDUE' })).paymentStatus).toBe('OVERDUE');
+    expect(toClientSummary(row({ paymentStatus: 'OVERDUE' })).paymentStatus).toBe('OVERDUE');
+  });
+
   it('reports the lock and the missing PIN', () => {
     const locked = new Date('2026-10-17T12:00:00.000Z');
     const dto = toClientDto(row({ pinHash: null, pinLockedUntil: locked }));
@@ -61,6 +68,7 @@ describe('client mapper', () => {
       'medicalClearanceAlert',
       'modality',
       'name',
+      'paymentStatus',
       'status',
       'trainerId',
       'updatedAt',

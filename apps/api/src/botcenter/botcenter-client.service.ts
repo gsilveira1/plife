@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  BOTCENTER_INSTANCE_STATUSES,
-  BOTCENTER_MESSAGE_STATUSES,
-} from '@personallife/contracts';
+import { BOTCENTER_INSTANCE_STATUSES, BOTCENTER_MESSAGE_STATUSES } from '@personallife/contracts';
 import type {
   BotCenterInstanceStatus,
   BotCenterMessageStatus,
@@ -31,18 +28,41 @@ export interface PersonalLifeBotPayload {
 export function buildPersonalLifeBotDefinition(
   publicApiUrl: string,
   instanceId: string,
+  botId: string = PERSONAL_LIFE_BOT_ID,
+  enabled: boolean = true,
 ): PersonalLifeBotPayload {
   const base = publicApiUrl.replace(/\/$/, '');
   return {
-    id: PERSONAL_LIFE_BOT_ID,
+    id: botId,
     name: 'Assistente PersonalLife',
-    instance_ids: [instanceId],
+    instance_ids: enabled ? [instanceId] : [],
     definition: {
-      initial_state: 'boas_vindas',
+      initial_state: 'verificar_carteira',
       variables: {
         intencao: '',
       },
       states: {
+        verificar_carteira: {
+          transitions: [
+            {
+              condition: {
+                type: 'external',
+                url: `${base}/v1/webhooks/botcenter/eligibility`,
+                timeout_ms: 2000,
+                expect: { path: '/eligible', equals: true },
+              },
+              target: 'boas_vindas',
+            },
+            {
+              condition: { type: 'any' },
+              target: 'bloqueado',
+            },
+          ],
+        },
+        bloqueado: {
+          final: true,
+          transitions: [],
+        },
         boas_vindas: {
           on_enter: [
             {
@@ -249,7 +269,10 @@ export class BotCenterClientService {
         }
       }
     } catch (listErr) {
-      this.logger.warn({ err: listErr, externalRef }, 'could not query existing instances before create');
+      this.logger.warn(
+        { err: listErr, externalRef },
+        'could not query existing instances before create',
+      );
     }
 
     // 2. Create the instance. Do NOT send a static Idempotency-Key with a dynamic consent_at timestamp,
@@ -287,7 +310,8 @@ export class BotCenterClientService {
         );
         const fallbackItems = Array.isArray(fallbackList['data']) ? fallbackList['data'] : [];
         const fallbackMatched = fallbackItems.find(
-          (item) => typeof item === 'object' && item !== null && item['external_ref'] === externalRef,
+          (item) =>
+            typeof item === 'object' && item !== null && item['external_ref'] === externalRef,
         ) as Record<string, unknown> | undefined;
         if (fallbackMatched && typeof fallbackMatched['id'] === 'string') {
           return {
@@ -373,15 +397,25 @@ export class BotCenterClientService {
     return { status, eventsUrl, pairingCode };
   }
 
-  async publishPersonalLifeBot(instanceId: string): Promise<{
+  async publishPersonalLifeBot(
+    instanceId: string,
+    options?: { botId?: string; enabled?: boolean },
+  ): Promise<{
     botId: string;
     signingSecret: string | null;
   }> {
     const { baseUrl, apiKey } = this.requireCredentials();
-    const definition = buildPersonalLifeBotDefinition(this.config.publicApiUrl, instanceId);
+    const botId = options?.botId ?? PERSONAL_LIFE_BOT_ID;
+    const enabled = options?.enabled ?? true;
+    const definition = buildPersonalLifeBotDefinition(
+      this.config.publicApiUrl,
+      instanceId,
+      botId,
+      enabled,
+    );
 
     const data = await this.requestJson(
-      `${baseUrl}/v1/bots/${PERSONAL_LIFE_BOT_ID}`,
+      `${baseUrl}/v1/bots/${botId}`,
       {
         method: 'PUT',
         headers: {
@@ -401,7 +435,7 @@ export class BotCenterClientService {
           : null;
 
     return {
-      botId: PERSONAL_LIFE_BOT_ID,
+      botId,
       signingSecret,
     };
   }

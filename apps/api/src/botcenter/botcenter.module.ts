@@ -7,14 +7,21 @@ import {
   BotCenterWhatsappController,
 } from './botcenter-whatsapp.controller';
 import { BotCenterWhatsappService } from './botcenter-whatsapp.service';
+import { ClientEligibilityPolicy } from './client-eligibility.policy';
 
 @Module({
-  controllers: [
-    BotCenterWebhooksController,
-    AdminWhatsappController,
-    BotCenterWhatsappController,
+  controllers: [BotCenterWebhooksController, AdminWhatsappController, BotCenterWhatsappController],
+  providers: [
+    BotCenterClientService,
+    BotCenterWhatsappService,
+    BotCenterWebhooksService,
+    ClientEligibilityPolicy,
   ],
-  providers: [BotCenterClientService, BotCenterWhatsappService, BotCenterWebhooksService],
-  exports: [BotCenterClientService, BotCenterWhatsappService, BotCenterWebhooksService],
+  exports: [
+    BotCenterClientService,
+    BotCenterWhatsappService,
+    BotCenterWebhooksService,
+    ClientEligibilityPolicy,
+  ],
 })
 export class BotCenterModule {}

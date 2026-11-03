@@ -36,6 +36,9 @@ import {
   resolveWhatsappMessageText,
 } from './botcenter-whatsapp.service';
 
+import { ClientEligibilityPolicy } from './client-eligibility.policy';
+import { tenantBotId } from './botcenter-whatsapp.service';
+
 const WEBHOOK_SECRET = 'whsec_WTW66VU6wJyGiWIqF4dFxfIUjhOv_bPvDJNXbRhpW6M';
 const BOT_SECRET = 'whsec_iGsryevBy4dVcENRvx2y2HYf23WWzx5yoj-8UNW4wWE';
 const ROTATED_SECRET = 'whsec_9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8';
@@ -50,7 +53,9 @@ const ADMIN_USER_ID = '01928f3e-1111-7c4d-9e5f-0123456789ab';
 const TRAINER_USER_ID = '01928f3e-2222-7c4d-9e5f-0123456789ab';
 
 function createService(
-  overrides: Partial<Pick<AppConfig, 'BOTCENTER_WEBHOOK_SECRET' | 'BOTCENTER_BOT_SIGNING_SECRET'>> = {},
+  overrides: Partial<
+    Pick<AppConfig, 'BOTCENTER_WEBHOOK_SECRET' | 'BOTCENTER_BOT_SIGNING_SECRET'>
+  > = {},
   whatsapp?: BotCenterWhatsappService,
 ): BotCenterWebhooksService {
   const config = {
@@ -73,7 +78,15 @@ function createWhatsappTestHarness(options?: {
   ]);
   const clients = new Map<
     string,
-    { id: string; name: string; phone: string | null; trainerId: string; deletedAt: Date | null }
+    {
+      id: string;
+      name: string;
+      phone: string | null;
+      trainerId: string;
+      deletedAt: Date | null;
+      status: string;
+      paymentStatus: string;
+    }
   >([
     [
       CLIENT_ID,
@@ -83,10 +96,30 @@ function createWhatsappTestHarness(options?: {
         phone: options?.clientPhone === undefined ? '(11) 98765-4321' : options.clientPhone,
         trainerId: options?.clientTrainerId ?? TRAINER_USER_ID,
         deletedAt: null,
+        status: 'ACTIVE',
+        paymentStatus: 'CURRENT',
       },
     ],
   ]);
   const auditEntries: AuditEntryInput[] = [];
+
+  const tenantClient = {
+    tenant: {
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+        return tenants.get(where.id) ?? null;
+      }),
+    },
+    client: {
+      findFirst: vi.fn(async ({ where }: { where: { id: string; deletedAt: null } }) => {
+        const found = clients.get(where.id);
+        if (!found || found.deletedAt !== null) return null;
+        return found;
+      }),
+      findMany: vi.fn(async () => {
+        return Array.from(clients.values()).filter((c) => c.deletedAt === null);
+      }),
+    },
+  };
 
   const prisma = {
     base: {
@@ -117,21 +150,7 @@ function createWhatsappTestHarness(options?: {
         }),
       },
     },
-    forTenant: vi.fn((tenantId: string) => ({
-      tenantId,
-      tenant: {
-        findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
-          return tenants.get(where.id) ?? null;
-        }),
-      },
-      client: {
-        findFirst: vi.fn(async ({ where }: { where: { id: string; deletedAt: null } }) => {
-          const found = clients.get(where.id);
-          if (!found || found.deletedAt !== null) return null;
-          return found;
-        }),
-      },
-    })),
+    forTenant: vi.fn(() => tenantClient),
   } as unknown as PrismaService;
 
   const audit = {
@@ -152,7 +171,13 @@ function createWhatsappTestHarness(options?: {
   } as AppConfig;
 
   const botcenterClient = new BotCenterClientService(appConfig);
-  const whatsappService = new BotCenterWhatsappService(prisma, audit, botcenterClient);
+  const eligibilityPolicy = new ClientEligibilityPolicy();
+  const whatsappService = new BotCenterWhatsappService(
+    prisma,
+    audit,
+    botcenterClient,
+    eligibilityPolicy,
+  );
 
   const adminPrincipal: UserPrincipal = {
     kind: 'user',
@@ -198,6 +223,7 @@ function createWhatsappTestHarness(options?: {
     ownerPrincipal,
     trainerPrincipal,
     tenants,
+    clients,
   };
 }
 
@@ -334,7 +360,7 @@ describe('verifyBotCenterWebhook (HMAC-SHA256)', () => {
 });
 
 describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
-  it('processes message.received, message.status, conversation.transitioned (handoff), and instance.status events', () => {
+  it('processes message.received, message.status, conversation.transitioned (handoff), and instance.status events', async () => {
     const { whatsappService } = createWhatsappTestHarness();
     const service = createService({}, whatsappService);
 
@@ -399,7 +425,7 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
     for (const event of events) {
       const raw = Buffer.from(JSON.stringify(event), 'utf8');
       const signature = signBotCenterWebhook(WEBHOOK_SECRET, NOW_SECONDS, raw);
-      const res = service.handleWebhookEvent(
+      const res = await service.handleWebhookEvent(
         raw,
         { webhookId: event.id, timestamp: String(NOW_SECONDS), signature },
         event,
@@ -421,7 +447,7 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
     });
   });
 
-  it('deduplicates repeated deliveries with the same Webhook-Id', () => {
+  it('deduplicates repeated deliveries with the same Webhook-Id', async () => {
     const service = createService();
     const event: BotCenterWebhookEvent = {
       id: EVENT_ID,
@@ -438,13 +464,13 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
     const raw = JSON.stringify(event);
     const signature = signBotCenterWebhook(WEBHOOK_SECRET, NOW_SECONDS, raw);
 
-    const first = service.handleWebhookEvent(
+    const first = await service.handleWebhookEvent(
       raw,
       { webhookId: EVENT_ID, timestamp: String(NOW_SECONDS), signature },
       event,
       NOW_MS,
     );
-    const second = service.handleWebhookEvent(
+    const second = await service.handleWebhookEvent(
       raw,
       { webhookId: EVENT_ID, timestamp: String(NOW_SECONDS), signature },
       event,
@@ -456,7 +482,7 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
     expect(service.getRecentEvents()).toHaveLength(1);
   });
 
-  it('throws UnauthenticatedError (401) when the signature is invalid', () => {
+  it('throws UnauthenticatedError (401) when the signature is invalid', async () => {
     const service = createService();
     const event: BotCenterWebhookEvent = {
       id: EVENT_ID,
@@ -473,17 +499,17 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
     const raw = JSON.stringify(event);
     const wrongSignature = signBotCenterWebhook(BOT_SECRET, NOW_SECONDS, raw);
 
-    expect(() =>
+    await expect(
       service.handleWebhookEvent(
         raw,
         { webhookId: EVENT_ID, timestamp: String(NOW_SECONDS), signature: wrongSignature },
         event,
         NOW_MS,
       ),
-    ).toThrow(UnauthenticatedError);
+    ).rejects.toThrow(UnauthenticatedError);
   });
 
-  it('processes workout-request and schedule-evaluation bot callbacks signed with BOTCENTER_BOT_SIGNING_SECRET', () => {
+  it('processes workout-request and schedule-evaluation bot callbacks signed with BOTCENTER_BOT_SIGNING_SECRET', async () => {
     const service = createService();
     const controller = new BotCenterWebhooksController(service);
     const nowSec = Math.floor(Date.now() / 1000);
@@ -511,7 +537,7 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
       },
     } as unknown as RequestWithRawBody & Request;
 
-    const workoutRes = controller.receiveWorkoutRequest(req, payload);
+    const workoutRes = await controller.receiveWorkoutRequest(req, payload);
     expect(workoutRes).toEqual({
       received: true,
       action: 'workout-request',
@@ -519,7 +545,7 @@ describe('BotCenterWebhooksService & BotCenterWebhooksController', () => {
       deduplicated: false,
     });
 
-    const evalRes = controller.receiveScheduleEvaluation(req, {
+    const evalRes = await controller.receiveScheduleEvaluation(req, {
       ...payload,
       state: 'agendar_avaliacao',
     });
@@ -641,12 +667,12 @@ describe('BotCenterWhatsappService & Controllers (Paid Configurable Tenant Featu
     expect(proStatus.override).toBe(false);
     expect(proStatus.enabled).toBe(false);
 
-    await expect(
-      proWhatsapp.connectInstance(proOwner, { method: 'qrcode' }),
-    ).rejects.toMatchObject({
-      code: 'WHATSAPP_FEATURE_DISABLED',
-      status: 403,
-    });
+    await expect(proWhatsapp.connectInstance(proOwner, { method: 'qrcode' })).rejects.toMatchObject(
+      {
+        code: 'WHATSAPP_FEATURE_DISABLED',
+        status: 403,
+      },
+    );
 
     await expect(proWhatsapp.publishBot(proOwner)).rejects.toMatchObject({
       code: 'WHATSAPP_FEATURE_DISABLED',
@@ -800,7 +826,7 @@ describe('BotCenterWhatsappService & Controllers (Paid Configurable Tenant Featu
 
     const published = await controller.publishBot(reqOwner);
     expect(published).toEqual({
-      botId: 'personallife-assistant',
+      botId: tenantBotId(TENANT_ID),
       instanceId: INSTANCE_ID,
       published: true,
     });
@@ -943,5 +969,231 @@ describe('BotCenterWhatsappService & Controllers (Paid Configurable Tenant Featu
       });
       expect(withOverride.to).toBe('5511999998888');
     }
+  });
+
+  describe('Bot State Machine Toggle and Portfolio Recipient Eligibility Policy', () => {
+    it('activates and deactivates bot with PUT /v1/whatsapp/bot, recording audit trails', async () => {
+      const { whatsappService, ownerPrincipal, botcenterClient, auditEntries } =
+        createWhatsappTestHarness();
+      const controller = new BotCenterWhatsappController(whatsappService);
+      const reqOwner = { principal: ownerPrincipal } as never;
+      vi.spyOn(botcenterClient, 'ensureInstance').mockResolvedValue({
+        instanceId: INSTANCE_ID,
+        status: 'connecting',
+        phoneMasked: null,
+      });
+      vi.spyOn(botcenterClient, 'connectInstance').mockResolvedValue({
+        status: 'connecting',
+        eventsUrl: 'http://localhost:13000/events',
+        pairingCode: null,
+      });
+      const publishSpy = vi
+        .spyOn(botcenterClient, 'publishPersonalLifeBot')
+        .mockResolvedValue({ botId: tenantBotId(TENANT_ID), signingSecret: BOT_SECRET });
+
+      await controller.connectInstance(reqOwner, { method: 'qrcode' });
+
+      // Enable bot
+      const enabledRes = await controller.setBot(reqOwner, { enabled: true });
+      expect(enabledRes).toEqual({
+        botId: tenantBotId(TENANT_ID),
+        instanceId: INSTANCE_ID,
+        enabled: true,
+      });
+      expect(publishSpy).toHaveBeenLastCalledWith(INSTANCE_ID, {
+        botId: tenantBotId(TENANT_ID),
+        enabled: true,
+      });
+      const statusAfterEnable = await whatsappService.getTenantStatus(ownerPrincipal);
+      expect(statusAfterEnable.botPublished).toBe(true);
+
+      // Disable bot
+      const disabledRes = await controller.setBot(reqOwner, { enabled: false });
+      expect(disabledRes).toEqual({
+        botId: tenantBotId(TENANT_ID),
+        instanceId: INSTANCE_ID,
+        enabled: false,
+      });
+      expect(publishSpy).toHaveBeenLastCalledWith(INSTANCE_ID, {
+        botId: tenantBotId(TENANT_ID),
+        enabled: false,
+      });
+      const statusAfterDisable = await whatsappService.getTenantStatus(ownerPrincipal);
+      expect(statusAfterDisable.botPublished).toBe(false);
+
+      expect(auditEntries.map((a) => a.action)).toContain('whatsapp.bot.enable');
+      expect(auditEntries.map((a) => a.action)).toContain('whatsapp.bot.disable');
+    });
+
+    it('blocks tenant sends for INACTIVE or OVERDUE clients with 422 WHATSAPP_RECIPIENT_BLOCKED', async () => {
+      const { whatsappService, ownerPrincipal, botcenterClient, clients, auditEntries } =
+        createWhatsappTestHarness();
+      const controller = new BotCenterWhatsappController(whatsappService);
+      const reqOwner = { principal: ownerPrincipal } as never;
+      vi.spyOn(botcenterClient, 'ensureInstance').mockResolvedValue({
+        instanceId: INSTANCE_ID,
+        status: 'connected',
+        phoneMasked: '5511*****4321',
+      });
+      vi.spyOn(botcenterClient, 'connectInstance').mockResolvedValue({
+        status: 'connected',
+        eventsUrl: 'http://localhost:13000/events',
+        pairingCode: null,
+      });
+      await controller.connectInstance(reqOwner, { method: 'qrcode' });
+
+      // Simulate client INACTIVE
+      clients.set(CLIENT_ID, {
+        ...clients.get(CLIENT_ID)!,
+        name: 'Maria Inativa',
+        status: 'INACTIVE',
+        paymentStatus: 'CURRENT',
+      });
+
+      await expect(
+        whatsappService.sendClientMessage(ownerPrincipal, CLIENT_ID, {
+          kind: 'WORKOUT_REMINDER',
+        }),
+      ).rejects.toMatchObject({
+        code: 'WHATSAPP_RECIPIENT_BLOCKED',
+        status: 422,
+        extensions: { reason: 'CLIENT_INACTIVE' },
+      });
+
+      // Simulate client OVERDUE
+      clients.set(CLIENT_ID, {
+        ...clients.get(CLIENT_ID)!,
+        name: 'Maria Inadimplente',
+        status: 'ACTIVE',
+        paymentStatus: 'OVERDUE',
+      });
+
+      await expect(
+        whatsappService.sendClientMessage(ownerPrincipal, CLIENT_ID, {
+          kind: 'WORKOUT_REMINDER',
+        }),
+      ).rejects.toMatchObject({
+        code: 'WHATSAPP_RECIPIENT_BLOCKED',
+        status: 422,
+        extensions: { reason: 'CLIENT_OVERDUE' },
+      });
+
+      expect(auditEntries.filter((a) => a.action === 'whatsapp.message.blocked')).toHaveLength(2);
+    });
+
+    it('evaluates contact eligibility via POST /v1/webhooks/botcenter/eligibility', async () => {
+      const { whatsappService, ownerPrincipal, botcenterClient, clients } =
+        createWhatsappTestHarness();
+      const webhooksService = createService({}, whatsappService);
+      const webhooksController = new BotCenterWebhooksController(webhooksService);
+
+      vi.spyOn(botcenterClient, 'ensureInstance').mockResolvedValue({
+        instanceId: INSTANCE_ID,
+        status: 'connected',
+        phoneMasked: '5511*****4321',
+      });
+      vi.spyOn(botcenterClient, 'connectInstance').mockResolvedValue({
+        status: 'connected',
+        eventsUrl: 'http://localhost:13000/events',
+        pairingCode: null,
+      });
+      vi.spyOn(botcenterClient, 'publishPersonalLifeBot').mockResolvedValue({
+        botId: tenantBotId(TENANT_ID),
+        signingSecret: BOT_SECRET,
+      });
+      await whatsappService.connectInstance(ownerPrincipal, { method: 'qrcode' });
+
+      // While bot is not enabled, eligibility fails closed with BOT_DISABLED
+      const nowSec = Math.floor(Date.now() / 1000);
+      const reqPayload = {
+        conversation_id: CONVERSATION_ID,
+        instance_id: INSTANCE_ID,
+        external_ref: `tenant_${TENANT_ID}`,
+        contact: '5511987654321',
+      };
+      const rawBuf = Buffer.from(JSON.stringify(reqPayload), 'utf8');
+      const sig = signBotCenterWebhook(BOT_SECRET, nowSec, rawBuf);
+      const req = {
+        rawBody: rawBuf,
+        header: (name: string) => {
+          if (name === 'Webhook-Id') return '01928f3e-cccc-7c4d-9e5f-0123456789ab';
+          if (name === 'Webhook-Timestamp') return String(nowSec);
+          if (name === 'Webhook-Signature') return sig;
+          return undefined;
+        },
+      } as unknown as RequestWithRawBody & Request;
+
+      const disabledRes = await webhooksController.receiveEligibility(req, reqPayload);
+      expect(disabledRes).toEqual({ eligible: false, reason: 'BOT_DISABLED' });
+
+      // Enable bot
+      await whatsappService.setBotEnabled(ownerPrincipal, true);
+
+      // Number in portfolio and active & current -> eligible: true
+      const eligibleRes = await webhooksController.receiveEligibility(req, reqPayload);
+      expect(eligibleRes).toEqual({ eligible: true, reason: null });
+
+      // Number not in portfolio -> eligible: false, reason: NOT_IN_PORTFOLIO
+      const unknownPayload = { ...reqPayload, contact: '5511999990000' };
+      const unknownBuf = Buffer.from(JSON.stringify(unknownPayload), 'utf8');
+      const unknownSig = signBotCenterWebhook(BOT_SECRET, nowSec, unknownBuf);
+      const unknownReq = {
+        rawBody: unknownBuf,
+        header: (name: string) => {
+          if (name === 'Webhook-Id') return '01928f3e-dddd-7c4d-9e5f-0123456789ab';
+          if (name === 'Webhook-Timestamp') return String(nowSec);
+          if (name === 'Webhook-Signature') return unknownSig;
+          return undefined;
+        },
+      } as unknown as RequestWithRawBody & Request;
+
+      const notInPortfolioRes = await webhooksController.receiveEligibility(
+        unknownReq,
+        unknownPayload,
+      );
+      expect(notInPortfolioRes).toEqual({ eligible: false, reason: 'NOT_IN_PORTFOLIO' });
+
+      // Contact is OVERDUE -> ignored on bot callbacks
+      clients.set(CLIENT_ID, {
+        ...clients.get(CLIENT_ID)!,
+        name: 'Maria Oliveira',
+        phone: '11987654321',
+        status: 'ACTIVE',
+        paymentStatus: 'OVERDUE',
+      });
+      const overdueCallbackPayload = {
+        conversation_id: '01928f3e-9999-7c4d-9e5f-111122223333',
+        instance_id: INSTANCE_ID,
+        external_ref: `tenant_${TENANT_ID}`,
+        contact: '5511987654321',
+        bot_id: tenantBotId(TENANT_ID),
+        bot_version: 1,
+        state: 'consultar_treino',
+        variables: {},
+      };
+      const overdueBuf = Buffer.from(JSON.stringify(overdueCallbackPayload), 'utf8');
+      const overdueSig = signBotCenterWebhook(BOT_SECRET, nowSec, overdueBuf);
+      const overdueReq = {
+        rawBody: overdueBuf,
+        header: (name: string) => {
+          if (name === 'Webhook-Id') return '01928f3e-eeee-7c4d-9e5f-0123456789ab';
+          if (name === 'Webhook-Timestamp') return String(nowSec);
+          if (name === 'Webhook-Signature') return overdueSig;
+          return undefined;
+        },
+      } as unknown as RequestWithRawBody & Request;
+
+      const overdueCallbackRes = await webhooksController.receiveWorkoutRequest(
+        overdueReq,
+        overdueCallbackPayload,
+      );
+      expect(overdueCallbackRes).toEqual({
+        received: true,
+        action: 'workout-request',
+        conversationId: '01928f3e-9999-7c4d-9e5f-111122223333',
+        deduplicated: false,
+        ignored: 'CLIENT_OVERDUE',
+      });
+    });
   });
 });

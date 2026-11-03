@@ -93,6 +93,8 @@ export const ErrorCode = z.enum([
   'WHATSAPP_CLIENT_PHONE_INVALID',
   /** Additive (BotCenter WhatsApp): BotCenter is not configured or upstream returned an error (503). */
   'WHATSAPP_UNAVAILABLE',
+  /** Additive (BotCenter WhatsApp): the recipient is not in the tenant portfolio, is inactive or overdue (422). `extensions.reason` is a `WhatsappBlockReason`. */
+  'WHATSAPP_RECIPIENT_BLOCKED',
   'SHEET_NOT_ACTIVE',
   'SHEET_READ_ONLY',
   'NO_ACTIVE_SHEET',

@@ -209,13 +209,55 @@ export const BOTCENTER_BOT_ACTIONS = ['workout-request', 'schedule-evaluation'] 
 export const BotCenterBotAction = z.enum(BOTCENTER_BOT_ACTIONS);
 export type BotCenterBotAction = z.infer<typeof BotCenterBotAction>;
 
+/**
+ * Why a WhatsApp recipient (tenant send or bot contact) is blocked. A recipient is eligible only when
+ * its phone belongs to a client of the tenant (`NOT_IN_PORTFOLIO`), who is `ACTIVE`
+ * (`CLIENT_INACTIVE`) and not `OVERDUE` (`CLIENT_OVERDUE`).
+ */
+export const WHATSAPP_BLOCK_REASONS = [
+  'NOT_IN_PORTFOLIO',
+  'CLIENT_INACTIVE',
+  'CLIENT_OVERDUE',
+] as const;
+export const WhatsappBlockReason = z.enum(WHATSAPP_BLOCK_REASONS);
+export type WhatsappBlockReason = z.infer<typeof WhatsappBlockReason>;
+
+/** Why a bot callback was acknowledged but not acted on. */
+export const BotCenterIgnoredReason = z.enum(['BOT_DISABLED', ...WHATSAPP_BLOCK_REASONS]);
+export type BotCenterIgnoredReason = z.infer<typeof BotCenterIgnoredReason>;
+
 export const BotCenterBotCallbackAckResponse = z.object({
   received: z.literal(true),
   action: BotCenterBotAction,
   conversationId: uuid,
   deduplicated: z.boolean(),
+  /** Present when the callback was acknowledged but ignored (bot disabled or contact blocked). */
+  ignored: BotCenterIgnoredReason.optional(),
 });
 export type BotCenterBotCallbackAckResponse = z.infer<typeof BotCenterBotCallbackAckResponse>;
+
+/**
+ * Body BotCenter POSTs to `/v1/webhooks/botcenter/eligibility` for the bot `external` condition.
+ * Same identity fields as the callback; `state`, `variables` and `message` are accepted but unused.
+ */
+export const BotCenterEligibilityRequest = BotCenterBotCallbackRequest.pick({
+  conversation_id: true,
+  instance_id: true,
+  external_ref: true,
+  contact: true,
+}).extend({
+  state: z.string().optional(),
+  variables: z.record(z.string(), z.string()).optional(),
+  message: z.unknown().optional(),
+});
+export type BotCenterEligibilityRequest = z.infer<typeof BotCenterEligibilityRequest>;
+
+/** Response read by the bot at JSON pointer `/eligible`. Fail closed: only `true` lets the bot answer. */
+export const BotCenterEligibilityResponse = z.object({
+  eligible: z.boolean(),
+  reason: z.enum(['BOT_DISABLED', ...WHATSAPP_BLOCK_REASONS]).nullable(),
+});
+export type BotCenterEligibilityResponse = z.infer<typeof BotCenterEligibilityResponse>;
 
 /** Which platform plans include WhatsApp BotCenter integration by default. */
 export const WhatsappByPlan = z.object({
@@ -277,6 +319,7 @@ export const TenantWhatsappStatus = z.object({
   externalRef: z.string(),
   instanceStatus: BotCenterInstanceStatus.nullable(),
   phoneMasked: z.string().nullable(),
+  /** The conversational state machine (bot) is active for this tenant. Toggled by `PUT /v1/whatsapp/bot`. */
   botPublished: z.boolean(),
   rateLimitPerMinute: z.number().int().min(1),
 });
@@ -308,6 +351,18 @@ export const PublishWhatsappBotResponse = z.object({
   published: z.boolean(),
 });
 export type PublishWhatsappBotResponse = z.infer<typeof PublishWhatsappBotResponse>;
+
+/** Body of `PUT /v1/whatsapp/bot`: activates (publishes) or deactivates the tenant bot. */
+export const SetWhatsappBotRequest = z.object({ enabled: z.boolean() });
+export type SetWhatsappBotRequest = z.infer<typeof SetWhatsappBotRequest>;
+
+/** Response of `PUT /v1/whatsapp/bot`. `published` mirrors the resulting `enabled`. */
+export const SetWhatsappBotResponse = z.object({
+  botId: z.string(),
+  instanceId: uuid,
+  enabled: z.boolean(),
+});
+export type SetWhatsappBotResponse = z.infer<typeof SetWhatsappBotResponse>;
 
 export const WhatsappMessageKind = z.enum([
   'WORKOUT_REMINDER',

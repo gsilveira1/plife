@@ -245,6 +245,7 @@ const connectWhatsappInstance = route(
   'contracts',
 );
 const publishWhatsappBot = route('whatsapp', 'POST', '/v1/whatsapp/bot/publish', 'contracts');
+const setWhatsappBot = route('whatsapp', 'PUT', '/v1/whatsapp/bot', 'contracts');
 const sendClientWhatsappMessage = route(
   'whatsapp',
   'POST',
@@ -572,6 +573,8 @@ export function createApi(http: HttpClient) {
         }),
       publishBot: () =>
         http.request('POST', publishWhatsappBot.fill(), { schema: c.PublishWhatsappBotResponse }),
+      setBot: (body: In<typeof c.SetWhatsappBotRequest>) =>
+        http.request('PUT', setWhatsappBot.fill(), { body, schema: c.SetWhatsappBotResponse }),
       sendClientMessage: (clientId: string, body: In<typeof c.SendClientWhatsappMessageRequest>) =>
         http.request('POST', sendClientWhatsappMessage.fill({ id: clientId }), {
           body,

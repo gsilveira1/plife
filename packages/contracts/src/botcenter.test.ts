@@ -3,6 +3,8 @@ import {
   AdminTenantWhatsappConfig,
   BotCenterBotCallbackAckResponse,
   BotCenterBotCallbackRequest,
+  BotCenterEligibilityRequest,
+  BotCenterEligibilityResponse,
   BotCenterWebhookAckResponse,
   BotCenterWebhookEvent,
   BotCenterWebhookSecret,
@@ -11,12 +13,17 @@ import {
   PublishWhatsappBotResponse,
   SendClientWhatsappMessageRequest,
   SendClientWhatsappMessageResponse,
+  SetWhatsappBotRequest,
+  SetWhatsappBotResponse,
   TenantWhatsappStatus,
   UpdateTenantWhatsappRequest,
   UpdateWhatsappPlatformConfigRequest,
+  WHATSAPP_BLOCK_REASONS,
+  WhatsappBlockReason,
   WhatsappByPlan,
   WhatsappPlatformConfig,
 } from './botcenter.js';
+import { ClientPaymentStatus } from './enums.js';
 import { ErrorCode } from './common.js';
 import { DEFAULT_WHATSAPP_BY_PLAN } from './enums.js';
 
@@ -30,9 +37,9 @@ describe('BotCenter contracts', () => {
       BotCenterWebhookSecret.safeParse('whsec_WTW66VU6wJyGiWIqF4dFxfIUjhOv_bPvDJNXbRhpW6M').success,
     ).toBe(true);
     expect(BotCenterWebhookSecret.safeParse('whsec_short').success).toBe(false);
-    expect(BotCenterWebhookSecret.safeParse('invalid_prefix_12345678901234567890123456789').success).toBe(
-      false,
-    );
+    expect(
+      BotCenterWebhookSecret.safeParse('invalid_prefix_12345678901234567890123456789').success,
+    ).toBe(false);
   });
 
   it('validates message.received webhook events', () => {
@@ -251,5 +258,70 @@ describe('BotCenter contracts', () => {
         text: 'Olá! Acesse seu treino: https://app.personallife.com.br/l/abc123',
       }).success,
     ).toBe(true);
+  });
+
+  it('validates the bot toggle request/response', () => {
+    expect(SetWhatsappBotRequest.safeParse({ enabled: false }).success).toBe(true);
+    expect(SetWhatsappBotRequest.safeParse({}).success).toBe(false);
+    expect(SetWhatsappBotRequest.safeParse({ enabled: 'yes' }).success).toBe(false);
+    expect(
+      SetWhatsappBotResponse.safeParse({
+        botId: `personallife-assistant-${SAMPLE_UUID}`,
+        instanceId: SAMPLE_INSTANCE_ID,
+        enabled: true,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('exposes the recipient block reasons and the client payment status', () => {
+    expect(WHATSAPP_BLOCK_REASONS).toEqual([
+      'NOT_IN_PORTFOLIO',
+      'CLIENT_INACTIVE',
+      'CLIENT_OVERDUE',
+    ]);
+    expect(WhatsappBlockReason.safeParse('CLIENT_OVERDUE').success).toBe(true);
+    expect(WhatsappBlockReason.safeParse('BOT_DISABLED').success).toBe(false);
+    expect(ClientPaymentStatus.options).toEqual(['CURRENT', 'OVERDUE']);
+  });
+
+  it('accepts the BotCenter eligibility call body and a fail-closed response', () => {
+    const body = BotCenterEligibilityRequest.parse({
+      conversation_id: SAMPLE_UUID,
+      instance_id: SAMPLE_INSTANCE_ID,
+      external_ref: `tenant_${SAMPLE_UUID}`,
+      contact: '5511987654321',
+      state: 'verificar_carteira',
+      variables: {},
+      message: { type: 'text', text: 'oi' },
+    });
+    expect(body.contact).toBe('5511987654321');
+    expect(BotCenterEligibilityRequest.safeParse({ ...body, contact: 'abc' }).success).toBe(false);
+
+    expect(BotCenterEligibilityResponse.safeParse({ eligible: true, reason: null }).success).toBe(
+      true,
+    );
+    expect(
+      BotCenterEligibilityResponse.safeParse({ eligible: false, reason: 'BOT_DISABLED' }).success,
+    ).toBe(true);
+    expect(
+      BotCenterEligibilityResponse.safeParse({ eligible: false, reason: 'NOPE' }).success,
+    ).toBe(false);
+  });
+
+  it('allows an ignored reason on the bot callback ack', () => {
+    const ack = {
+      received: true,
+      action: 'workout-request',
+      conversationId: SAMPLE_UUID,
+      deduplicated: false,
+    };
+    expect(BotCenterBotCallbackAckResponse.safeParse(ack).success).toBe(true);
+    expect(
+      BotCenterBotCallbackAckResponse.safeParse({ ...ack, ignored: 'CLIENT_OVERDUE' }).success,
+    ).toBe(true);
+    expect(
+      BotCenterBotCallbackAckResponse.safeParse({ ...ack, ignored: 'BOT_DISABLED' }).success,
+    ).toBe(true);
+    expect(BotCenterBotCallbackAckResponse.safeParse({ ...ack, ignored: 'X' }).success).toBe(false);
   });
 });

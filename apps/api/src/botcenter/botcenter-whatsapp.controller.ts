@@ -23,6 +23,7 @@ import type {
   ConnectWhatsappInstanceResponse,
   PublishWhatsappBotResponse,
   SendClientWhatsappMessageResponse,
+  SetWhatsappBotResponse,
   TenantWhatsappStatus,
   WhatsappPlatformConfig,
 } from '@personallife/contracts';
@@ -39,6 +40,8 @@ import {
   PublishWhatsappBotResponseDto,
   SendClientWhatsappMessageDto,
   SendClientWhatsappMessageResponseDto,
+  SetWhatsappBotDto,
+  SetWhatsappBotResponseDto,
   TenantWhatsappStatusDto,
   UpdateTenantWhatsappDto,
   UpdateWhatsappPlatformConfigDto,
@@ -156,6 +159,21 @@ export class BotCenterWhatsappController {
   @ApiOkResponse({ type: PublishWhatsappBotResponseDto })
   publishBot(@Req() request: RequestWithPrincipal): Promise<PublishWhatsappBotResponse> {
     return this.whatsapp.publishBot(userOf(request));
+  }
+
+  @RequirePermission('tenant:manage')
+  @Put('whatsapp/bot')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Activates or deactivates the PersonalLife conversational state machine for this tenant in BotCenter.',
+  })
+  @ApiOkResponse({ type: SetWhatsappBotResponseDto })
+  setBot(
+    @Req() request: RequestWithPrincipal,
+    @Body() body: SetWhatsappBotDto,
+  ): Promise<SetWhatsappBotResponse> {
+    return this.whatsapp.setBotEnabled(userOf(request), body.enabled);
   }
 
   @RequirePermission('client:write')

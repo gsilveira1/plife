@@ -3,17 +3,21 @@ import { hasPermission } from '@personallife/authz';
 import {
   BOTCENTER_INSTANCE_STATUSES,
   BotCenterPhoneNumber,
+  ClientPaymentStatus,
+  ClientStatus,
   DEFAULT_WHATSAPP_BY_PLAN,
   WhatsappPlatformConfig,
 } from '@personallife/contracts';
 import type {
   AdminTenantWhatsappConfig,
+  BotCenterEligibilityResponse,
   BotCenterInstanceStatus,
   ConnectWhatsappInstanceRequest,
   ConnectWhatsappInstanceResponse,
   PublishWhatsappBotResponse,
   SendClientWhatsappMessageRequest,
   SendClientWhatsappMessageResponse,
+  SetWhatsappBotResponse,
   TenantWhatsappStatus,
   UpdateTenantWhatsappRequest,
   UpdateWhatsappPlatformConfigRequest,
@@ -30,12 +34,16 @@ import {
   NotFoundError,
   ValidationError,
 } from '../common/errors/domain-error';
+import { maskPhone, normalizeBrazilPhone } from './botcenter-phone';
+import { ClientEligibilityPolicy, PortfolioClient } from './client-eligibility.policy';
 import { PrismaService } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import {
   BotCenterClientService,
   DEFAULT_BOTCENTER_RATE_LIMIT_PER_MINUTE,
 } from './botcenter-client.service';
+
+export { maskPhone, normalizeBrazilPhone } from './botcenter-phone';
 
 export const WHATSAPP_PLATFORM_CONFIG_KEY = 'whatsapp:config';
 export const DEFAULT_WHATSAPP_PRICE_CENTS = 4990;
@@ -49,6 +57,10 @@ export function tenantWhatsappConfigKey(tenantId: string): string {
 
 export function tenantExternalRef(tenantId: string): string {
   return `tenant_${tenantId}`;
+}
+
+export function tenantBotId(tenantId: string): string {
+  return `personallife-assistant-${tenantId.toLowerCase()}`;
 }
 
 export function defaultWhatsappPlatformConfig(): WhatsappPlatformConfigType {
@@ -105,20 +117,6 @@ function parseStoredTenantWhatsappState(raw: unknown): StoredTenantWhatsappState
   };
 }
 
-/**
- * Strips formatting characters from a stored Brazilian or international phone number and
- * normalizes 10- or 11-digit Brazilian numbers by prepending country code `55`.
- */
-export function normalizeBrazilPhone(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const digits = raw.replace(/\D+/g, '');
-  if (!digits) return null;
-  if ((digits.length === 10 || digits.length === 11) && !digits.startsWith('55')) {
-    return `55${digits}`;
-  }
-  return digits;
-}
-
 export function resolveWhatsappMessageText(
   kind: WhatsappMessageKind,
   clientName: string,
@@ -128,7 +126,9 @@ export function resolveWhatsappMessageText(
   const firstName = clientName.trim().split(/\s+/)[0] || clientName;
   switch (kind) {
     case 'WORKOUT_REMINDER':
-      return text ?? `Olá, ${firstName}! Seu treino atualizado já está disponível no PersonalLife 💪`;
+      return (
+        text ?? `Olá, ${firstName}! Seu treino atualizado já está disponível no PersonalLife 💪`
+      );
     case 'MAGIC_LINK':
       return (
         text ??
@@ -136,7 +136,8 @@ export function resolveWhatsappMessageText(
       );
     case 'EVALUATION_REMINDER':
       return (
-        text ?? `Olá, ${firstName}! Passando para lembrar da sua avaliação física no PersonalLife 📋`
+        text ??
+        `Olá, ${firstName}! Passando para lembrar da sua avaliação física no PersonalLife 📋`
       );
     case 'CUSTOM':
       if (!text) {
@@ -157,6 +158,7 @@ export class BotCenterWhatsappService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly botcenter: BotCenterClientService,
+    private readonly eligibilityPolicy: ClientEligibilityPolicy,
   ) {}
 
   async getPlatformConfig(): Promise<WhatsappPlatformConfigType> {
@@ -313,12 +315,7 @@ export class BotCenterWhatsappService {
   ): Promise<ConnectWhatsappInstanceResponse> {
     const tenantId = tenantOf(user);
     const status = await this.getTenantStatus(user);
-    if (!status.enabled) {
-      throw new ForbiddenError(
-        'WhatsApp BotCenter integration is not enabled for this tenant plan',
-        'WHATSAPP_FEATURE_DISABLED',
-      );
-    }
+    this.assertAddOnEnabled(status);
 
     const method = input.method ?? 'qrcode';
     const ensured = await this.botcenter.ensureInstance(status.externalRef);
@@ -351,40 +348,46 @@ export class BotCenterWhatsappService {
   }
 
   async publishBot(user: UserPrincipal): Promise<PublishWhatsappBotResponse> {
+    const result = await this.setBotEnabled(user, true, 'whatsapp.bot.publish');
+    return {
+      botId: result.botId,
+      instanceId: result.instanceId,
+      published: true,
+    };
+  }
+
+  async setBotEnabled(
+    user: UserPrincipal,
+    enabled: boolean,
+    auditAction: 'whatsapp.bot.enable' | 'whatsapp.bot.disable' | 'whatsapp.bot.publish' = enabled
+      ? 'whatsapp.bot.enable'
+      : 'whatsapp.bot.disable',
+  ): Promise<SetWhatsappBotResponse> {
     const tenantId = tenantOf(user);
     const status = await this.getTenantStatus(user);
-    if (!status.enabled) {
-      throw new ForbiddenError(
-        'WhatsApp BotCenter integration is not enabled for this tenant plan',
-        'WHATSAPP_FEATURE_DISABLED',
-      );
-    }
-    if (!status.instanceId) {
-      throw new ConflictError(
-        'WhatsApp instance has not been provisioned or connected yet',
-        'WHATSAPP_INSTANCE_NOT_READY',
-      );
-    }
+    this.assertAddOnEnabled(status);
+    const instanceId = this.assertInstanceReady(status);
 
-    const published = await this.botcenter.publishPersonalLifeBot(status.instanceId);
+    const botId = tenantBotId(tenantId);
+    await this.botcenter.publishPersonalLifeBot(instanceId, { botId, enabled });
 
     await this.writeTenantState(tenantId, {
-      botPublished: true,
+      botPublished: enabled,
     });
 
     await this.audit.record({
       tenantId,
       actorType: 'USER',
       actorId: user.userId,
-      action: 'whatsapp.bot.publish',
-      targetId: status.instanceId,
-      reason: published.botId,
+      action: auditAction,
+      targetId: instanceId,
+      reason: botId,
     });
 
     return {
-      botId: published.botId,
-      instanceId: status.instanceId,
-      published: true,
+      botId,
+      instanceId,
+      enabled,
     };
   }
 
@@ -396,60 +399,54 @@ export class BotCenterWhatsappService {
   ): Promise<SendClientWhatsappMessageResponse> {
     const tenantId = tenantOf(user);
     const status = await this.getTenantStatus(user);
-    if (!status.enabled) {
-      throw new ForbiddenError(
-        'WhatsApp BotCenter integration is not enabled for this tenant plan',
-        'WHATSAPP_FEATURE_DISABLED',
-      );
-    }
-    if (!status.instanceId) {
-      throw new ConflictError(
-        'WhatsApp instance has not been provisioned or connected yet',
-        'WHATSAPP_INSTANCE_NOT_READY',
-      );
-    }
-    if (!this.botcenter.isConfigured()) {
-      throw new DomainError(
-        'WHATSAPP_UNAVAILABLE',
-        503,
-        'BotCenter WhatsApp integration is not configured in this environment',
-      );
-    }
+    this.assertAddOnEnabled(status);
+    const instanceId = this.assertInstanceReady(status);
+    this.assertBotcenterConfigured();
 
-    const db = this.prisma.forTenant(tenantId);
-    const client = await db.client.findFirst({
-      where: { id: clientId, deletedAt: null },
-      select: { id: true, name: true, phone: true, trainerId: true },
+    const client = await this.loadVisibleClient(user, tenantId, clientId);
+    const to = this.resolveRecipientPhone(client.phone, input.phone);
+
+    const portfolioClients = await this.findPortfolioClientsByPhone(tenantId, to);
+    const checkedClientsMap = new Map<string, PortfolioClient>();
+    for (const c of portfolioClients) {
+      checkedClientsMap.set(c.id, c);
+    }
+    checkedClientsMap.set(client.id, {
+      id: client.id,
+      status: client.status,
+      paymentStatus: client.paymentStatus,
     });
-    if (!client) {
-      throw new NotFoundError('Client not found');
-    }
-    if (
-      !hasPermission(user.permissions, 'client:read:tenant') &&
-      client.trainerId !== user.userId
-    ) {
-      throw new NotFoundError('Client not found');
-    }
-
-    const candidatePhone = input.phone ?? normalizeBrazilPhone(client.phone);
-    const parsedPhone = BotCenterPhoneNumber.safeParse(candidatePhone);
-    if (!parsedPhone.success) {
+    const decision = this.eligibilityPolicy.evaluate(Array.from(checkedClientsMap.values()));
+    if (!decision.eligible) {
+      this.logger.warn(
+        {
+          tenantId,
+          clientId: client.id,
+          to: maskPhone(to),
+          reason: decision.reason,
+        },
+        'whatsapp client message send blocked by recipient eligibility policy',
+      );
+      await this.audit.record({
+        tenantId,
+        actorType: 'USER',
+        actorId: user.userId,
+        action: 'whatsapp.message.blocked',
+        targetId: client.id,
+        reason: decision.reason,
+      });
       throw new DomainError(
-        'WHATSAPP_CLIENT_PHONE_INVALID',
+        'WHATSAPP_RECIPIENT_BLOCKED',
         422,
-        'Client does not have a valid WhatsApp phone number in E.164 format',
+        'Recipient is not eligible to receive WhatsApp messages',
+        { reason: decision.reason },
       );
     }
 
     const kind: WhatsappMessageKind = input.kind ?? 'CUSTOM';
     const text = resolveWhatsappMessageText(kind, client.name, input.text, input.url);
 
-    const sent = await this.botcenter.sendTextMessage({
-      instanceId: status.instanceId,
-      to: parsedPhone.data,
-      text,
-      idempotencyKey,
-    });
+    const sent = await this.botcenter.sendTextMessage({ instanceId, to, text, idempotencyKey });
 
     await this.audit.record({
       tenantId,
@@ -460,14 +457,7 @@ export class BotCenterWhatsappService {
       reason: kind,
     });
 
-    return {
-      messageId: sent.messageId,
-      status: sent.status,
-      to: parsedPhone.data,
-      clientId: client.id,
-      kind,
-      text,
-    };
+    return { messageId: sent.messageId, status: sent.status, to, clientId: client.id, kind, text };
   }
 
   /**
@@ -507,6 +497,147 @@ export class BotCenterWhatsappService {
 
   getCachedTenantState(tenantId: string): StoredTenantWhatsappState | undefined {
     return this.stateCache.get(tenantId);
+  }
+
+  /** 403 when the WhatsApp add-on is not part of the tenant plan/override. */
+  private assertAddOnEnabled(status: TenantWhatsappStatus): void {
+    if (!status.enabled) {
+      throw new ForbiddenError(
+        'WhatsApp BotCenter integration is not enabled for this tenant plan',
+        'WHATSAPP_FEATURE_DISABLED',
+      );
+    }
+  }
+
+  /** 409 when the tenant has no BotCenter instance yet; returns the instance id otherwise. */
+  private assertInstanceReady(status: TenantWhatsappStatus): string {
+    if (!status.instanceId) {
+      throw new ConflictError(
+        'WhatsApp instance has not been provisioned or connected yet',
+        'WHATSAPP_INSTANCE_NOT_READY',
+      );
+    }
+    return status.instanceId;
+  }
+
+  /** 503 when BotCenter credentials are missing in this environment. */
+  private assertBotcenterConfigured(): void {
+    if (!this.botcenter.isConfigured()) {
+      throw new DomainError(
+        'WHATSAPP_UNAVAILABLE',
+        503,
+        'BotCenter WhatsApp integration is not configured in this environment',
+      );
+    }
+  }
+
+  /** Loads a non-deleted client the principal may see (tenant-wide read or own client), else 404. */
+  private async loadVisibleClient(user: UserPrincipal, tenantId: string, clientId: string) {
+    const db = this.prisma.forTenant(tenantId);
+    const client = await db.client.findFirst({
+      where: { id: clientId, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        trainerId: true,
+        status: true,
+        paymentStatus: true,
+      },
+    });
+    if (!client) {
+      throw new NotFoundError('Client not found');
+    }
+    if (
+      !hasPermission(user.permissions, 'client:read:tenant') &&
+      client.trainerId !== user.userId
+    ) {
+      throw new NotFoundError('Client not found');
+    }
+    return client;
+  }
+
+  /** Finds all non-deleted clients of the tenant that match the normalized phone. */
+  async findPortfolioClientsByPhone(
+    tenantId: string,
+    normalizedPhone: string,
+  ): Promise<PortfolioClient[]> {
+    const db = this.prisma.forTenant(tenantId);
+    let rows: Array<{
+      id: string;
+      status: ClientStatus;
+      paymentStatus: ClientPaymentStatus;
+      phone: string | null;
+    }> = [];
+    if (typeof db?.client?.findMany === 'function') {
+      rows = await db.client.findMany({
+        where: { deletedAt: null },
+        select: { id: true, status: true, paymentStatus: true, phone: true },
+      });
+    } else if (typeof db?.client?.findFirst === 'function') {
+      const single = await db.client.findFirst({
+        where: { deletedAt: null },
+        select: { id: true, status: true, paymentStatus: true, phone: true },
+      });
+      if (single) {
+        rows = [single];
+      }
+    }
+    return rows.filter((r) => normalizeBrazilPhone(r.phone) === normalizedPhone);
+  }
+
+  /**
+   * Evaluates BotCenter recipient eligibility for the bot state machine. Fail closed: returns
+   * `eligible: false` on unknown tenant, disabled add-on, disabled bot, or blocked recipient.
+   */
+  async checkEligibility(
+    externalRef: string,
+    contact: string,
+  ): Promise<BotCenterEligibilityResponse> {
+    const match = EXTERNAL_REF_TENANT_REGEX.exec(externalRef);
+    if (!match?.[1]) {
+      return { eligible: false, reason: 'BOT_DISABLED' };
+    }
+    const tenantId = match[1];
+    const tenant = await this.findTenantById(tenantId);
+    if (!tenant) {
+      return { eligible: false, reason: 'BOT_DISABLED' };
+    }
+
+    const [platformConfig, state] = await Promise.all([
+      this.getPlatformConfig(),
+      this.readTenantState(tenantId),
+    ]);
+    const planIncluded = platformConfig.whatsappByPlan[tenant.plan];
+    const enabled = state.override !== null ? state.override : planIncluded;
+    if (!enabled || !state.botPublished) {
+      return { eligible: false, reason: 'BOT_DISABLED' };
+    }
+
+    const normalizedContact = normalizeBrazilPhone(contact);
+    if (!normalizedContact) {
+      return { eligible: false, reason: 'NOT_IN_PORTFOLIO' };
+    }
+
+    const portfolioClients = await this.findPortfolioClientsByPhone(tenantId, normalizedContact);
+    const decision = this.eligibilityPolicy.evaluate(portfolioClients);
+    if (!decision.eligible) {
+      return { eligible: false, reason: decision.reason };
+    }
+    return { eligible: true, reason: null };
+  }
+
+  /** Destination in E.164: the explicit override, else the normalized client phone; 422 if invalid. */
+  private resolveRecipientPhone(clientPhone: string | null, override?: string): string {
+    const parsed = BotCenterPhoneNumber.safeParse(override ?? normalizeBrazilPhone(clientPhone));
+    if (!parsed.success) {
+      throw new DomainError(
+        'WHATSAPP_CLIENT_PHONE_INVALID',
+        422,
+        'Client does not have a valid WhatsApp phone number in E.164 format',
+      );
+    }
+    return parsed.data;
   }
 
   private async findTenantById(tenantId: string) {

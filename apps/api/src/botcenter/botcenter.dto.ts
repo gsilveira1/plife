@@ -2,6 +2,8 @@ import {
   AdminTenantWhatsappConfig,
   BotCenterBotCallbackAckResponse,
   BotCenterBotCallbackRequest,
+  BotCenterEligibilityRequest,
+  BotCenterEligibilityResponse,
   BotCenterWebhookAckResponse,
   BotCenterWebhookEventEnvelope,
   ConnectWhatsappInstanceRequest,
@@ -9,6 +11,8 @@ import {
   PublishWhatsappBotResponse,
   SendClientWhatsappMessageRequest,
   SendClientWhatsappMessageResponse,
+  SetWhatsappBotRequest,
+  SetWhatsappBotResponse,
   TenantWhatsappStatus,
   UpdateTenantWhatsappRequest,
   UpdateWhatsappPlatformConfigRequest,
@@ -20,6 +24,8 @@ export class BotCenterWebhookEventDto extends createZodDto(BotCenterWebhookEvent
 export class BotCenterWebhookAckDto extends createZodDto(BotCenterWebhookAckResponse) {}
 export class BotCenterBotCallbackDto extends createZodDto(BotCenterBotCallbackRequest) {}
 export class BotCenterBotCallbackAckDto extends createZodDto(BotCenterBotCallbackAckResponse) {}
+export class BotCenterEligibilityDto extends createZodDto(BotCenterEligibilityRequest) {}
+export class BotCenterEligibilityResponseDto extends createZodDto(BotCenterEligibilityResponse) {}
 
 export class WhatsappPlatformConfigDto extends createZodDto(WhatsappPlatformConfig) {}
 export class UpdateWhatsappPlatformConfigDto extends createZodDto(
@@ -33,6 +39,8 @@ export class ConnectWhatsappInstanceResponseDto extends createZodDto(
   ConnectWhatsappInstanceResponse,
 ) {}
 export class PublishWhatsappBotResponseDto extends createZodDto(PublishWhatsappBotResponse) {}
+export class SetWhatsappBotDto extends createZodDto(SetWhatsappBotRequest) {}
+export class SetWhatsappBotResponseDto extends createZodDto(SetWhatsappBotResponse) {}
 export class SendClientWhatsappMessageDto extends createZodDto(SendClientWhatsappMessageRequest) {}
 export class SendClientWhatsappMessageResponseDto extends createZodDto(
   SendClientWhatsappMessageResponse,

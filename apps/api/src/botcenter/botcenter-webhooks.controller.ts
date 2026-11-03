@@ -7,6 +7,7 @@ import {
 } from '@personallife/contracts';
 import type {
   BotCenterBotCallbackAckResponse,
+  BotCenterEligibilityResponse,
   BotCenterWebhookAckResponse,
   BotCenterWebhookEvent,
 } from '@personallife/contracts';
@@ -15,6 +16,8 @@ import { Public } from '../common/decorators/public.decorator';
 import {
   BotCenterBotCallbackAckDto,
   BotCenterBotCallbackDto,
+  BotCenterEligibilityDto,
+  BotCenterEligibilityResponseDto,
   BotCenterWebhookAckDto,
   BotCenterWebhookEventDto,
 } from './botcenter.dto';
@@ -59,7 +62,7 @@ export class BotCenterWebhooksController {
   receiveEvent(
     @Req() request: RequestWithRawBody,
     @Body() body: BotCenterWebhookEventDto,
-  ): BotCenterWebhookAckResponse {
+  ): Promise<BotCenterWebhookAckResponse> {
     return this.webhooks.handleWebhookEvent(
       resolveRawBody(request, body),
       extractSignatureHeaders(request),
@@ -79,7 +82,7 @@ export class BotCenterWebhooksController {
   receiveWorkoutRequest(
     @Req() request: RequestWithRawBody,
     @Body() body: BotCenterBotCallbackDto,
-  ): BotCenterBotCallbackAckResponse {
+  ): Promise<BotCenterBotCallbackAckResponse> {
     return this.webhooks.handleBotCallback(
       'workout-request',
       resolveRawBody(request, body),
@@ -100,9 +103,29 @@ export class BotCenterWebhooksController {
   receiveScheduleEvaluation(
     @Req() request: RequestWithRawBody,
     @Body() body: BotCenterBotCallbackDto,
-  ): BotCenterBotCallbackAckResponse {
+  ): Promise<BotCenterBotCallbackAckResponse> {
     return this.webhooks.handleBotCallback(
       'schedule-evaluation',
+      resolveRawBody(request, body),
+      extractSignatureHeaders(request),
+      body,
+    );
+  }
+
+  @Public()
+  @Post('eligibility')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Evaluate BotCenter contact eligibility for the bot state machine',
+    description:
+      'Verifies the HMAC-SHA256 signature with `BOTCENTER_BOT_SIGNING_SECRET` and checks whether the contact belongs to an active, non-overdue client of the tenant.',
+  })
+  @ApiResponse({ status: 200, type: BotCenterEligibilityResponseDto })
+  receiveEligibility(
+    @Req() request: RequestWithRawBody,
+    @Body() body: BotCenterEligibilityDto,
+  ): Promise<BotCenterEligibilityResponse> {
+    return this.webhooks.handleEligibility(
       resolveRawBody(request, body),
       extractSignatureHeaders(request),
       body,

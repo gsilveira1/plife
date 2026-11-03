@@ -3,6 +3,9 @@ import type {
   BotCenterBotAction,
   BotCenterBotCallbackAckResponse,
   BotCenterBotCallbackRequest,
+  BotCenterEligibilityRequest,
+  BotCenterEligibilityResponse,
+  BotCenterIgnoredReason,
   BotCenterWebhookAckResponse,
   BotCenterWebhookEvent,
 } from '@personallife/contracts';
@@ -10,6 +13,7 @@ import { UnauthenticatedError } from '../common/errors/domain-error';
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { getLogger } from '../telemetry/logger';
+import { maskPhone } from './botcenter-phone';
 import { verifyBotCenterWebhookDetailed } from './botcenter-signature';
 import { BotCenterWhatsappService } from './botcenter-whatsapp.service';
 
@@ -54,12 +58,12 @@ export class BotCenterWebhooksService {
    * Verifies the HMAC-SHA256 signature using `BOTCENTER_WEBHOOK_SECRET` and processes an incoming
    * BotCenter event (`message.received`, `message.status`, `conversation.transitioned`, `instance.status`).
    */
-  handleWebhookEvent(
+  async handleWebhookEvent(
     rawBody: string | Buffer | undefined,
     headers: SignatureHeaders,
     event: BotCenterWebhookEvent,
     nowMs = Date.now(),
-  ): BotCenterWebhookAckResponse {
+  ): Promise<BotCenterWebhookAckResponse> {
     const secret = this.config.BOTCENTER_WEBHOOK_SECRET;
     this.assertValidSignature(
       rawBody,
@@ -93,6 +97,24 @@ export class BotCenterWebhooksService {
 
     switch (event.type) {
       case 'message.received': {
+        if (this.whatsapp) {
+          const eligibility = await this.whatsapp.checkEligibility(
+            event.data.external_ref,
+            event.data.from,
+          );
+          if (!eligibility.eligible) {
+            this.logger.warn(
+              {
+                eventId: event.id,
+                instanceId: event.data.instance_id,
+                externalRef: event.data.external_ref,
+                from: maskPhone(event.data.from),
+                ignored: eligibility.reason,
+              },
+              'botcenter inbound message ignored due to bot disabled or contact not eligible',
+            );
+          }
+        }
         this.logger.info(
           {
             eventId: event.id,
@@ -201,13 +223,13 @@ export class BotCenterWebhooksService {
    * Verifies the HMAC-SHA256 signature using `BOTCENTER_BOT_SIGNING_SECRET` (or `BOTCENTER_WEBHOOK_SECRET` fallback)
    * and processes a BotCenter `call_webhook` bot action (`workout-request` or `schedule-evaluation`).
    */
-  handleBotCallback(
+  async handleBotCallback(
     action: BotCenterBotAction,
     rawBody: string | Buffer | undefined,
     headers: SignatureHeaders,
     payload: BotCenterBotCallbackRequest,
     nowMs = Date.now(),
-  ): BotCenterBotCallbackAckResponse {
+  ): Promise<BotCenterBotCallbackAckResponse> {
     const secret = this.config.BOTCENTER_BOT_SIGNING_SECRET ?? this.config.BOTCENTER_WEBHOOK_SECRET;
     this.assertValidSignature(
       rawBody,
@@ -245,6 +267,36 @@ export class BotCenterWebhooksService {
       payload,
     });
 
+    if (this.whatsapp) {
+      const eligibility = await this.whatsapp.checkEligibility(
+        payload.external_ref,
+        payload.contact,
+      );
+      if (!eligibility.eligible) {
+        const ignored: BotCenterIgnoredReason =
+          (eligibility.reason as BotCenterIgnoredReason) ?? 'BOT_DISABLED';
+        this.logger.warn(
+          {
+            action,
+            webhookId: headers.webhookId,
+            conversationId: payload.conversation_id,
+            instanceId: payload.instance_id,
+            externalRef: payload.external_ref,
+            contact: maskPhone(payload.contact),
+            ignored,
+          },
+          'botcenter bot callback ignored due to bot disabled or contact not eligible',
+        );
+        return {
+          received: true,
+          action,
+          conversationId: payload.conversation_id,
+          deduplicated: false,
+          ignored,
+        };
+      }
+    }
+
     this.logger.info(
       {
         action,
@@ -266,6 +318,32 @@ export class BotCenterWebhooksService {
       conversationId: payload.conversation_id,
       deduplicated: false,
     };
+  }
+
+  /**
+   * Verifies the HMAC-SHA256 signature using `BOTCENTER_BOT_SIGNING_SECRET` (or `BOTCENTER_WEBHOOK_SECRET` fallback)
+   * and evaluates whether the contact is eligible to converse with the tenant bot.
+   */
+  async handleEligibility(
+    rawBody: string | Buffer | undefined,
+    headers: SignatureHeaders,
+    payload: BotCenterEligibilityRequest,
+    nowMs = Date.now(),
+  ): Promise<BotCenterEligibilityResponse> {
+    const secret = this.config.BOTCENTER_BOT_SIGNING_SECRET ?? this.config.BOTCENTER_WEBHOOK_SECRET;
+    this.assertValidSignature(
+      rawBody,
+      headers,
+      secret,
+      Math.floor(nowMs / 1000),
+      '/webhooks/botcenter/eligibility',
+    );
+
+    if (!this.whatsapp) {
+      return { eligible: false, reason: 'BOT_DISABLED' };
+    }
+
+    return this.whatsapp.checkEligibility(payload.external_ref, payload.contact);
   }
 
   getRecentEvents(): readonly RecordedBotCenterEvent[] {

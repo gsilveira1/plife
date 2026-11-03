@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CursorQuery, isoDate, isoDateTime, page, uuid, Versioned } from './common.js';
-import { ClientModality, ClientStatus, Entitlement, Sex } from './enums.js';
+import { ClientModality, ClientPaymentStatus, ClientStatus, Entitlement, Sex } from './enums.js';
 import { ClientServicePlan } from './service-plans.js';
 
 /** Six-digit PIN of the client (RN14). */
@@ -33,6 +33,7 @@ export const UpdateClientRequest = z
     sex: Sex.nullable().optional(),
     goal: z.string().trim().max(500).nullable().optional(),
     status: ClientStatus.optional(),
+    paymentStatus: ClientPaymentStatus.optional(),
     trainerId: uuid.optional(),
   })
   .extend(Versioned.shape);
@@ -54,6 +55,7 @@ export const Client = z.object({
   sex: Sex.nullable(),
   goal: z.string().nullable(),
   status: ClientStatus,
+  paymentStatus: ClientPaymentStatus,
   modality: ClientModality,
   hasPin: z.boolean(),
   pinLockedUntil: isoDateTime.nullable(),
@@ -75,6 +77,7 @@ export const ClientSummary = Client.pick({
   id: true,
   name: true,
   status: true,
+  paymentStatus: true,
   modality: true,
   trainerId: true,
   hasPin: true,

@@ -11,6 +11,13 @@ export type RoleScope = z.infer<typeof RoleScope>;
 export const ClientStatus = z.enum(['ACTIVE', 'INACTIVE']);
 export type ClientStatus = z.infer<typeof ClientStatus>;
 
+/**
+ * Payment standing of a client (set by the tenant). `OVERDUE` clients (inadimplentes) never receive
+ * WhatsApp messages (tenant sends or BotCenter bot). Keep identical to the Prisma enum.
+ */
+export const ClientPaymentStatus = z.enum(['CURRENT', 'OVERDUE']);
+export type ClientPaymentStatus = z.infer<typeof ClientPaymentStatus>;
+
 export const SheetStatus = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
 export type SheetStatus = z.infer<typeof SheetStatus>;
 

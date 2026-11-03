@@ -37,6 +37,12 @@ enum ClientStatus {
   INACTIVE
 }
 
+/// Payment standing of a client, set by the tenant. OVERDUE clients never receive WhatsApp messages.
+enum ClientPaymentStatus {
+  CURRENT
+  OVERDUE
+}
+
 enum SheetStatus {
   DRAFT
   ACTIVE
@@ -407,6 +413,8 @@ model Client {
   sex                  Sex?
   goal                 String?
   status               ClientStatus   @default(ACTIVE)
+  /// Payment standing (inadimplência), edited by the tenant; OVERDUE blocks WhatsApp (BotCenter) delivery.
+  paymentStatus        ClientPaymentStatus @default(CURRENT)
   /// argon2id hash of the six-digit PIN (RN14).
   pinHash              String?
   pinFailedAttempts    Int            @default(0)

@@ -4,6 +4,7 @@ import {
   ExerciseMedia,
   ExerciseMediaListResponse,
   LinkSheetResponse,
+  SetWhatsappBotResponse,
   Sheet,
   TenantStorageUsage,
   TokenResponse,
@@ -116,6 +117,18 @@ describe('createApi', () => {
     expect(
       request.mock.calls.map((call: unknown[]) => `${String(call[0])} ${String(call[1])}`),
     ).toEqual(['PATCH /v1/service-plans/p1', 'POST /v1/admin/jobs/auth.mail/j1/retry']);
+  });
+
+  it('whatsapp.setBot sends PUT /v1/whatsapp/bot with the enabled flag and validates the response', async () => {
+    const { http, request } = fakeHttp();
+    await createApi(http).whatsapp.setBot({ enabled: false });
+    expect(request).toHaveBeenCalledWith('PUT', '/v1/whatsapp/bot', {
+      body: { enabled: false },
+      schema: SetWhatsappBotResponse,
+    });
+    expect(ENDPOINT_CATALOGUE.map((e) => `${e.method} ${e.path}`)).toContain(
+      'PUT /v1/whatsapp/bot',
+    );
   });
 
   it('auth.login posts the credentials and validates with LoginResponse', async () => {

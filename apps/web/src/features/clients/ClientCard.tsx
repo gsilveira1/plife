@@ -35,6 +35,14 @@ export function ClientCard({ client, href, onOpen }: ClientCardProps) {
                 {statusLabel(client.status)}
               </span>
             )}
+            {client.paymentStatus === 'OVERDUE' && (
+              <span
+                className="rounded-card bg-danger-soft px-2 py-0.5 font-medium text-danger-soft-fg"
+                title={t('clients.paymentStatusOverdueHint')}
+              >
+                {t('clients.paymentStatus_OVERDUE')}
+              </span>
+            )}
             {!client.hasPin && (
               <span
                 className="rounded-card bg-warning px-2 py-0.5 font-medium text-warning-fg"

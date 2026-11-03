@@ -123,7 +123,33 @@ describe('ClientForm', () => {
       birthDate: '1990-05-20',
       sex: 'FEMALE',
       goal: null,
+      paymentStatus: 'CURRENT',
       version: 4,
     });
+  });
+
+  it('updates the paymentStatus when changed to OVERDUE', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    renderWithQuery(
+      setup.container,
+      <ClientForm
+        mode="edit"
+        telemetry={setup.container.telemetry}
+        client={sampleClient({ paymentStatus: 'CURRENT', version: 2 })}
+        onSubmit={onSubmit}
+        onCancel={() => undefined}
+      />,
+    );
+    const select = screen.getByLabelText('Situação financeira');
+    expect(select).toHaveValue('CURRENT');
+    await userEvent.selectOptions(select, 'OVERDUE');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paymentStatus: 'OVERDUE',
+        version: 2,
+      }),
+    );
   });
 });

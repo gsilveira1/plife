@@ -12,6 +12,10 @@ export const clients = {
     filterAllModality: 'Todas',
     statusACTIVE: 'Ativo',
     statusINACTIVE: 'Inativo',
+    paymentStatus_CURRENT: 'Em dia',
+    paymentStatus_OVERDUE: 'Inadimplente',
+    paymentStatusOverdueHint:
+      'Cliente com pagamento pendente. Envios de WhatsApp e interações com o assistente ficam bloqueados.',
     modalityPRESENCIAL: 'Presencial',
     modalityCONSULTORIA: 'Consultoria',
     modalityHIBRIDO: 'Híbrido',
@@ -46,6 +50,9 @@ export const clients = {
       sexFEMALE: 'Feminino',
       sexUnset: 'Não informado',
       goal: 'Objetivo',
+      paymentStatus: 'Situação financeira',
+      paymentStatusHint:
+        'Clientes inadimplentes ficam com envios de WhatsApp e interações do assistente bloqueados.',
       modality: 'Modalidade',
       modalityHint: 'Como você acompanha os treinos deste cliente.',
       pin: 'PIN inicial (6 dígitos)',
@@ -92,6 +99,7 @@ export const clients = {
       sex: 'Sexo',
       goal: 'Objetivo',
       status: 'Situação',
+      paymentStatus: 'Situação financeira',
       createdAt: 'Cadastrado em',
       consentAt: 'Consentimento LGPD',
       noConsent: 'Ainda não aceito',

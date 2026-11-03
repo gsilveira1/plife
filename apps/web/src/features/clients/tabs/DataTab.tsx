@@ -3,7 +3,13 @@ import { Button } from '../../../components/Button.tsx';
 import { t, tError } from '../../../i18n/index.ts';
 import type { Container } from '../../../services/container.ts';
 import { isHttpError } from '../../../services/http.ts';
-import { formatDate, formatDateTime, sexLabel, statusLabel } from '../labels.ts';
+import {
+  formatDate,
+  formatDateTime,
+  paymentStatusLabel,
+  sexLabel,
+  statusLabel,
+} from '../labels.ts';
 import { PlanLimitNotice } from '../PlanLimitNotice.tsx';
 import { useUpdateClient } from '../queries.ts';
 
@@ -46,6 +52,10 @@ export function DataTab({ container, client, onEdit }: DataTabProps) {
     <div className="flex flex-col gap-4">
       <dl className="grid gap-x-6 sm:grid-cols-2">
         <Row label={t('clients.data.status')} value={statusLabel(client.status)} />
+        <Row
+          label={t('clients.data.paymentStatus')}
+          value={paymentStatusLabel(client.paymentStatus)}
+        />
         <Row
           label={t('clients.data.phone')}
           value={client.phone ?? t('clients.data.notInformed')}

@@ -3,10 +3,12 @@ import { Button } from '../../../components/Button.tsx';
 import { Modal } from '../../../components/Modal.tsx';
 import { t } from '../../../i18n/index.ts';
 import type { Container } from '../../../services/container.ts';
+import { SendViaBotCenter } from '../../whatsapp/SendViaBotCenter.tsx';
 
 export interface RequestLinkModalProps {
   container: Container;
   url: string | null;
+  clientId?: string;
   onClose: () => void;
 }
 
@@ -15,7 +17,7 @@ export function whatsAppShareUrl(url: string): string {
 }
 
 /** Shows the anamnesis link once (RN13): copy and WhatsApp share. */
-export function RequestLinkModal({ container, url, onClose }: RequestLinkModalProps) {
+export function RequestLinkModal({ container, url, clientId, onClose }: RequestLinkModalProps) {
   const [copied, setCopied] = useState<'idle' | 'ok' | 'failed'>('idle');
 
   async function copy() {
@@ -66,6 +68,15 @@ export function RequestLinkModal({ container, url, onClose }: RequestLinkModalPr
           >
             {t('anamnesis.linkShareWhatsApp')}
           </a>
+        )}
+        {url && clientId && (
+          <SendViaBotCenter
+            container={container}
+            clientId={clientId}
+            kind="MAGIC_LINK"
+            url={url}
+            blockButton
+          />
         )}
       </div>
     </Modal>

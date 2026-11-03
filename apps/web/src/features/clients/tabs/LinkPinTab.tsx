@@ -1,12 +1,11 @@
-import type { Client, WhatsappMessageKind } from '@personallife/contracts';
+import type { Client } from '@personallife/contracts';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../../components/Button.tsx';
 import { PinInput } from '../../../components/PinInput.tsx';
 import { t, tError } from '../../../i18n/index.ts';
 import type { Container } from '../../../services/container.ts';
 import { isHttpError } from '../../../services/http.ts';
-import { Select, TextArea } from '../../admin/fields.tsx';
-import { useSendClientWhatsappMessage } from '../../whatsapp/api.ts';
+import { SendViaBotCenter } from '../../whatsapp/SendViaBotCenter.tsx';
 import { formatDateTime } from '../labels.ts';
 import { useCreateLink, useSetPin } from '../queries.ts';
 import { useFormSubmit } from '../useFormSubmit.ts';
@@ -29,41 +28,11 @@ export function LinkPinTab({ container, client, now = () => Date.now() }: LinkPi
   const hydrated = useHydrated();
   const createLink = useCreateLink(container, client.id);
   const setPin = useSetPin(container, client.id);
-  const sendWhatsapp = useSendClientWhatsappMessage(container, client.id);
   const pinSubmit = useFormSubmit(container.telemetry, 'LinkPinTab');
   const [url, setUrl] = useState<string | null>(null);
   const [pin, setPinValue] = useState('');
-  const [messageKind, setMessageKind] = useState<WhatsappMessageKind>('WORKOUT_REMINDER');
-  const [customText, setCustomText] = useState('');
   const toast = (message: string, kind: 'success' | 'error' = 'success') =>
     container.uiStore.getState().pushToast(message, kind);
-
-  const kindOptions = [
-    { value: 'WORKOUT_REMINDER', label: t('clients.link.botcenterKindWORKOUT_REMINDER') },
-    { value: 'MAGIC_LINK', label: t('clients.link.botcenterKindMAGIC_LINK') },
-    { value: 'EVALUATION_REMINDER', label: t('clients.link.botcenterKindEVALUATION_REMINDER') },
-    { value: 'CUSTOM', label: t('clients.link.botcenterKindCUSTOM') },
-  ];
-
-  async function handleSendBotCenter(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = customText.trim();
-    if (messageKind === 'CUSTOM' && !trimmed) {
-      toast(t('clients.link.botcenterTextRequired'), 'error');
-      return;
-    }
-    try {
-      await sendWhatsapp.mutateAsync({
-        kind: messageKind,
-        text: trimmed || undefined,
-        url: url ?? undefined,
-      });
-      setCustomText('');
-      toast(t('clients.link.botcenterSent'), 'success');
-    } catch (error) {
-      toast(isHttpError(error) ? tError(error.code) : t('common.unknownError'), 'error');
-    }
-  }
 
   async function generate() {
     try {
@@ -204,38 +173,13 @@ export function LinkPinTab({ container, client, now = () => Date.now() }: LinkPi
         </form>
       </section>
 
-      <section aria-labelledby="whatsapp-botcenter-title" className="flex flex-col gap-3">
-        <h2 id="whatsapp-botcenter-title" className="text-lg font-semibold text-text">
-          {t('clients.link.botcenterTitle')}
-        </h2>
-        <p className="text-sm text-text-muted">{t('clients.link.botcenterSubtitle')}</p>
-        <form onSubmit={handleSendBotCenter} noValidate className="flex max-w-md flex-col gap-3">
-          <Select
-            name="whatsappKind"
-            label={t('clients.link.botcenterKindLabel')}
-            options={kindOptions}
-            value={messageKind}
-            onChange={(e) => setMessageKind(e.target.value as WhatsappMessageKind)}
-          />
-          <TextArea
-            name="whatsappText"
-            label={t('clients.link.botcenterTextLabel')}
-            placeholder={t('clients.link.botcenterTextPlaceholder')}
-            value={customText}
-            onChange={(e) => setCustomText(e.target.value)}
-          />
-          <div>
-            <Button
-              type="submit"
-              variant="secondary"
-              loading={sendWhatsapp.isPending}
-              loadingLabel={t('clients.link.botcenterSending')}
-            >
-              {t('clients.link.botcenterSendAction')}
-            </Button>
-          </div>
-        </form>
-      </section>
+      <SendViaBotCenter
+        container={container}
+        clientId={client.id}
+        url={url ?? undefined}
+        heading={t('clients.link.botcenterTitle')}
+        description={t('clients.link.botcenterSubtitle')}
+      />
     </div>
   );
 }

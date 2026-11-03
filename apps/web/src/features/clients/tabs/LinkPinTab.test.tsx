@@ -1,3 +1,4 @@
+import type { TenantWhatsappStatus } from '@personallife/contracts';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,10 +7,29 @@ import { expectNoA11yViolations } from '../../../test/axe.ts';
 import { fakeContainer, renderWithQuery, sampleClient } from '../testing.tsx';
 import { LinkPinTab, whatsappShareUrl } from './LinkPinTab.tsx';
 
+const STATUS_ENABLED: TenantWhatsappStatus = {
+  enabled: true,
+  plan: 'PRO',
+  planIncluded: true,
+  override: null,
+  priceCents: 4990,
+  botcenterConfigured: true,
+  instanceId: '01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7',
+  externalRef: 'tenant_x',
+  instanceStatus: 'connected',
+  phoneMasked: '5511*****4321',
+  botPublished: true,
+  rateLimitPerMinute: 20,
+};
+
 let setup: ReturnType<typeof fakeContainer>;
 
 beforeEach(() => {
   setup = fakeContainer();
+  setup.http.get.mockImplementation((path: string) => {
+    if (path === '/v1/whatsapp/status') return Promise.resolve(STATUS_ENABLED);
+    return Promise.reject(new Error(`unexpected GET ${path}`));
+  });
 });
 
 async function typePin(pin: string) {
@@ -118,12 +138,10 @@ describe('LinkPinTab', () => {
         }),
       );
 
-    renderWithQuery(
-      setup.container,
-      <LinkPinTab container={setup.container} client={client} />,
-    );
+    renderWithQuery(setup.container, <LinkPinTab container={setup.container} client={client} />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Enviar pelo BotCenter' }));
+    const sendBtn = await screen.findByRole('button', { name: 'Enviar pelo BotCenter' });
+    await userEvent.click(sendBtn);
     await vi.waitFor(() =>
       expect(setup.http.post).toHaveBeenCalledWith(
         `/v1/clients/${client.id}/whatsapp/messages`,
@@ -135,11 +153,27 @@ describe('LinkPinTab', () => {
       'Mensagem enviada pelo WhatsApp (BotCenter)!',
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Enviar pelo BotCenter' }));
+    await userEvent.click(sendBtn);
     await vi.waitFor(() =>
       expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toContain(
         'recurso pago de WhatsApp (BotCenter) não está ativo',
       ),
     );
+  });
+
+  it('hides the BotCenter section when the WhatsApp add-on is disabled for the tenant', async () => {
+    setup.http.get.mockImplementation((path: string) => {
+      if (path === '/v1/whatsapp/status')
+        return Promise.resolve({ ...STATUS_ENABLED, enabled: false });
+      return Promise.reject(new Error(`unexpected GET ${path}`));
+    });
+    const client = sampleClient();
+    renderWithQuery(setup.container, <LinkPinTab container={setup.container} client={client} />);
+    await vi.waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: 'Enviar pelo BotCenter' }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText('WhatsApp Oficial (BotCenter)')).not.toBeInTheDocument();
   });
 });

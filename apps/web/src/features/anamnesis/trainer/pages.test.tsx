@@ -145,6 +145,64 @@ describe('anamnesis trainer pages', () => {
     expect(post).toHaveBeenCalledWith(`/v1/clients/${CLIENT_ID}/anamneses`, {}, expect.anything());
   });
 
+  it('offers Send via BotCenter in the modal when WhatsApp add-on is enabled', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/v1/whatsapp/status') {
+        return Promise.resolve({
+          enabled: true,
+          plan: 'PRO',
+          planIncluded: true,
+          override: null,
+          priceCents: 4990,
+          botcenterConfigured: true,
+          instanceId: '01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7',
+          externalRef: 'tenant_x',
+          instanceStatus: 'connected',
+          phoneMasked: '5511*****4321',
+          botPublished: true,
+          rateLimitPerMinute: 20,
+        });
+      }
+      return Promise.resolve({ items: [], nextCursor: null });
+    });
+    const url = 'http://localhost:4321/l/' + 'y'.repeat(43);
+    post.mockImplementation((path: string) => {
+      if (path === `/v1/clients/${CLIENT_ID}/anamneses`) {
+        return Promise.resolve({
+          anamnesis: pending,
+          link: { id: pending.linkId, url, expiresAt: pending.expiresAt },
+        });
+      }
+      if (path === `/v1/clients/${CLIENT_ID}/whatsapp/messages`) {
+        return Promise.resolve({
+          messageId: '01928f3e-8a3b-7c4d-9e5f-0123456789ab',
+          status: 'queued',
+          to: '5511999990000',
+          clientId: CLIENT_ID,
+          kind: 'MAGIC_LINK',
+          url,
+        });
+      }
+      return Promise.reject(new Error(`unexpected POST ${path}`));
+    });
+
+    renderAt(`/clients/${CLIENT_ID}/anamneses`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Solicitar anamnese' }));
+    const dialog = await screen.findByRole('dialog', { hidden: true });
+    const botcenterBtn = await within(dialog).findByRole('button', {
+      name: 'Enviar pelo BotCenter',
+      hidden: true,
+    });
+    await userEvent.click(botcenterBtn);
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        `/v1/clients/${CLIENT_ID}/whatsapp/messages`,
+        { kind: 'MAGIC_LINK', text: undefined, url },
+        expect.anything(),
+      ),
+    );
+  });
+
   it('shows the answers grouped by section with the medical alert banner', async () => {
     get.mockResolvedValue({
       ...submitted,

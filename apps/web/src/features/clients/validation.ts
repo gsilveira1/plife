@@ -68,12 +68,17 @@ export function updateInput(form: HTMLFormElement, version: number): unknown {
     const value = values[key];
     return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
   };
+  const paymentStatus = values['paymentStatus'];
   return {
     name: text('name') ?? '',
     phone: text('phone'),
     birthDate: text('birthDate'),
     sex: text('sex'),
     goal: text('goal'),
+    paymentStatus:
+      typeof paymentStatus === 'string' && paymentStatus.trim() !== ''
+        ? paymentStatus.trim()
+        : undefined,
     version,
   };
 }

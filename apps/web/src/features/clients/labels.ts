@@ -1,9 +1,15 @@
-import type { ClientModality, ClientStatus, Sex } from '@personallife/contracts';
+import type {
+  ClientModality,
+  ClientPaymentStatus,
+  ClientStatus,
+  Sex,
+} from '@personallife/contracts';
 import { t } from '../../i18n/index.ts';
 import * as dates from '../../utils/dates.ts';
 
 export const MODALITIES: readonly ClientModality[] = ['PRESENCIAL', 'CONSULTORIA', 'HIBRIDO'];
 export const STATUSES: readonly ClientStatus[] = ['ACTIVE', 'INACTIVE'];
+export const PAYMENT_STATUSES: readonly ClientPaymentStatus[] = ['CURRENT', 'OVERDUE'];
 
 export function modalityLabel(modality: ClientModality): string {
   return t(`clients.modality${modality}`);
@@ -11,6 +17,10 @@ export function modalityLabel(modality: ClientModality): string {
 
 export function statusLabel(status: ClientStatus): string {
   return t(`clients.status${status}`);
+}
+
+export function paymentStatusLabel(status: ClientPaymentStatus): string {
+  return t(`clients.paymentStatus_${status}`);
 }
 
 export function sexLabel(sex: Sex | null): string {

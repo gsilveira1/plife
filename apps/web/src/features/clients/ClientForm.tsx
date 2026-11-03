@@ -162,6 +162,18 @@ export function ClientForm(props: ClientFormProps) {
         defaultValue={client?.goal ?? ''}
         error={submit.fieldErrors.goal}
       />
+      {props.mode === 'edit' && (
+        <SelectField
+          name="paymentStatus"
+          label={t('clients.form.paymentStatus')}
+          hint={t('clients.form.paymentStatusHint')}
+          defaultValue={client?.paymentStatus ?? 'CURRENT'}
+          error={submit.fieldErrors.paymentStatus}
+        >
+          <option value="CURRENT">{t('clients.paymentStatus_CURRENT')}</option>
+          <option value="OVERDUE">{t('clients.paymentStatus_OVERDUE')}</option>
+        </SelectField>
+      )}
       {props.mode === 'create' && (
         <>
           <SelectField

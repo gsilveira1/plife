@@ -235,11 +235,13 @@ export function createAuthStore(
     enableMfa: async (code) => {
       const mfaToken = get().mfaToken;
       if (!mfaToken) throw new Error('MFA token is missing');
-      const result = await ports.http().post(
-        '/v1/auth/mfa/enable',
-        { code },
-        { anonymous: true, headers: bearer(mfaToken), schema: TokenResponse },
-      );
+      const result = await ports
+        .http()
+        .post(
+          '/v1/auth/mfa/enable',
+          { code },
+          { anonymous: true, headers: bearer(mfaToken), schema: TokenResponse },
+        );
       get().setSession(result.accessToken, result.expiresIn, result.user);
       ports.telemetry().trackEvent('auth.login', { component: 'mfa_setup' });
     },

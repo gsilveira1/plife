@@ -32,6 +32,34 @@ jobs:
           languages: javascript-typescript
           build-mode: none
           queries: security-and-quality
+      # Code scanning is not enabled on this repository (it needs GitHub Code Security on a private
+      # repository), so the results are not uploaded. The SARIF report is kept as an artifact, and the
+      # job fails when it holds a finding of level `error`.
       - uses: github/codeql-action/analyze@v3
         with:
           category: /language:javascript-typescript
+          upload: never
+          output: codeql-results
+      - name: Upload the SARIF report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-sarif
+          path: codeql-results
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Fail on findings of level error
+        run: |
+          set -euo pipefail
+          # A result without its own `level` takes the default level of its rule (SARIF 2.1.0).
+          filter='.runs[] | (.tool.driver.rules // []) as $rules | .results[]?
+            | . as $r | . + {effectiveLevel: ($r.level
+                // first($rules[] | select(.id == $r.ruleId) | .defaultConfiguration.level // empty)
+                // "warning")}'
+          total=$(jq -s "[.[] | ${filter}] | length" codeql-results/*.sarif)
+          count=$(jq -s "[.[] | ${filter} | select(.effectiveLevel == \"error\")] | length" codeql-results/*.sarif)
+          echo "CodeQL: ${total} finding(s), ${count} of level error."
+          jq -r ".[] | ${filter} | select(.effectiveLevel == \"error\")
+            | \"::error file=\\(.locations[0].physicalLocation.artifactLocation.uri),line=\\(.locations[0].physicalLocation.region.startLine // 1)::\\(.ruleId): \\(.message.text)\"" \
+            <(jq -s . codeql-results/*.sarif)
+          test "$count" -eq 0

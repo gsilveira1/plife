@@ -24,6 +24,10 @@ jobs:
     name: Lint, typecheck, security
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # gitleaks-action lists the commits of the pull request through the API, which needs this scope.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v5
         with:

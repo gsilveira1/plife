@@ -161,7 +161,8 @@ jobs:
             exit 0
           fi
           pnpm install --frozen-lockfile
-          pnpm --filter "@personallife/api..." run build
+          # Through Turborepo, so `@personallife/prisma#generate` runs before the API build (turbo.json).
+          pnpm exec turbo run build --filter="@personallife/api..."
           pnpm --filter @personallife/api openapi
           echo "present=true" >> "$GITHUB_OUTPUT"
       - name: OpenAPI breaking changes

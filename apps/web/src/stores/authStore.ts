@@ -4,7 +4,7 @@
  */
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { hasPermission, permissionsOf, type Permission } from '@personallife/authz';
-import { AuthUser, LoginResponse, TokenResponse } from '@personallife/contracts';
+import { AuthUser, LoginResponse, MfaSetupResponse, TokenResponse } from '@personallife/contracts';
 import { isHttpError, isNetworkError } from '../services/http.ts';
 import type { StorePorts } from './ports.ts';
 
@@ -34,8 +34,10 @@ export interface AuthState {
   expiresAt: number | null;
   user: AuthUser | null;
   permissions: string[];
-  /** Short-lived token returned by login when MFA is required. */
+  /** Short-lived token returned by login when MFA is required (verify) or not set yet (setup). */
   mfaToken: string | null;
+  /** The new TOTP secret while a platform user without MFA does the setup (RN05). Memory only. */
+  mfaSetup: MfaSetupResponse | null;
   /** Set while a platform user works inside a tenant with a recorded reason (RN05). */
   impersonation: ImpersonationInfo | null;
 }
@@ -54,9 +56,14 @@ export interface AuthSelectors {
 }
 
 export interface AuthActions {
-  /** Returns `'ok'` when the session is open or `'mfa'` when the MFA step is pending. Throws on failure. */
-  login: (email: string, password: string) => Promise<'ok' | 'mfa'>;
+  /**
+   * Returns `'ok'` when the session is open, `'mfa'` when the MFA code step is pending, or
+   * `'mfa-setup'` when a platform user must enable MFA first (RN05). Throws on failure.
+   */
+  login: (email: string, password: string) => Promise<LoginOutcome>;
   verifyMfa: (code: string) => Promise<void>;
+  /** Confirms the first TOTP code of the setup, enables MFA, and opens the session. */
+  enableMfa: (code: string) => Promise<void>;
   /** Silent refresh through the cookie. Returns the new token, or null when there is no session. */
   refresh: () => Promise<string | null>;
   /** On boot: tries one silent refresh, then resolves the status. */
@@ -65,6 +72,8 @@ export interface AuthActions {
   /** Ends the tenant access and restores the platform session through the refresh cookie. */
   leaveImpersonation: () => Promise<void>;
 }
+
+export type LoginOutcome = 'ok' | 'mfa' | 'mfa-setup';
 
 export type AuthStore = AuthState & AuthMutators & AuthSelectors & AuthActions;
 
@@ -75,6 +84,7 @@ const initial: AuthState = {
   user: null,
   permissions: [],
   mfaToken: null,
+  mfaSetup: null,
   impersonation: null,
 };
 
@@ -123,6 +133,18 @@ function removePersisted(session: SessionStorageLike | undefined) {
   }
 }
 
+/** The setup token of `403 MFA_REQUIRED` (a platform user without MFA, RN05), or null for any other error. */
+function mfaSetupTokenOf(error: unknown): string | null {
+  if (!isHttpError(error, 'MFA_REQUIRED') || error.status !== 403) return null;
+  const token = error.problem['mfaToken'];
+  return typeof token === 'string' && token !== '' ? token : null;
+}
+
+/** The setup token goes in the Authorization header (`mfa/setup` and `mfa/enable`). */
+function bearer(token: string): Record<string, string> {
+  return { authorization: `Bearer ${token}` };
+}
+
 export function createAuthStore(
   ports: StorePorts,
   now: () => number = () => Date.now(),
@@ -142,6 +164,7 @@ export function createAuthStore(
         user,
         permissions: user.permissions,
         mfaToken: null,
+        mfaSetup: null,
         impersonation: null,
       });
     },
@@ -149,7 +172,7 @@ export function createAuthStore(
       removePersisted(session);
       set({ ...initial, status: 'anonymous' });
     },
-    setMfaToken: (mfaToken) => set({ mfaToken }),
+    setMfaToken: (mfaToken) => set(mfaToken ? { mfaToken } : { mfaToken: null, mfaSetup: null }),
     enterImpersonation: (token, info) => {
       const user = get().user;
       writePersisted(session, { token, info });
@@ -169,9 +192,23 @@ export function createAuthStore(
       get().user?.memberships.some((m) => m.roleScope === 'PLATFORM') ?? false,
 
     login: async (email, password) => {
-      const result = await ports
-        .http()
-        .post('/v1/auth/login', { email, password }, { anonymous: true, schema: LoginResponse });
+      let result: LoginResponse;
+      try {
+        result = await ports
+          .http()
+          .post('/v1/auth/login', { email, password }, { anonymous: true, schema: LoginResponse });
+      } catch (error) {
+        const setupToken = mfaSetupTokenOf(error);
+        if (!setupToken) throw error;
+        // One setup call for each login: each call replaces the secret on the server.
+        const setup = await ports.http().post('/v1/auth/mfa/setup', undefined, {
+          anonymous: true,
+          headers: bearer(setupToken),
+          schema: MfaSetupResponse,
+        });
+        set({ mfaToken: setupToken, mfaSetup: setup });
+        return 'mfa-setup';
+      }
       if (result.mfaRequired) {
         set({ mfaToken: result.mfaToken });
         return 'mfa';
@@ -193,6 +230,20 @@ export function createAuthStore(
         );
       get().setSession(result.accessToken, result.expiresIn, result.user);
       ports.telemetry().trackEvent('auth.login', { component: 'mfa' });
+    },
+
+    enableMfa: async (code) => {
+      const mfaToken = get().mfaToken;
+      if (!mfaToken) throw new Error('MFA token is missing');
+      const result = await ports
+        .http()
+        .post(
+          '/v1/auth/mfa/enable',
+          { code },
+          { anonymous: true, headers: bearer(mfaToken), schema: TokenResponse },
+        );
+      get().setSession(result.accessToken, result.expiresIn, result.user);
+      ports.telemetry().trackEvent('auth.login', { component: 'mfa_setup' });
     },
 
     refresh: () => {
@@ -239,7 +290,12 @@ export function createAuthStore(
           });
           try {
             const user = await ports.http().get('/v1/auth/me', { schema: AuthUser });
-            set({ status: 'authenticated', user, permissions: user.permissions, mfaToken: null });
+            set({
+              status: 'authenticated',
+              user: { ...user, tenantId: persisted.info.tenantId },
+              permissions: permissionsOf(['TENANT_OWNER']),
+              mfaToken: null,
+            });
             return;
           } catch (error) {
             console.warn('[auth] impersonation could not be restored', error);

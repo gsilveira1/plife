@@ -80,6 +80,77 @@ describe('authStore', () => {
     expect(store.getState().mfaToken).toBeNull();
   });
 
+  it('login returns mfa-setup and starts the setup when a platform user has no MFA (RN05)', async () => {
+    const setup = { otpauthUrl: 'otpauth://totp/x?secret=ABC', secret: 'ABC' };
+    post
+      .mockRejectedValueOnce(
+        new HttpError({
+          type: 'about:blank',
+          title: 'x',
+          status: 403,
+          code: 'MFA_REQUIRED',
+          mfaToken: 'setup-1',
+        }),
+      )
+      .mockResolvedValueOnce(setup);
+    const store = makeStore();
+    await expect(store.getState().login('a@b.co', 'x')).resolves.toBe('mfa-setup');
+    // One setup call only: each call replaces the secret on the server.
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenLastCalledWith(
+      '/v1/auth/mfa/setup',
+      undefined,
+      expect.objectContaining({ anonymous: true, headers: { authorization: 'Bearer setup-1' } }),
+    );
+    expect(store.getState().mfaToken).toBe('setup-1');
+    expect(store.getState().mfaSetup).toEqual(setup);
+    expect(store.getState().status).toBe('unknown');
+  });
+
+  it('login propagates MFA_REQUIRED when the API sends no setup token', async () => {
+    post.mockRejectedValue(
+      new HttpError({ type: 'about:blank', title: 'x', status: 403, code: 'MFA_REQUIRED' }),
+    );
+    const store = makeStore();
+    await expect(store.getState().login('a@b.co', 'x')).rejects.toMatchObject({
+      code: 'MFA_REQUIRED',
+    });
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('enableMfa confirms the code with the setup token and opens the session', async () => {
+    post.mockResolvedValue({ accessToken: 'tok3', expiresIn: 900, user });
+    const store = makeStore();
+    store.getState().setMfaToken('setup-1');
+    await store.getState().enableMfa('654321');
+    expect(post).toHaveBeenCalledWith(
+      '/v1/auth/mfa/enable',
+      { code: '654321' },
+      expect.objectContaining({ anonymous: true, headers: { authorization: 'Bearer setup-1' } }),
+    );
+    expect(store.getState().status).toBe('authenticated');
+    expect(store.getState().mfaToken).toBeNull();
+    expect(store.getState().mfaSetup).toBeNull();
+  });
+
+  it('setMfaToken(null) also drops the pending MFA setup', async () => {
+    post
+      .mockRejectedValueOnce(
+        new HttpError({
+          type: 'about:blank',
+          title: 'x',
+          status: 403,
+          code: 'MFA_REQUIRED',
+          mfaToken: 'setup-1',
+        }),
+      )
+      .mockResolvedValueOnce({ otpauthUrl: 'otpauth://totp/x?secret=ABC', secret: 'ABC' });
+    const store = makeStore();
+    await store.getState().login('a@b.co', 'x');
+    store.getState().setMfaToken(null);
+    expect(store.getState().mfaSetup).toBeNull();
+  });
+
   it('login propagates the API error', async () => {
     post.mockRejectedValue(
       new HttpError({ type: 'about:blank', title: 'x', status: 401, code: 'CREDENTIALS_INVALID' }),
@@ -252,6 +323,8 @@ describe('authStore impersonation (RN05)', () => {
     expect(store.getState().accessToken).toBe('imp-tok');
     expect(store.getState().impersonation).toEqual(info);
     expect(store.getState().can('client:read:tenant')).toBe(true);
+    expect(store.getState().can('tenant:read')).toBe(true);
+    expect(store.getState().can('tenant:manage')).toBe(true);
     expect(post).not.toHaveBeenCalled();
   });
 

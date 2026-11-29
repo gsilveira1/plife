@@ -22,6 +22,12 @@
       "env": ["DATABASE_URL", "TESTCONTAINERS_RYUK_DISABLED", "DOCKER_HOST"]
     },
     "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
+    },
+    "@personallife/api#dev": {
+      "dependsOn": ["^build", "@personallife/prisma#generate"],
       "cache": false,
       "persistent": true
     },

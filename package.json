@@ -1,7 +1,7 @@
 {
   "name": "personallife",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "PersonalLife: CRM for personal trainers (monorepo)",
   "packageManager": "pnpm@10.33.0",
   "engines": {
@@ -18,6 +18,7 @@
     "test:load": "pnpm --filter @personallife/tests-load test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "mfa": "pnpm --filter @personallife/api mfa",
     "db:migrate": "pnpm --filter @personallife/api db:migrate",
     "db:seed": "pnpm --filter @personallife/api db:seed",
     "gate": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"

@@ -24,6 +24,10 @@ jobs:
     name: Lint, typecheck, security
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # gitleaks-action lists the commits of the pull request through the API, which needs this scope.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v5
         with:
@@ -157,7 +161,8 @@ jobs:
             exit 0
           fi
           pnpm install --frozen-lockfile
-          pnpm --filter "@personallife/api..." run build
+          # Through Turborepo, so `@personallife/prisma#generate` runs before the API build (turbo.json).
+          pnpm exec turbo run build --filter="@personallife/api..."
           pnpm --filter @personallife/api openapi
           echo "present=true" >> "$GITHUB_OUTPUT"
       - name: OpenAPI breaking changes

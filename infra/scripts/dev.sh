@@ -40,7 +40,25 @@ shift || true
 
 case "$cmd" in
   up)
-    compose --profile dev up -d --wait "$@"
+    profiles=(--profile dev)
+    up_args=()
+    while (($# > 0)); do
+      case "$1" in
+        --profile)
+          profiles+=(--profile "${2:?--profile requires a value}")
+          shift 2
+          ;;
+        --profile=*)
+          profiles+=("$1")
+          shift
+          ;;
+        *)
+          up_args+=("$1")
+          shift
+          ;;
+      esac
+    done
+    compose "${profiles[@]}" up -d --wait "${up_args[@]}"
     echo "dev.sh: stack is up. Postgres on ${DB_PORT:-5432}, PgBouncer on ${PGBOUNCER_PORT:-6432}, OTLP on ${OTEL_HTTP_PORT:-4318}, Mailpit on ${MAILPIT_UI_PORT:-8025}, MinIO on ${MINIO_PORT:-9000} (console ${MINIO_CONSOLE_PORT:-9001})."
     ;;
   down)
@@ -52,12 +70,13 @@ case "$cmd" in
   migrate)
     export_db_urls
     (cd "$ROOT_DIR" && pnpm --filter @personallife/api db:migrate "$@")
+    (cd "$ROOT_DIR" && pnpm --filter @personallife/api db:generate)
     # The pg-boss schema of the job runner (from the sources, so that no build is necessary).
     (cd "$ROOT_DIR" && pnpm --filter @personallife/api exec tsx src/scripts/install-jobs-schema.ts)
     ;;
   seed)
     export_db_urls
-    (cd "$ROOT_DIR" && pnpm --filter @personallife/api db:seed "$@")
+    (cd "$ROOT_DIR" && pnpm --filter "@personallife/prisma^..." build && pnpm --filter @personallife/api db:generate && pnpm --filter @personallife/api db:seed "$@")
     ;;
   generate)
     export_db_urls

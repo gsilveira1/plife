@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
+      # codeql-action reads its own workflow run (GET /actions/runs/{id}) to upload the results.
+      actions: read
       contents: read
       security-events: write
     steps:

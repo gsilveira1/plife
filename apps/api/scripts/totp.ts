@@ -11,7 +11,9 @@ async function resolveSecret(input?: string): Promise<{ secret: string; descript
     return { secret: input.toUpperCase(), description: 'Direct Base32 Secret' };
   }
 
-  const email = (input && input.includes('@') ? input : process.env['SEED_ADMIN_EMAIL'])?.trim().toLowerCase();
+  const email = (input && input.includes('@') ? input : process.env['SEED_ADMIN_EMAIL'])
+    ?.trim()
+    .toLowerCase();
   const dbUrl = process.env['DATABASE_URL_MIGRATE'] ?? process.env['DATABASE_URL'];
   const masterKey = process.env['ENCRYPTION_MASTER_KEY'];
 
@@ -19,14 +21,23 @@ async function resolveSecret(input?: string): Promise<{ secret: string; descript
     const client = new Client({ connectionString: dbUrl });
     try {
       await client.connect();
-      const res = await client.query<{ id: string; email: string; mfa_ciphertext: Buffer | null; mfa_enabled: boolean }>(
+      const res = await client.query<{
+        id: string;
+        email: string;
+        mfa_ciphertext: Buffer | null;
+        mfa_enabled: boolean;
+      }>(
         'SELECT id, email, "mfaSecretCiphertext" as mfa_ciphertext, "mfaEnabled" as mfa_enabled FROM users WHERE LOWER(email) = $1 LIMIT 1',
         [email],
       );
       if (res.rows.length > 0 && res.rows[0]?.mfa_ciphertext) {
         const row = res.rows[0];
         const key = Buffer.from(masterKey, 'base64');
-        const decrypted = decryptWithKey(key, Buffer.from(row.mfa_ciphertext), `mfa:${row.id}`).toString('utf8');
+        const decrypted = decryptWithKey(
+          key,
+          Buffer.from(row.mfa_ciphertext!),
+          `mfa:${row.id}`,
+        ).toString('utf8');
         return { secret: decrypted, description: `User ${row.email} (from DB)` };
       }
     } catch {
@@ -43,7 +54,9 @@ async function main(): Promise<void> {
   const input = process.argv[2];
   const { secret, description } = await resolveSecret(input);
   const token = await generate({ secret });
-  process.stdout.write(`\n🔑 MFA TOTP Token: \x1b[1m\x1b[32m${token}\x1b[0m\n   Origem: ${description}\n   Secret: ${secret}\n\n`);
+  process.stdout.write(
+    `\n🔑 MFA TOTP Token: \x1b[1m\x1b[32m${token}\x1b[0m\n   Origem: ${description}\n   Secret: ${secret}\n\n`,
+  );
 }
 
 main().catch((err: unknown) => {

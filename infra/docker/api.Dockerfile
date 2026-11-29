@@ -48,7 +48,9 @@ ENV FFMPEG_BIN=/usr/local/bin/node
 COPY . .
 RUN --mount=type=cache,id=personallife-pnpm-store,target=/pnpm/store \
     pnpm install --offline --frozen-lockfile --filter "@personallife/api..."
-RUN pnpm --filter "@personallife/api..." run build
+# The Prisma client is generated into apps/api/src/generated (ignored by git) and compiled with the API.
+RUN pnpm --filter @personallife/prisma run generate \
+    && pnpm --filter "@personallife/api..." run build
 RUN --mount=type=cache,id=personallife-pnpm-store,target=/pnpm/store \
     pnpm --filter "@personallife/api" deploy --prod --legacy /out/api
 

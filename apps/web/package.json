@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "typecheck": "astro check && tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "prototype:whatsapp": "node prototype/whatsapp/build.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.0",

@@ -37,3 +37,4 @@ packages/api-client/src/generated/
 
 # local data
 infra/compose/.data/
+apps/web/dist-prototype/

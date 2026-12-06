@@ -4,8 +4,16 @@ import { cursorField, pipeCursor } from '../common/pagination/keyset-cursor';
 import type { CursorField, CursorValue } from '../common/pagination/keyset-cursor';
 import type { Notice, Prisma } from '../generated/prisma/client';
 import type { TenantTx } from '../tenancy/prisma.service';
-import { openNoticeUpsertSql, resolveOpenNoticesSql } from './notice-grouping';
-import type { OpenNoticeInput, ResolveNoticesInput } from './notice-grouping';
+import {
+  openNoticeUpsertSql,
+  resolveManyOpenNoticesSql,
+  resolveOpenNoticesSql,
+} from './notice-grouping';
+import type {
+  OpenNoticeInput,
+  ResolveManyNoticesInput,
+  ResolveNoticesInput,
+} from './notice-grouping';
 import type { NoticeClient } from './notices.mapper';
 
 /** The keyset of the list: `updatedAt DESC, id DESC`, as `<ISO instant>|<id>`. */
@@ -49,6 +57,10 @@ export class NoticesRepository {
 
   resolveOpen(tx: TenantTx, input: ResolveNoticesInput): Promise<number> {
     return tx.$executeRaw(resolveOpenNoticesSql(input));
+  }
+
+  resolveManyOpen(tx: TenantTx, input: ResolveManyNoticesInput): Promise<number> {
+    return tx.$executeRaw(resolveManyOpenNoticesSql(input));
   }
 
   /** Page ordered by `updatedAt DESC, id DESC`. Returns `limit + 1` rows to show if a next page exists. */

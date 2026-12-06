@@ -91,6 +91,25 @@ export class NoticesService {
     return this.repository.resolveOpen(tx, { tenantId, type, subjectKey, now: this.clock.now() });
   }
 
+  /**
+   * Sets `resolvedAt` on the open notices of all the `types` and `subjectKeys`, with one statement.
+   * Returns the count. When a list is empty, it sends no statement and returns 0.
+   */
+  async resolveMany(
+    tx: TenantTx,
+    tenantId: string,
+    types: readonly NoticeType[],
+    subjectKeys: readonly string[],
+  ): Promise<number> {
+    if (types.length === 0 || subjectKeys.length === 0) return 0;
+    return this.repository.resolveManyOpen(tx, {
+      tenantId,
+      types,
+      subjectKeys,
+      now: this.clock.now(),
+    });
+  }
+
   async count(user: UserPrincipal): Promise<NoticeCountDto> {
     const db = this.prisma.forTenant(tenantOf(user));
     return { unread: await this.repository.countUnread(db, user.userId) };

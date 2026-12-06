@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { openNoticeUpsertSql, resolveOpenNoticesSql } from './notice-grouping';
+import {
+  openNoticeUpsertSql,
+  resolveManyOpenNoticesSql,
+  resolveOpenNoticesSql,
+} from './notice-grouping';
 import { ANAMNESIS, CLIENT, NOTICE, NOW, OWNER, TENANT } from './__tests__/fixtures';
 
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -65,5 +69,22 @@ describe('grouping rules of an open notice (section 4, one open notice for each 
     expect(text).toContain('"resolvedAt" IS NULL');
     expect(text).not.toContain('"userId"');
     expect(sql.values).toEqual([NOW, TENANT, 'MEDICAL_CLEARANCE', `anamnesis:${ANAMNESIS}`]);
+  });
+
+  it('resolveMany closes the open rows of all the types and subjects in one statement', () => {
+    const keys = [`anamnesis:${ANAMNESIS}`, `anamnesis:${NOTICE}`];
+    const sql = resolveManyOpenNoticesSql({
+      tenantId: TENANT,
+      types: ['ANAMNESIS_SUBMITTED', 'MEDICAL_CLEARANCE'],
+      subjectKeys: keys,
+      now: NOW,
+    });
+    const text = flat(sql.text);
+    expect(text).toContain('UPDATE "notices" SET "resolvedAt" = $1');
+    expect(text).toContain('"type" = ANY($3::"NoticeType"[])');
+    expect(text).toContain('"subjectKey" = ANY($4::text[])');
+    expect(text).toContain('"resolvedAt" IS NULL');
+    expect(text).not.toContain('"userId"');
+    expect(sql.values).toEqual([NOW, TENANT, ['ANAMNESIS_SUBMITTED', 'MEDICAL_CLEARANCE'], keys]);
   });
 });

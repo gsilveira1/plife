@@ -44,6 +44,7 @@ import { TokenService } from './token.service';
       useFactory: (config: AppConfig) => createMailPort(config),
     },
   ],
-  exports: [TokenService, JwtAuthenticator, RefreshTokenService],
+  // Notices plan, step 6: `NoticesModule` sends the urgent notice e-mails through the same mail port.
+  exports: [TokenService, JwtAuthenticator, RefreshTokenService, MAIL_PORT],
 })
 export class AuthModule {}

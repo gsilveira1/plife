@@ -7,6 +7,8 @@ import {
   JOB_TYPES,
   MEDIA_PROCESS_JOB,
   MEDIA_PROCESS_QUEUES,
+  NOTICES_MAIL_JOB,
+  NOTICES_MAIL_QUEUES,
   queueNames,
 } from '../jobs/job-definitions';
 
@@ -37,13 +39,14 @@ export function cronOf(config: AppConfig, type: string): string | null {
 const EVENT_JOBS: readonly { jobType: string; queues: EventJobQueues }[] = [
   { jobType: MEDIA_PROCESS_JOB, queues: MEDIA_PROCESS_QUEUES },
   { jobType: AUTH_MAIL_JOB, queues: AUTH_MAIL_QUEUES },
+  { jobType: NOTICES_MAIL_JOB, queues: NOTICES_MAIL_QUEUES },
 ];
 
 /**
  * All the queues of the API, from the job lists of `job-definitions.ts`. A new type in `JOB_TYPES` gives
  * three new queues here without a code change:
  * - PRIMARY `<type>` (with the cron of the configuration), TENANT `<type>.tenant`, DEAD_LETTER `<type>.dlq`;
- * - EVENT `media.process` and `auth.mail`, each with its DEAD_LETTER queue.
+ * - EVENT `media.process`, `auth.mail`, and `notices.mail`, each with its DEAD_LETTER queue.
  */
 export function queueCatalog(config: AppConfig): CatalogQueue[] {
   const scheduled = (JOB_TYPES as readonly JobType[]).flatMap((type): CatalogQueue[] => {

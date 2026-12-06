@@ -37,6 +37,18 @@ describe('EventJobs', () => {
     registry.detach();
     expect(registry.available).toBe(false);
   });
+
+  it('passes a start delay to pg-boss (notices plan, step 6)', async () => {
+    const registry = new EventJobs();
+    const send = vi.fn().mockResolvedValue('id-1');
+    registry.attach({ send } as never);
+    await registry.send('notices.mail', {}, { id: 'i', singletonKey: 'k', startAfter: 300 });
+    expect(send).toHaveBeenCalledWith(
+      'notices.mail',
+      {},
+      { id: 'i', singletonKey: 'k', startAfter: 300 },
+    );
+  });
 });
 
 describe('event queues', () => {

@@ -188,6 +188,11 @@ async function createFixture(db: TestDatabase): Promise<Set<string>> {
     },
   });
   add('Notice');
+  // Notices plan, step 6: the log of the urgent notice e-mails.
+  await o.noticeMailLog.create({
+    data: { tenantId: TENANT_A, userId: trainer.id, type: 'QUOTA_100', sentAt: new Date() },
+  });
+  add('NoticeMailLog');
   const sheet = await o.workoutSheet.create({
     data: { tenantId: TENANT_A, clientId: client.id, trainerId: trainer.id, name: 'S' },
   });

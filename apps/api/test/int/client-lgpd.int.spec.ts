@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestApp, createTestDatabase, registerTrainer } from './harness';
+import type { ClientDataPurger } from '../../src/clients/client-purge';
+import { createTestApp, createTestDatabase, insertClient, registerTrainer } from './harness';
 import type { TestApp, TestDatabase, TrainerSession } from './harness';
 
 /**
@@ -270,6 +271,21 @@ describe('client LGPD export and anonymization (A1/S1)', () => {
     return hits;
   }
 
+  /** Inserts one notice of the client for the trainer (the owner connection ignores RLS). */
+  async function insertNotice(clientId: string): Promise<string> {
+    const row = await db.owner.notice.create({
+      data: {
+        tenantId: trainer.tenantId,
+        userId: trainer.userId,
+        type: 'CLIENT_REPLIED',
+        subjectKey: `client:${clientId}:${randomUUID()}`,
+        clientId,
+      },
+      select: { id: true },
+    });
+    return row.id;
+  }
+
   beforeAll(async () => {
     db = await createTestDatabase();
     mediaDir = await mkdtemp(path.join(os.tmpdir(), 'pl-media-lgpd-'));
@@ -333,6 +349,11 @@ describe('client LGPD export and anonymization (A1/S1)', () => {
     expect(await db.owner.idempotencyKey.count({ where: { scope: { in: linkScopes } } })).toBe(2);
     const before = await tablesThatContain(markers.name);
     expect(before).toContain('clients');
+    // Notices plan, step 3: the notices of the client go; the notices of a different client stay.
+    const otherClient = await insertClient(db, trainer.tenantId, trainer.userId);
+    await insertNotice(clientId);
+    await insertNotice(clientId);
+    const otherNotice = await insertNotice(otherClient.id);
 
     await request(app.http)
       .delete(`/v1/clients/${clientId}`)
@@ -381,10 +402,50 @@ describe('client LGPD export and anonymization (A1/S1)', () => {
     const session = await db.owner.trainingSession.findUniqueOrThrow({ where: { id: sessionId } });
     expect(session.perceivedEffort).toBeNull();
     expect(await db.owner.idempotencyKey.count({ where: { scope: { in: linkScopes } } })).toBe(0);
+    expect(await db.owner.notice.count({ where: { clientId } })).toBe(0);
+    const otherNotices = await db.owner.notice.findMany({
+      where: { clientId: otherClient.id },
+      select: { id: true },
+    });
+    expect(otherNotices).toEqual([{ id: otherNotice }]);
     await expect(access(photoFile)).rejects.toThrowError();
     const audit = await db.owner.auditLog.findFirstOrThrow({
       where: { action: 'client.anonymize', targetId: clientId },
     });
     expect(audit.actorType).toBe('SYSTEM');
+  });
+
+  it('the anonymization refuses to run without the notices purger, and changes nothing', async () => {
+    const { ClientsService, ClientPurgeIncompleteError } =
+      await import('../../src/clients/clients.service.js');
+    const { ClientPurgeRegistry } = await import('../../src/clients/client-purge.js');
+    const registry = app.app.get(ClientPurgeRegistry);
+    expect(registry.missingSections()).toEqual([]);
+    const client = await insertClient(db, trainer.tenantId, trainer.userId);
+    await db.owner.client.update({ where: { id: client.id }, data: { deletedAt: new Date() } });
+    const notice = await insertNotice(client.id);
+
+    // The registry keeps its purgers in this array: take the notices purger out for this test only.
+    const purgers = registry.all() as ClientDataPurger[];
+    const index = purgers.findIndex((purger) => purger.section === 'notices');
+    expect(index).toBeGreaterThanOrEqual(0);
+    const [noticesPurger] = purgers.splice(index, 1);
+    try {
+      const error = await app.app
+        .get(ClientsService)
+        .anonymizeClient(trainer.tenantId, client.id)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ClientPurgeIncompleteError);
+      expect((error as InstanceType<typeof ClientPurgeIncompleteError>).missingSections).toEqual([
+        'notices',
+      ]);
+    } finally {
+      purgers.splice(index, 0, noticesPurger!);
+    }
+    const row = await db.owner.client.findUniqueOrThrow({ where: { id: client.id } });
+    expect(row.anonymizedAt).toBeNull();
+    expect(
+      await db.owner.notice.findMany({ where: { clientId: client.id }, select: { id: true } }),
+    ).toEqual([{ id: notice }]);
   });
 });

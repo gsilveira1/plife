@@ -232,7 +232,7 @@ export class AnamnesisService {
     const answers = pruneHiddenAnswers(schema, row.modalityAtRequest, input.answers);
     const alert = medicalClearanceAlert(schema, row.modalityAtRequest, answers);
 
-    const updated = await db.$transaction(async (tx) => {
+    const { updated, raised } = await db.$transaction(async (tx) => {
       const encrypted = await this.keys.encrypt(
         tx,
         tenantId,
@@ -255,7 +255,7 @@ export class AnamnesisService {
         where: { id: row.clientId },
         data: { medicalClearanceAlert: alert },
       });
-      await this.notices.raise(
+      const raised = await this.notices.raise(
         tx,
         tenantId,
         submittedNoticeType(alert),
@@ -272,11 +272,13 @@ export class AnamnesisService {
         },
         tx,
       );
-      return tx.anamnesis.findUniqueOrThrow({
+      const updated = await tx.anamnesis.findUniqueOrThrow({
         where: { id: row.id },
         include: { template: { select: { id: true, schema: true } } },
       });
+      return { updated, raised };
     });
+    await this.notices.afterCommit(raised);
     this.logger.info(
       { tenantId, anamnesisId: row.id, medicalClearanceAlert: alert },
       'anamnesis submitted',

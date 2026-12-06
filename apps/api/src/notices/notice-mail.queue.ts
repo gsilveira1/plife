@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import type { NoticeType } from '@personallife/contracts';
 import { metrics } from '@opentelemetry/api';
 import { EventJobs, JobsUnavailableError } from '../jobs/event-jobs';
 import { NOTICES_MAIL_QUEUES } from '../jobs/job-definitions';
@@ -11,13 +10,7 @@ import {
   sendsNoticeEmail,
 } from './notice-mail.rules';
 import type { NoticeMailJobData } from './notice-mail.rules';
-
-/** The result of `raise` for one recipient (the same shape as `RaisedNotice`). */
-interface Raised {
-  noticeId: string;
-  userId: string;
-  created: boolean;
-}
+import type { RaisedNotice } from './notices.service';
 
 /** Sends `notices.mail`. The handler is `NoticeMailJobs`. */
 export abstract class NoticeMailQueue {
@@ -54,11 +47,11 @@ const enqueueFailures = meter.createCounter('personallife.notices.mail_enqueue_f
 
 /**
  * Queues the urgent e-mail of the new notices (notices plan, step 6).
- * Transaction decision: `raise` runs in the transaction of the caller, and pg-boss uses its own connection,
- * as `auth.mail` does. Thus the job can exist for a notice that a rollback removed. This is safe: the job
- * reads the notice and sends nothing when the notice is not there. The job starts 5 minutes later, long
- * after the commit. A failed enqueue does not stop the domain change (graceful degradation): it writes an
- * error log and increments `personallife.notices.mail_enqueue_failures`. That notice gets no e-mail.
+ * Transaction decision (AV-A2): pg-boss uses its own connection, as `auth.mail` does. Thus the enqueue runs
+ * after the commit of the caller (`NoticesService.afterCommit`), never in the open transaction. A rollback
+ * sends no job. The job also reads the notice and sends nothing when the notice is not there. A failed
+ * enqueue does not change the committed domain change (graceful degradation): it writes an error log and
+ * increments `personallife.notices.mail_enqueue_failures`. That notice gets no e-mail.
  */
 @Injectable()
 export class NoticeMailSender {
@@ -66,12 +59,12 @@ export class NoticeMailSender {
 
   constructor(private readonly queue: NoticeMailQueue) {}
 
-  async afterRaise(tenantId: string, type: NoticeType, raised: Raised[]): Promise<void> {
-    if (!sendsNoticeEmail(type)) return;
+  async afterRaise(raised: readonly RaisedNotice[]): Promise<void> {
     for (const notice of raised) {
       // A new occurrence of an open notice sends no e-mail: only a new row does.
-      if (!notice.created) continue;
-      await this.enqueue({ tenantId, noticeId: notice.noticeId, userId: notice.userId, type });
+      if (!notice.created || !sendsNoticeEmail(notice.type)) continue;
+      const { tenantId, noticeId, userId, type } = notice;
+      await this.enqueue({ tenantId, noticeId, userId, type });
     }
   }
 

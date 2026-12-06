@@ -110,7 +110,11 @@ export class PlatformUsersService {
     return toAdminUser(row);
   }
 
-  /** Removes one PLATFORM membership. The last PLATFORM_ADMIN cannot be removed (409). */
+  /**
+   * Removes one PLATFORM membership. The last PLATFORM_ADMIN cannot be removed (409).
+   * A PLATFORM membership has no tenant, so it has no notices. A removal of a tenant membership must call
+   * `NoticeRetentionService.deleteForMember` in the same transaction (notices plan, step 3).
+   */
   async removeMembership(
     admin: UserPrincipal,
     userId: string,

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TenantJobs } from '../../src/jobs/tenant-jobs';
+import { NoticeRetentionService } from '../../src/notices/notice-retention.service';
+import { PrismaService } from '../../src/tenancy/prisma.service';
 import { createTestApp, createTestDatabase, registerTrainer } from './harness';
 import type { TestApp, TestDatabase, TrainerSession } from './harness';
 
@@ -8,15 +10,18 @@ const DAY_MS = 24 * 3600 * 1000;
 
 /**
  * Notices plan, step 3: the retention of the notices. The daily job `notices.purge` deletes the notices
- * with no event in 90 days, one tenant for each child job.
+ * with no event in 90 days, one tenant for each child job. The removal of a member deletes the notices of
+ * that member in that tenant.
  */
 describe('notices retention (notices plan, step 3)', () => {
   let db: TestDatabase;
   let app: TestApp;
+  let prisma: PrismaService;
 
   beforeAll(async () => {
     db = await createTestDatabase();
     app = await createTestApp(db);
+    prisma = app.app.get(PrismaService);
   });
 
   afterAll(async () => {
@@ -81,6 +86,53 @@ describe('notices retention (notices plan, step 3)', () => {
     it('needs a tenant: the platform target is refused', async () => {
       const handler = app.app.get(TenantJobs).handler('notices.purge');
       await expect(handler.run(null, new Date())).rejects.toThrowError(/tenant id/);
+    });
+  });
+
+  describe('the removal of a member', () => {
+    it('deletes the notices of that user in that tenant only', async () => {
+      const owner = await registerTrainer(app.http, 'notices-member-owner');
+      const other = await registerTrainer(app.http, 'notices-member-other');
+      const member = await db.owner.user.create({
+        data: { email: `notices-member-${randomUUID()}@test.local`, name: 'M', passwordHash: 'x' },
+      });
+      const role = await db.owner.role.findFirstOrThrow({
+        where: { tenantId: null, key: 'TRAINER' },
+      });
+      const membership = await db.owner.membership.create({
+        data: { userId: member.id, tenantId: owner.tenantId, roleId: role.id },
+      });
+      await db.owner.membership.create({
+        data: { userId: member.id, tenantId: other.tenantId, roleId: role.id },
+      });
+      const now = new Date();
+      await insertNotice(owner.tenantId, member.id, now);
+      await insertNotice(owner.tenantId, member.id, now);
+      const ownerNotice = await insertNotice(owner.tenantId, owner.userId, now);
+      const memberInOther = await insertNotice(other.tenantId, member.id, now);
+
+      const retention = app.app.get(NoticeRetentionService);
+      const deleted = await prisma.forTenant(owner.tenantId).$transaction(async (tx) => {
+        await tx.membership.delete({ where: { id: membership.id } });
+        return retention.deleteForMember(tx, owner.tenantId, member.id);
+      });
+
+      expect(deleted).toBe(2);
+      expect(await idsOf(owner.tenantId)).toEqual([ownerNotice]);
+      expect(await idsOf(other.tenantId)).toEqual([memberInOther]);
+    });
+
+    it('a rollback of the removal keeps the notices (same transaction)', async () => {
+      const owner = await registerTrainer(app.http, 'notices-member-rollback');
+      const kept = await insertNotice(owner.tenantId, owner.userId, new Date());
+      const retention = app.app.get(NoticeRetentionService);
+      await expect(
+        prisma.forTenant(owner.tenantId).$transaction(async (tx) => {
+          await retention.deleteForMember(tx, owner.tenantId, owner.userId);
+          throw new Error('rollback');
+        }),
+      ).rejects.toThrowError('rollback');
+      expect(await idsOf(owner.tenantId)).toEqual([kept]);
     });
   });
 });

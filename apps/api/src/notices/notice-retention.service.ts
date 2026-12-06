@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../tenancy/prisma.service';
+import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { noticeRetentionCutoff } from './notice-retention';
 
@@ -25,6 +26,20 @@ export class NoticeRetentionService {
     });
     if (result.count > 0)
       this.logger.info({ tenantId, deleted: result.count }, 'expired notices purged');
+    return result.count;
+  }
+
+  /**
+   * Deletes the notices of one user in one tenant, when the user stops being a member of the tenant. Call it
+   * in the transaction that removes the membership, so both changes commit together. `tx` must be a
+   * transaction of `PrismaService.forTenant(tenantId)`.
+   */
+  async deleteForMember(tx: TenantTx, tenantId: string, userId: string): Promise<number> {
+    const result = await tx.notice.deleteMany({ where: { tenantId, userId } });
+    this.logger.info(
+      { tenantId, userId, deleted: result.count },
+      'notices of a removed member deleted',
+    );
     return result.count;
   }
 }

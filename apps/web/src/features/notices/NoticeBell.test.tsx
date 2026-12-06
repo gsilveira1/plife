@@ -9,10 +9,11 @@ import {
 } from '@tanstack/react-router';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '../../app/AppProviders.tsx';
 import { expectNoA11yViolations } from '../../test/axe.ts';
 import { fakeHttp, makeContainer, type FakeHttp } from '../exercises/test-utils.tsx';
+import { PHONE_QUERY } from './media.ts';
 import { NoticeBell } from './NoticeBell.tsx';
 import { makeNotice } from './testing.ts';
 
@@ -78,7 +79,27 @@ function renderBell() {
       <RouterProvider router={router} />
     </AppProviders>,
   );
-  return { ...view, router };
+  return { ...view, router, appContainer: container };
+}
+
+/** Makes `matchMedia` answer as a phone viewport (below the `md` breakpoint). */
+function usePhoneViewport() {
+  const original = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({
+      matches: query === PHONE_QUERY,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = original;
+  });
 }
 
 async function openPanel() {
@@ -148,12 +169,11 @@ describe('NoticeBell: panel', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('closes with the "Fechar" button and returns the focus to the bell', async () => {
+  it('is a non-modal popover on desktop: no "Fechar" button and no aria-modal', async () => {
     renderBell();
-    const { user, bell, panel } = await openPanel();
-    await user.click(within(panel).getByRole('button', { name: 'Fechar' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(bell).toHaveFocus();
+    const { panel } = await openPanel();
+    expect(panel).not.toHaveAttribute('aria-modal');
+    expect(within(panel).queryByRole('button', { name: 'Fechar' })).not.toBeInTheDocument();
   });
 
   it('shows the empty state', async () => {
@@ -166,10 +186,78 @@ describe('NoticeBell: panel', () => {
     server.unread = new Error('network');
     renderBell();
     const { user, panel } = await openPanel();
-    expect(await within(panel).findByText('Não foi possível carregar os avisos.')).toBeInTheDocument();
+    expect(
+      await within(panel).findByText('Não foi possível carregar os avisos.'),
+    ).toBeInTheDocument();
     server.unread = [makeNotice({ clientName: 'Bruno' })];
     await user.click(within(panel).getByRole('button', { name: 'Tentar de novo' }));
     expect(await within(panel).findByText('Bruno respondeu a anamnese')).toBeInTheDocument();
+  });
+
+  it('has no axe violations with the panel open', async () => {
+    server.count = 1;
+    server.unread = [makeNotice({ type: 'MEDICAL_CLEARANCE', urgent: true })];
+    const { container } = renderBell();
+    const { panel } = await openPanel();
+    await within(panel).findByText(/PAR-Q\+/);
+    await expectNoA11yViolations(container);
+  });
+});
+
+describe('NoticeBell: phone panel (AV-W1)', () => {
+  usePhoneViewport();
+
+  it('is a modal dialog with an accessible name', async () => {
+    renderBell();
+    const { panel } = await openPanel();
+    expect(panel).toHaveAttribute('aria-modal', 'true');
+    expect(panel).toHaveAccessibleName('Avisos');
+  });
+
+  it('keeps the Tab focus inside the panel: Tab on the last item goes to the first item', async () => {
+    server.count = 1;
+    server.unread = [makeNotice({ clientName: 'Ana' })];
+    renderBell();
+    const { user, panel } = await openPanel();
+    await within(panel).findByText('Ana respondeu a anamnese');
+    const close = within(panel).getByRole('button', { name: 'Fechar' });
+    const markAll = within(panel).getByRole('button', { name: 'Marcar todos como lidos' });
+
+    markAll.focus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(markAll).toHaveFocus();
+
+    // A full cycle of Tab never leaves the panel.
+    for (let step = 0; step < 6; step += 1) {
+      await user.tab();
+      expect(panel).toContainElement(document.activeElement as HTMLElement);
+    }
+  });
+
+  it('Shift+Tab from the title (the first focus) goes to the last item of the panel', async () => {
+    renderBell();
+    const { user, panel } = await openPanel();
+    await waitFor(() => expect(within(panel).getByRole('heading')).toHaveFocus());
+    await user.tab({ shift: true });
+    expect(within(panel).getByRole('button', { name: 'Marcar todos como lidos' })).toHaveFocus();
+  });
+
+  it('closes with the "Fechar" button and returns the focus to the bell', async () => {
+    renderBell();
+    const { user, bell, panel } = await openPanel();
+    await user.click(within(panel).getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(bell).toHaveFocus();
+  });
+
+  it('closes on Escape and returns the focus to the bell', async () => {
+    renderBell();
+    const { user, bell } = await openPanel();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(bell).toHaveFocus();
   });
 
   it('has no axe violations with the panel open', async () => {
@@ -209,10 +297,7 @@ describe('NoticeBell: tabs', () => {
     expect(
       await within(panel).findByText('A anamnese de Bruno expirou sem resposta'),
     ).toBeInTheDocument();
-    expect(http.get).toHaveBeenCalledWith(
-      expect.stringContaining('tab=all'),
-      expect.anything(),
-    );
+    expect(http.get).toHaveBeenCalledWith(expect.stringContaining('tab=all'), expect.anything());
   });
 
   it('shows a resolved row with strikethrough and dimmed text in "Todos"', async () => {
@@ -287,5 +372,50 @@ describe('NoticeBell: actions', () => {
     expect(await within(panel).findByText('Nenhum aviso novo. Tudo em dia.')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Avisos' })).toBeInTheDocument();
     expect(within(panel).getByRole('tab', { name: 'Não lidos (0)' })).toBeInTheDocument();
+  });
+
+  it('AV-T2: a failed "mark read" shows a warning toast and still opens the target page', async () => {
+    const notice = makeNotice({
+      type: 'MEDICAL_CLEARANCE',
+      urgent: true,
+      anamnesisId: '22222222-2222-4222-8222-222222222222',
+    });
+    server.count = 1;
+    server.unread = [notice];
+    const { router, appContainer } = renderBell();
+    http.post.mockRejectedValue(new Error('network') as never);
+    const { user, panel } = await openPanel();
+    await user.click(await within(panel).findByRole('button', { name: /PAR-Q\+/ }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        '/anamneses/22222222-2222-4222-8222-222222222222',
+      ),
+    );
+    expect(appContainer.uiStore.getState().toasts).toEqual([
+      expect.objectContaining({
+        message: 'Não foi possível marcar o aviso como lido.',
+        kind: 'warning',
+      }),
+    ]);
+  });
+
+  it('AV-T2: a failed "Marcar todos como lidos" shows an error toast and keeps the list', async () => {
+    server.count = 1;
+    server.unread = [makeNotice({ clientName: 'Ana' })];
+    const { appContainer } = renderBell();
+    http.post.mockRejectedValue(new Error('network') as never);
+    const { user, panel } = await openPanel();
+    await within(panel).findByText('Ana respondeu a anamnese');
+    await user.click(within(panel).getByRole('button', { name: 'Marcar todos como lidos' }));
+    await waitFor(() =>
+      expect(appContainer.uiStore.getState().toasts).toEqual([
+        expect.objectContaining({
+          message: 'Não foi possível marcar os avisos como lidos.',
+          kind: 'error',
+        }),
+      ]),
+    );
+    expect(within(panel).getByText('Ana respondeu a anamnese')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

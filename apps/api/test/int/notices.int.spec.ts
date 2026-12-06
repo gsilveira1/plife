@@ -46,7 +46,11 @@ describe('notices (service and API)', () => {
   const raise = (tenantId: string, type: NoticeType, subject: NoticeSubject) =>
     prisma
       .forTenant(tenantId)
-      .$transaction((tx): Promise<RaisedNotice[]> => notices.raise(tx, tenantId, type, subject));
+      .$transaction((tx): Promise<RaisedNotice[]> => notices.raise(tx, tenantId, type, subject))
+      .then(async (raised) => {
+        await notices.afterCommit(raised);
+        return raised;
+      });
 
   const resolve = (tenantId: string, type: NoticeType, subjectKey: string) =>
     prisma
@@ -107,7 +111,13 @@ describe('notices (service and API)', () => {
     it('the tenant owner is the recipient; a new notice is created with one occurrence', async () => {
       const raised = await raise(owner.tenantId, 'QUOTA_80', { subjectKey: 'band:80:2026-12' });
       expect(raised).toEqual([
-        { noticeId: expect.any(String), userId: owner.userId, created: true },
+        {
+          tenantId: owner.tenantId,
+          type: 'QUOTA_80',
+          noticeId: expect.any(String),
+          userId: owner.userId,
+          created: true,
+        },
       ]);
       const [row] = await rowsOf(owner.tenantId, 'band:80:2026-12');
       expect(row).toMatchObject({ userId: owner.userId, occurrences: 1, readAt: null });
@@ -127,7 +137,11 @@ describe('notices (service and API)', () => {
       clock.offsetMs += 60_000;
       const [second] = await raise(owner.tenantId, 'CLIENT_REPLIED', subject);
 
-      expect(second).toEqual({ noticeId: first!.noticeId, userId: owner.userId, created: false });
+      expect(second).toMatchObject({
+        noticeId: first!.noticeId,
+        userId: owner.userId,
+        created: false,
+      });
       const rows = await rowsOf(owner.tenantId, subject.subjectKey);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ occurrences: 2, readAt: null, clientId: client.id });

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { NotFoundError } from '../common/errors/domain-error';
 import type { Notice } from '../generated/prisma/client';
 import { NOTICE_CURSOR } from './notices.repository';
+import type { NoticeMailSender } from './notice-mail.queue';
 import type { NoticesRepository } from './notices.repository';
 import { NoticesService } from './notices.service';
 import {
@@ -30,6 +31,7 @@ function setup(recipients: string[] = [OWNER]) {
     })),
     resolveOpen: vi.fn(async () => 2),
     resolveManyOpen: vi.fn(async () => 3),
+    resolveOpenForClient: vi.fn(async () => 4),
     list: vi.fn(async (): Promise<Notice[]> => []),
     countUnread: vi.fn(async () => 0),
     markRead: vi.fn(async () => true),
@@ -37,13 +39,15 @@ function setup(recipients: string[] = [OWNER]) {
     clientsByIds: vi.fn(async () => new Map()),
   };
   const recipientsOf = vi.fn(async () => recipients);
+  const mail = { afterRaise: vi.fn(async () => undefined) };
   const service = new NoticesService(
     prisma,
     repository as unknown as NoticesRepository,
     fixedClock,
     recipientsOf,
+    mail as unknown as NoticeMailSender,
   );
-  return { service, repository, recipientsOf, db, tx };
+  return { service, repository, recipientsOf, mail, db, tx };
 }
 
 describe('NoticesService', () => {
@@ -77,8 +81,29 @@ describe('NoticesService', () => {
       const { service, repository, tx } = setup();
       repository.upsertOpen.mockResolvedValueOnce({ noticeId: NOTICE, created: false });
       await expect(service.raise(tx, TENANT, 'ANAMNESIS_SUBMITTED', SUBJECT)).resolves.toEqual([
-        { noticeId: NOTICE, userId: OWNER, created: false },
+        {
+          tenantId: TENANT,
+          type: 'ANAMNESIS_SUBMITTED',
+          noticeId: NOTICE,
+          userId: OWNER,
+          created: false,
+        },
       ]);
+    });
+
+    it('AV-A2: does not queue the e-mail while the transaction of the caller is open', async () => {
+      const { service, mail, tx } = setup();
+      await service.raise(tx, TENANT, 'QUOTA_100', { subjectKey: 'band:100:2026-12' });
+      expect(mail.afterRaise).not.toHaveBeenCalled();
+    });
+
+    it('afterCommit gives the raised notices to the e-mail sender', async () => {
+      const { service, mail, tx } = setup();
+      const raised = await service.raise(tx, TENANT, 'QUOTA_100', {
+        subjectKey: 'band:100:2026-12',
+      });
+      await service.afterCommit(raised);
+      expect(mail.afterRaise).toHaveBeenCalledWith(raised);
     });
 
     it('writes nothing and returns an empty list when the tenant has no recipient', async () => {
@@ -106,6 +131,16 @@ describe('NoticesService', () => {
       tenantId: TENANT,
       type: 'MEDICAL_CLEARANCE',
       subjectKey: `anamnesis:${ANAMNESIS}`,
+      now: NOW,
+    });
+  });
+
+  it('resolveForClient closes the open notices of all types of the client (AV-A1)', async () => {
+    const { service, repository, tx } = setup();
+    await expect(service.resolveForClient(tx, TENANT, CLIENT)).resolves.toBe(4);
+    expect(repository.resolveOpenForClient).toHaveBeenCalledWith(tx, {
+      tenantId: TENANT,
+      clientId: CLIENT,
       now: NOW,
     });
   });

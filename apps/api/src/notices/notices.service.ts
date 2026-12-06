@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type {
   NoticeCountDto,
   NoticeListDto,
@@ -23,6 +23,8 @@ import { NOTICE_CURSOR, NoticesRepository } from './notices.repository';
 
 /** The result of `raise` for one recipient. Step 6 sends the urgent e-mail only when `created` is true. */
 export interface RaisedNotice {
+  tenantId: string;
+  type: NoticeType;
   noticeId: string;
   userId: string;
   created: boolean;
@@ -31,7 +33,10 @@ export interface RaisedNotice {
 /**
  * The in-app notices (notices plan, step 2).
  * - `raise` and `resolve` are for the other modules. They run in the transaction of the caller, so the
- *   notice and the domain change commit together. They never open a transaction.
+ *   notice and the domain change commit together. They never open a transaction, and they make no call
+ *   outside the database of the transaction.
+ * - `afterCommit` is the second step of `raise` (AV-A2). The caller calls it with the result of `raise`
+ *   after its transaction commits. It queues the urgent e-mail of the new notices.
  * - The other methods are for the routes. They read and change only the notices of the caller.
  */
 @Injectable()
@@ -43,13 +48,14 @@ export class NoticesService {
     private readonly repository: NoticesRepository,
     private readonly clock: Clock,
     @Inject(NOTICE_RECIPIENTS) private readonly recipientsOf: NoticeRecipientsFn,
-    @Optional() private readonly mail?: NoticeMailSender,
+    private readonly mail: NoticeMailSender,
   ) {}
 
   /**
    * Upserts the open notice of `type` and `subject.subjectKey` for each recipient (the tenant owners).
    * An open notice gets one more occurrence and becomes unread again. Otherwise a new notice starts.
-   * `tx` must be a transaction of `PrismaService.forTenant(tenantId)`.
+   * `tx` must be a transaction of `PrismaService.forTenant(tenantId)`. After the commit, give the result to
+   * `afterCommit`.
    */
   async raise(
     tx: TenantTx,
@@ -74,15 +80,24 @@ export class NoticesService {
         subject,
         now,
       });
-      raised.push({ noticeId: row.noticeId, userId, created: row.created });
+      raised.push({ tenantId, type, noticeId: row.noticeId, userId, created: row.created });
     }
     this.logger.debug(
       { tenantId, type, noticeIds: raised.map((r) => r.noticeId) },
       'notice raised',
     );
-    // Step 6: a new notice of an e-mail type queues its urgent e-mail (`NoticeMailSender`).
-    await this.mail?.afterRaise(tenantId, type, raised);
     return raised;
+  }
+
+  /**
+   * Call it after the transaction of `raise` commits, with the result of `raise` (AV-A2). A new notice of an
+   * e-mail type queues its urgent e-mail (step 6). The queue uses its own connection, so this call must not
+   * run while the transaction is open: a slow queue then makes the transaction time out. A failed enqueue
+   * writes an error log and a metric, and does not throw. A crash between the commit and this call loses
+   * that e-mail (accepted risk, as a crash before the SMTP send).
+   */
+  async afterCommit(raised: readonly RaisedNotice[]): Promise<void> {
+    await this.mail.afterRaise(raised);
   }
 
   /** Sets `resolvedAt` on the open notices of `type` and `subjectKey` (all recipients). Returns the count. */
@@ -112,6 +127,15 @@ export class NoticesService {
       subjectKeys,
       now: this.clock.now(),
     });
+  }
+
+  /**
+   * Sets `resolvedAt` on the open notices of all types of one client, with one statement (AV-A1). The client
+   * delete calls it in its transaction: the pages of a deleted client answer 404, so these notices can
+   * never become resolved in a different way. Returns the count.
+   */
+  async resolveForClient(tx: TenantTx, tenantId: string, clientId: string): Promise<number> {
+    return this.repository.resolveOpenForClient(tx, { tenantId, clientId, now: this.clock.now() });
   }
 
   async count(user: UserPrincipal): Promise<NoticeCountDto> {

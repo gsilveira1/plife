@@ -30,6 +30,7 @@ import { NAME_ID_CURSOR, keysetPage } from '../common/pagination/keyset-cursor';
 import { PasswordService } from '../crypto/password.service';
 import type { Prisma } from '../generated/prisma/client';
 import { MagicLinksService } from '../magic-links/magic-links.service';
+import { NoticesService } from '../notices/notices.service';
 import { ObjectStoragePort } from '../media/object-storage.port';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantPrisma, TenantTx } from '../tenancy/prisma.service';
@@ -93,6 +94,7 @@ export class ClientsService {
     private readonly purgers: ClientPurgeRegistry,
     private readonly storage: ObjectStoragePort,
     private readonly platformConfig: PlatformConfigService,
+    private readonly notices: NoticesService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -383,6 +385,8 @@ export class ClientsService {
   /**
    * Soft delete: `deletedAt`, status INACTIVE, every link revoked (RN17). The data stays for the retention
    * window; `anonymizeClient` removes the personal data later. A deleted client is 404 everywhere.
+   * AV-A1: the same transaction expires the PENDING anamneses of the client (no notice) and resolves all the
+   * open notices of the client, because their target pages answer 404 from now on.
    */
   async softDelete(user: UserPrincipal, id: string): Promise<void> {
     const tenantId = tenantOf(user);
@@ -401,6 +405,11 @@ export class ClientsService {
         actorId: user.userId,
         now,
       });
+      await tx.anamnesis.updateMany({
+        where: { clientId: id, status: 'PENDING' },
+        data: { status: 'EXPIRED' },
+      });
+      await this.notices.resolveForClient(tx, tenantId, id);
       await this.audit.record(
         {
           tenantId,

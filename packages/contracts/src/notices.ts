@@ -7,7 +7,7 @@ import { NoticeType } from './enums.js';
  * A notice has no text, phone, e-mail, or token (RC05). The PWA writes the text from the type.
  */
 
-/** The urgent types (section 4 of the notices plan). The bell shows them first. */
+/** The urgent types (section 4 of the notices plan). The bell shows the "urgente" badge on them; the list sorts on `updatedAt` only. */
 export const URGENT_NOTICE_TYPES = [
   'MEDICAL_CLEARANCE',
   'OWN_NUMBER_DOWN',

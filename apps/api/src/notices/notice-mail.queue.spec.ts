@@ -36,13 +36,20 @@ describe('EventJobsNoticeMailQueue', () => {
   });
 });
 
+type Raised = Parameters<NoticeMailSender['afterRaise']>[0][number];
+const raisedOf = (type: Raised['type'], created = true): Raised => ({
+  tenantId: TENANT,
+  type,
+  noticeId: NOTICE,
+  userId: USER,
+  created,
+});
+
 describe('NoticeMailSender', () => {
   it('enqueues one job for each new notice of an e-mail type', async () => {
     const queue = new FakeQueue();
     const sender = new NoticeMailSender(queue);
-    await sender.afterRaise(TENANT, 'OWN_NUMBER_DOWN', [
-      { noticeId: NOTICE, userId: USER, created: true },
-    ]);
+    await sender.afterRaise([raisedOf('OWN_NUMBER_DOWN')]);
     expect(queue.sent).toEqual([
       { tenantId: TENANT, noticeId: NOTICE, userId: USER, type: 'OWN_NUMBER_DOWN' },
     ]);
@@ -50,9 +57,7 @@ describe('NoticeMailSender', () => {
 
   it('enqueues nothing for a new occurrence of an open notice', async () => {
     const queue = new FakeQueue();
-    await new NoticeMailSender(queue).afterRaise(TENANT, 'QUOTA_100', [
-      { noticeId: NOTICE, userId: USER, created: false },
-    ]);
+    await new NoticeMailSender(queue).afterRaise([raisedOf('QUOTA_100', false)]);
     expect(queue.sent).toEqual([]);
   });
 
@@ -60,9 +65,7 @@ describe('NoticeMailSender', () => {
     'enqueues nothing for %s',
     async (type) => {
       const queue = new FakeQueue();
-      await new NoticeMailSender(queue).afterRaise(TENANT, type, [
-        { noticeId: NOTICE, userId: USER, created: true },
-      ]);
+      await new NoticeMailSender(queue).afterRaise([raisedOf(type)]);
       expect(queue.sent).toEqual([]);
     },
   );
@@ -71,15 +74,11 @@ describe('NoticeMailSender', () => {
     const queue = new FakeQueue();
     queue.error = new JobsUnavailableError();
     await expect(
-      new NoticeMailSender(queue).afterRaise(TENANT, 'QUOTA_100', [
-        { noticeId: NOTICE, userId: USER, created: true },
-      ]),
+      new NoticeMailSender(queue).afterRaise([raisedOf('QUOTA_100')]),
     ).resolves.toBeUndefined();
     queue.error = new Error('connection lost');
     await expect(
-      new NoticeMailSender(queue).afterRaise(TENANT, 'QUOTA_100', [
-        { noticeId: NOTICE, userId: USER, created: true },
-      ]),
+      new NoticeMailSender(queue).afterRaise([raisedOf('QUOTA_100')]),
     ).resolves.toBeUndefined();
   });
 });

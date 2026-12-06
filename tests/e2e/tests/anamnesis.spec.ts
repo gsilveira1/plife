@@ -5,7 +5,6 @@ import {
   requestAnamnesisLink,
   submitAnamnesisAsClient,
 } from './support/anamnesis.js';
-import { lockTrainerNotices } from './support/notice-lock.js';
 
 /**
  * Anamnesis flow (RN13, RN19, RN20, RN38) against the real app and API, no mocks:
@@ -22,8 +21,8 @@ test.describe('anamnesis', () => {
     browser,
     request,
   }) => {
-    // The submission gives the trainer a notice until the trainer reads the answers (notice lock).
-    test.setTimeout(240_000);
+    // The client answers every section in a second browser context: the flow needs more than 30 s.
+    test.setTimeout(120_000);
     const { id: clientId } = await createClient(request, await trainerHeaders(request), {
       name: 'Anamnese E2E',
       sex: 'FEMALE',
@@ -32,25 +31,20 @@ test.describe('anamnesis', () => {
     await loginAsTrainer(page);
     const url = await requestAnamnesisLink(page, clientId);
 
-    const release = await lockTrainerNotices();
-    try {
-      const { client, close } = await submitAnamnesisAsClient(browser, url);
-      // A reload shows the read-only answers: the single submission (RN19).
-      await client.reload();
-      await expect(client.getByRole('heading', { name: 'Anamnese já respondida' })).toBeVisible();
-      await expect(client.getByRole('button', { name: 'Enviar anamnese' })).toHaveCount(0);
-      await close();
+    const { client, close } = await submitAnamnesisAsClient(browser, url);
+    // A reload shows the read-only answers: the single submission (RN19).
+    await client.reload();
+    await expect(client.getByRole('heading', { name: 'Anamnese já respondida' })).toBeVisible();
+    await expect(client.getByRole('button', { name: 'Enviar anamnese' })).toHaveCount(0);
+    await close();
 
-      // The trainer sees the answered request and opens the answers (the API audits the read).
-      await page.reload();
-      await expect(page.getByText('Respondida').first()).toBeVisible();
-      await page.getByRole('link', { name: 'Ver respostas' }).first().click();
-      await expect(
-        page.getByRole('heading', { level: 1, name: 'Respostas da anamnese' }),
-      ).toBeVisible();
-      await expect(page.getByRole('region', { name: /PAR-Q\+/ })).toBeVisible();
-    } finally {
-      release();
-    }
+    // The trainer sees the answered request and opens the answers (the API audits the read).
+    await page.reload();
+    await expect(page.getByText('Respondida').first()).toBeVisible();
+    await page.getByRole('link', { name: 'Ver respostas' }).first().click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Respostas da anamnese' }),
+    ).toBeVisible();
+    await expect(page.getByRole('region', { name: /PAR-Q\+/ })).toBeVisible();
   });
 });

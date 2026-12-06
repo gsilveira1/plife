@@ -1,11 +1,12 @@
 import type { NoticeType } from '@personallife/contracts';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAIL_PORT } from '../../src/auth/mail.port';
 import type { MailMessage, MailPort } from '../../src/auth/mail.port';
 import { renderMail } from '../../src/auth/mail-templates';
 import { Clock } from '../../src/common/clock';
 import { NoticeMailJobs } from '../../src/notices/notice-mail.jobs';
+import { NoticeMailQueue } from '../../src/notices/notice-mail.queue';
 import type { NoticeSubject } from '../../src/notices/notice-grouping';
 import { NoticesService } from '../../src/notices/notices.service';
 import type { RaisedNotice } from '../../src/notices/notices.service';
@@ -82,7 +83,11 @@ describe('notices.mail (urgent notice e-mail)', () => {
   const raise = (tenantId: string, type: NoticeType, subject: NoticeSubject) =>
     prisma
       .forTenant(tenantId)
-      .$transaction((tx): Promise<RaisedNotice[]> => notices.raise(tx, tenantId, type, subject));
+      .$transaction((tx): Promise<RaisedNotice[]> => notices.raise(tx, tenantId, type, subject))
+      .then(async (raised) => {
+        await notices.afterCommit(raised);
+        return raised;
+      });
 
   const resolve = (tenantId: string, type: NoticeType, subjectKey: string) =>
     prisma
@@ -278,6 +283,58 @@ describe('notices.mail (urgent notice e-mail)', () => {
     expect(await jobs.handle(row!.data)).toMatchObject({ sent: true });
     expect(await jobs.handle(row!.data)).toMatchObject({ sent: false, reason: 'recent' });
     expect(mailsTo(owner.email)).toHaveLength(1);
+  });
+
+  it('AV-A2: a slow queue does not hold the transaction of the caller; the e-mail job is sent after the commit', async () => {
+    const owner = await registerTrainer(app.http, 'mail-slow-queue');
+    const queue = app.app.get(NoticeMailQueue);
+    const original = queue.enqueue.bind(queue);
+    // Longer than the 5-second time-out of an interactive Prisma transaction.
+    const spy = vi.spyOn(queue, 'enqueue').mockImplementation(async (data) => {
+      await new Promise((done) => setTimeout(done, 6000));
+      return original(data);
+    });
+    try {
+      const db = prisma.forTenant(owner.tenantId);
+      const raised = await db.$transaction((tx) =>
+        notices.raise(tx, owner.tenantId, 'OWN_NUMBER_DOWN', { subjectKey: 'sender:slow' }),
+      );
+      // The domain change committed, and no job was sent while the transaction was open.
+      expect(spy).not.toHaveBeenCalled();
+      expect(await db.notice.count({ where: { id: raised[0]!.noticeId } })).toBe(1);
+
+      await notices.afterCommit(raised);
+      expect(spy).toHaveBeenCalledTimes(1);
+      const rows = await jobsOf(owner.tenantId);
+      expect(rows.map((row) => row.data['noticeId'])).toEqual([raised[0]!.noticeId]);
+    } finally {
+      spy.mockRestore();
+    }
+  }, 30_000);
+
+  it('AV-A2: a rollback after raise sends no job', async () => {
+    const owner = await registerTrainer(app.http, 'mail-rollback');
+    await expect(
+      prisma.forTenant(owner.tenantId).$transaction(async (tx) => {
+        await notices.raise(tx, owner.tenantId, 'QUOTA_100', { subjectKey: 'band:100:2026-12' });
+        throw new Error('domain change failed (test)');
+      }),
+    ).rejects.toThrow(/domain change failed/);
+    expect(await jobsOf(owner.tenantId)).toEqual([]);
+    expect(await db.owner.notice.count({ where: { tenantId: owner.tenantId } })).toBe(0);
+  });
+
+  it('the job sends nothing for a notice that does not exist', async () => {
+    const owner = await registerTrainer(app.http, 'mail-missing');
+    await expect(
+      jobs.handle({
+        tenantId: owner.tenantId,
+        noticeId: '6f1c2e3a-5b7d-4c8e-9f0a-1b2c3d4e5f99',
+        userId: owner.userId,
+        type: 'QUOTA_100',
+      }),
+    ).resolves.toMatchObject({ sent: false });
+    expect(mailsTo(owner.email)).toEqual([]);
   });
 
   it('refuses a payload that is not valid (dead letter, no retry)', async () => {

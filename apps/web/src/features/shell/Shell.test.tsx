@@ -24,8 +24,11 @@ function LatePage() {
   return ready ? <h1>Página C</h1> : <p>Carregando</p>;
 }
 
-function renderShell() {
-  const container = makeContainer(fakeHttp());
+function renderShell(surface: 'trainer' | 'admin' = 'trainer') {
+  const http = fakeHttp();
+  http.get.mockResolvedValue({ unread: 0 } as never);
+  const container = makeContainer(http);
+  container.surface = surface;
   const root = createRootRoute({
     component: () => (
       <Shell
@@ -78,6 +81,21 @@ describe('Shell', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Página C' });
     await waitForTitle('Página C · PersonalLife');
     expect(heading).toHaveFocus();
+  });
+});
+
+describe('Shell: notice bell', () => {
+  it('shows the notice bell left of the logout button in the trainer area', async () => {
+    renderShell();
+    const bell = await screen.findByRole('button', { name: 'Avisos' });
+    const logout = screen.getByRole('button', { name: 'Sair' });
+    expect(bell.compareDocumentPosition(logout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('does not show the notice bell in the admin area', async () => {
+    renderShell('admin');
+    await screen.findByRole('heading', { level: 1, name: 'Página A' });
+    expect(screen.queryByRole('button', { name: /^Avisos/ })).not.toBeInTheDocument();
   });
 });
 

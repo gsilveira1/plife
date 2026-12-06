@@ -245,3 +245,19 @@ export const DEFAULT_WHATSAPP_BY_PLAN: Record<Plan, boolean> = {
   PRO: true,
   STUDIO: true,
 };
+
+/**
+ * Notices plan, section 4: the type of an in-app notice (pt-BR "Aviso"). Keep identical to the Prisma enum.
+ */
+export const NoticeType = z.enum([
+  'ANAMNESIS_SUBMITTED',
+  'MEDICAL_CLEARANCE',
+  'ANAMNESIS_EXPIRED',
+  'MESSAGE_FAILED',
+  'CLIENT_REPLIED',
+  'CLIENT_OPTED_OUT',
+  'OWN_NUMBER_DOWN',
+  'QUOTA_80',
+  'QUOTA_100',
+]);
+export type NoticeType = z.infer<typeof NoticeType>;

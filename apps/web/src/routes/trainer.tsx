@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-router';
 import type { Permission } from '@personallife/authz';
 import type { NavItem } from '../components/NavBar.tsx';
+import { NoticeEmailSettings } from '../features/account/NoticeEmailSettings.tsx';
 import { anamnesisRoutes } from '../features/anamnesis/routes.tsx';
 import { assessmentsRoutes } from '../features/assessments/routes.tsx';
 import { clientsRoutes } from '../features/clients/routes.tsx';
@@ -23,7 +24,6 @@ import { trainingRoutes } from '../features/training/routes.tsx';
 import { whatsappRoutes } from '../features/whatsapp/routes.tsx';
 import { t } from '../i18n/index.ts';
 import type { Container } from '../services/container.ts';
-import { EmptyState } from '../components/EmptyState.tsx';
 import { Placeholder } from '../features/shell/Placeholder.tsx';
 import { SectionLinksPage } from '../features/shell/SectionLinksPage.tsx';
 import { Shell } from '../features/shell/Shell.tsx';
@@ -184,7 +184,7 @@ export function createTrainerRouter(
           title={t('trainer.accountTitle')}
           links={accountLinks((p) => auth.getState().can(p))}
         >
-          <EmptyState title={t('common.comingSoon')} body={t('common.comingSoonBody')} />
+          <NoticeEmailSettings container={container} />
         </SectionLinksPage>
       );
     },

@@ -4,6 +4,8 @@ import {
   ExerciseMedia,
   ExerciseMediaListResponse,
   LinkSheetResponse,
+  NoticeCountDto,
+  NoticeListDto,
   SetWhatsappBotResponse,
   Sheet,
   TenantStorageUsage,
@@ -86,7 +88,7 @@ describe('ENDPOINT_CATALOGUE', () => {
 });
 
 describe('createApi', () => {
-  it('exposes the fourteen groups (patch 2: platform, servicePlans; BotCenter: whatsapp)', () => {
+  it('exposes the fifteen groups (patch 2: platform, servicePlans; BotCenter: whatsapp; notices)', () => {
     const { http } = fakeHttp();
     const api = createApi(http);
     expect(Object.keys(api).sort()).toEqual(
@@ -100,6 +102,7 @@ describe('createApi', () => {
         'exercises',
         'link',
         'links',
+        'notices',
         'platform',
         'servicePlans',
         'sheets',
@@ -117,6 +120,22 @@ describe('createApi', () => {
     expect(
       request.mock.calls.map((call: unknown[]) => `${String(call[0])} ${String(call[1])}`),
     ).toEqual(['PATCH /v1/service-plans/p1', 'POST /v1/admin/jobs/auth.mail/j1/retry']);
+  });
+
+  it('notices plan, step 2: the notice routes of the caller', async () => {
+    const { http, request } = fakeHttp();
+    const api = createApi(http);
+    await api.notices.count();
+    await api.notices.list({ tab: 'all', cursor: 'c1' });
+    await api.notices.markRead('n1');
+    await api.notices.markAllRead();
+    expect(request.mock.calls).toEqual([
+      ['GET', '/v1/notices/count', { schema: NoticeCountDto }],
+      ['GET', '/v1/notices', { query: { tab: 'all', cursor: 'c1' }, schema: NoticeListDto }],
+      ['POST', '/v1/notices/n1/read', {}],
+      ['POST', '/v1/notices/read-all', {}],
+    ]);
+    expect(ENDPOINT_CATALOGUE.filter((e) => e.group === 'notices')).toHaveLength(4);
   });
 
   it('whatsapp.setBot sends PUT /v1/whatsapp/bot with the enabled flag and validates the response', async () => {

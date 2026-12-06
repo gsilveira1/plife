@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
-import { noticeRetentionCutoff } from './notice-retention';
+import { noticeMailLogCutoff, noticeRetentionCutoff } from './notice-retention';
 
 /**
  * The deletion of notices (notices plan, step 3). `notices` is a strict RLS table, so each method works in
@@ -26,6 +26,20 @@ export class NoticeRetentionService {
     });
     if (result.count > 0)
       this.logger.info({ tenantId, deleted: result.count }, 'expired notices purged');
+    return result.count;
+  }
+
+  /**
+   * The job `notices.purge` also calls this once for each tenant. It deletes the `notice_mail_log` rows of
+   * the tenant older than `NOTICE_MAIL_LOG_RETENTION_DAYS` days, and returns the count.
+   */
+  async purgeMailLog(tenantId: string, now: Date): Promise<number> {
+    const cutoff = noticeMailLogCutoff(now);
+    const result = await this.prisma.forTenant(tenantId).noticeMailLog.deleteMany({
+      where: { tenantId, sentAt: { lt: cutoff } },
+    });
+    if (result.count > 0)
+      this.logger.info({ tenantId, deleted: result.count }, 'expired notice mail log rows purged');
     return result.count;
   }
 

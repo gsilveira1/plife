@@ -65,12 +65,17 @@ export class TenantJobs {
           return { purged: await this.pendingRegistrations.purgeExpired(now) };
         },
       },
-      // Notices plan, step 3: `notices` is a strict RLS table, so each child job purges one tenant.
+      // Notices plan, steps 3 and 6: `notices` and `notice_mail_log` are strict RLS tables, so each child job
+      // purges one tenant.
       'notices.purge': {
         listTargets: tenants,
-        run: async (target, now) => ({
-          purged: await this.noticeRetention.purgeExpired(requireTenant(target), now),
-        }),
+        run: async (target, now) => {
+          const tenantId = requireTenant(target);
+          return {
+            purged: await this.noticeRetention.purgeExpired(tenantId, now),
+            mailLogPurged: await this.noticeRetention.purgeMailLog(tenantId, now),
+          };
+        },
       },
     };
   }

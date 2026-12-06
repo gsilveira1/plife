@@ -73,14 +73,42 @@ describe('notices retention (notices plan, step 3)', () => {
       expect(targets).toEqual(expect.arrayContaining([tenantA.tenantId, tenantB.tenantId]));
       expect(targets).not.toContain(null);
 
-      await expect(handler.run(tenantA.tenantId, now)).resolves.toEqual({ purged: 1 });
+      await expect(handler.run(tenantA.tenantId, now)).resolves.toMatchObject({ purged: 1 });
       expect(await idsOf(tenantA.tenantId)).toEqual([keptA]);
       // The child job of tenant A does not touch tenant B.
       expect(await idsOf(tenantB.tenantId)).toEqual([oldB, recentB].sort());
 
       // Idempotent: a second run of the same tenant deletes nothing and has no error.
-      await expect(handler.run(tenantA.tenantId, now)).resolves.toEqual({ purged: 0 });
+      await expect(handler.run(tenantA.tenantId, now)).resolves.toMatchObject({ purged: 0 });
       expect(await idsOf(tenantA.tenantId)).toEqual([keptA]);
+    });
+
+    it('deletes the notice e-mail log rows older than 30 days, only in its tenant', async () => {
+      const now = new Date();
+      const logRow = (tenant: TrainerSession, days: number) =>
+        db.owner.noticeMailLog.create({
+          data: {
+            tenantId: tenant.tenantId,
+            userId: tenant.userId,
+            type: 'QUOTA_100',
+            sentAt: new Date(now.getTime() - days * DAY_MS),
+          },
+          select: { id: true },
+        });
+      await logRow(tenantA, 31);
+      const keptA = await logRow(tenantA, 29);
+      const oldB = await logRow(tenantB, 31);
+      const logIdsOf = async (tenantId: string): Promise<string[]> =>
+        (await db.owner.noticeMailLog.findMany({ where: { tenantId }, select: { id: true } }))
+          .map((row) => row.id)
+          .sort();
+
+      const handler = app.app.get(TenantJobs).handler('notices.purge');
+      await expect(handler.run(tenantA.tenantId, now)).resolves.toMatchObject({ mailLogPurged: 1 });
+      expect(await logIdsOf(tenantA.tenantId)).toEqual([keptA.id]);
+      expect(await logIdsOf(tenantB.tenantId)).toEqual([oldB.id]);
+
+      await expect(handler.run(tenantA.tenantId, now)).resolves.toMatchObject({ mailLogPurged: 0 });
     });
 
     it('needs a tenant: the platform target is refused', async () => {

@@ -5,6 +5,7 @@ import {
   AUTH_MAIL_QUEUES,
   JOB_TYPES,
   MEDIA_PROCESS_QUEUES,
+  NOTICES_MAIL_QUEUES,
   queueNames,
 } from '../jobs/job-definitions';
 import { cronConfigKey, cronOf, queueCatalog } from './admin-jobs-catalog';
@@ -62,7 +63,7 @@ describe('queue catalog of the jobs panel', () => {
   });
 
   it('has the event queues and their dead-letter queues', () => {
-    for (const queues of [MEDIA_PROCESS_QUEUES, AUTH_MAIL_QUEUES]) {
+    for (const queues of [MEDIA_PROCESS_QUEUES, AUTH_MAIL_QUEUES, NOTICES_MAIL_QUEUES]) {
       expect(catalog).toContainEqual({
         name: queues.queue,
         kind: 'EVENT',
@@ -82,6 +83,6 @@ describe('queue catalog of the jobs panel', () => {
     const names = catalog.map((q) => q.name);
     expect(new Set(names).size).toBe(names.length);
     for (const name of names) expect(AdminQueueName.safeParse(name).success, name).toBe(true);
-    expect(catalog.length).toBe(JOB_TYPES.length * 3 + 4);
+    expect(catalog.length).toBe(JOB_TYPES.length * 3 + 6);
   });
 });

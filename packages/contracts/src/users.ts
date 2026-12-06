@@ -7,11 +7,15 @@ export const UserProfile = z.object({
   name: z.string(),
   mfaEnabled: z.boolean(),
   createdAt: isoDateTime,
+  /** Notices plan, step 6 (additive): the switch "Avisos urgentes por e-mail". */
+  urgentNoticeEmail: z.boolean(),
 });
 export type UserProfile = z.infer<typeof UserProfile>;
 
 export const UpdateProfileRequest = z.object({
   name: z.string().trim().min(2).max(120),
+  /** Notices plan, step 6 (additive): when it is not in the body, the value does not change. */
+  urgentNoticeEmail: z.boolean().optional(),
 });
 export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequest>;
 

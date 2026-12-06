@@ -12,7 +12,14 @@ import {
 import type { MailTemplateData } from './mail-templates';
 
 const URL_WITH_TOKEN = 'https://app.personallife.com.br/confirm-registration#token=abc_DEF-123';
-const DATA: MailTemplateData = { url: URL_WITH_TOKEN, validForMinutes: 1440 };
+const ACCOUNT_URL = 'https://app.personallife.com.br/app/account';
+/** The auth templates ignore `tenantName` and `accountUrl`; the notice templates need them. */
+const DATA: MailTemplateData = {
+  url: URL_WITH_TOKEN,
+  validForMinutes: 1440,
+  tenantName: 'Studio Ana',
+  accountUrl: ACCOUNT_URL,
+};
 
 /** Counts the opening and the closing tags of `tag`. */
 function tagBalance(html: string, tag: string): { open: number; close: number } {
@@ -139,5 +146,59 @@ describe('renderMail (section 16.4, CLAUDE.md 1.A)', () => {
     expect(() =>
       renderMail('password-reset', { url: 'javascript:alert(1)', validForMinutes: 60 }),
     ).toThrow(/http or https/);
+  });
+});
+
+describe('renderMail: the urgent notice e-mails (notices plan, step 6)', () => {
+  const NOTICE_DATA: MailTemplateData = {
+    url: 'https://app.personallife.com.br/app/account/whatsapp',
+    tenantName: 'Studio <Ana>',
+    accountUrl: ACCOUNT_URL,
+  };
+
+  it.each(['notice-own-number-down', 'notice-quota-100'] as const)(
+    '%s: a short subject, the tenant name, the app button, and the account link',
+    (name) => {
+      const mail = renderMail(name, NOTICE_DATA);
+      expect(mail.subject.length).toBeLessThanOrEqual(60);
+      expect(mail.subject).toMatch(/^Aviso urgente/);
+      expect(mail.html).toContain('Studio &lt;Ana&gt;');
+      expect(mail.html).not.toContain('Studio <Ana>');
+      expect(mail.text).toContain('Studio <Ana>');
+      expect(mail.html).toContain('href="https://app.personallife.com.br/app/account/whatsapp"');
+      expect(mail.html).toContain(`href="${ACCOUNT_URL}"`);
+      expect(mail.html).toMatch(/Avisos urgentes por e-mail/);
+      expect(mail.text).toContain(ACCOUNT_URL);
+      expect(mail.html).toContain('Abrir o PersonalLife');
+    },
+  );
+
+  it('shows only the last 4 digits of the number, when the job gives them', () => {
+    const without = renderMail('notice-own-number-down', NOTICE_DATA);
+    expect(without.text).toMatch(/seu número do WhatsApp/);
+    const withNumber = renderMail('notice-own-number-down', {
+      ...NOTICE_DATA,
+      numberLast4: '4321',
+    });
+    expect(withNumber.text).toMatch(/final 4321/);
+    expect(() =>
+      renderMail('notice-own-number-down', { ...NOTICE_DATA, numberLast4: '99876-4321' }),
+    ).toThrow(/4 digits/);
+  });
+
+  it('refuses a notice e-mail without the tenant name or the account link', () => {
+    expect(() =>
+      renderMail('notice-quota-100', { url: NOTICE_DATA.url, accountUrl: ACCOUNT_URL }),
+    ).toThrow(/tenantName/);
+    expect(() =>
+      renderMail('notice-quota-100', { url: NOTICE_DATA.url, tenantName: 'Studio Ana' }),
+    ).toThrow(/accountUrl/);
+    expect(() =>
+      renderMail('notice-quota-100', { ...NOTICE_DATA, accountUrl: 'javascript:alert(1)' }),
+    ).toThrow(/http or https/);
+  });
+
+  it('the auth e-mails have no account link', () => {
+    expect(renderMail('password-reset', DATA).html).not.toContain(ACCOUNT_URL);
   });
 });

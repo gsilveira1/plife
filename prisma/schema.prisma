@@ -242,6 +242,7 @@ model Tenant {
   servicePlans   ServicePlan[]
   clientPlans    ClientServicePlan[]
   notices        Notice[]
+  noticeMailLogs NoticeMailLog[]
   assessments    Assessment[]
   sessions       TrainingSession[]
   consents       Consent[]
@@ -267,6 +268,8 @@ model User {
   mfaLockedUntil      DateTime?
   /// Last accepted TOTP time step (30 s). A code of this step or an earlier step is refused (replay).
   mfaLastTimeStep     Int?
+  /// Notices plan, step 6: the switch "Avisos urgentes por e-mail" of the account page.
+  urgentNoticeEmail   Boolean   @default(true)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -281,6 +284,7 @@ model User {
   servicePlans        ServicePlan[]        @relation("ServicePlanCreator")
   clientPlans         ClientServicePlan[]  @relation("ClientPlanAssigner")
   notices             Notice[]
+  noticeMailLogs      NoticeMailLog[]
 
   @@map("users")
 }
@@ -794,6 +798,22 @@ model Notice {
   /// The LGPD purge of one client (notices plan, step 3).
   @@index([tenantId, clientId])
   @@map("notices")
+}
+
+/// Notices plan, step 6: one row for each urgent notice e-mail. The job `notices.mail` sends at most one
+/// e-mail of each user and type in 24 hours. No address and no client data (RC05). Retention: 30 days.
+model NoticeMailLog {
+  id       String     @id @default(uuid()) @db.Uuid
+  tenantId String     @db.Uuid
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId   String     @db.Uuid
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type     NoticeType
+  sentAt   DateTime
+
+  @@index([userId, type, sentAt])
+  @@index([sentAt])
+  @@map("notice_mail_log")
 }
 
 model WorkoutSheet {

@@ -1,6 +1,11 @@
 import { metrics } from '@opentelemetry/api';
 import type { Logger } from 'pino';
-import type { AUTH_MAIL_JOB, JobType, MEDIA_PROCESS_JOB } from './job-definitions';
+import type {
+  AUTH_MAIL_JOB,
+  JobType,
+  MEDIA_PROCESS_JOB,
+  NOTICES_MAIL_JOB,
+} from './job-definitions';
 import { classifyError, errorSummary } from './job-errors';
 
 /**
@@ -9,7 +14,8 @@ import { classifyError, errorSummary } from './job-errors';
  */
 export type JobKind = 'primary' | 'tenant' | 'event';
 /** The names that the runner logs and measures: the scheduled job types and the event jobs. */
-export type RunnableJobType = JobType | typeof MEDIA_PROCESS_JOB | typeof AUTH_MAIL_JOB;
+export type RunnableJobType =
+  JobType | typeof MEDIA_PROCESS_JOB | typeof AUTH_MAIL_JOB | typeof NOTICES_MAIL_JOB;
 export type JobOutcome = 'completed' | 'retry' | 'deadletter';
 
 /** The pg-boss settlement of one job (`perJobResults`). */

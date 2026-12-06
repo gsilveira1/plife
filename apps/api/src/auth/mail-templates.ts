@@ -1,19 +1,32 @@
 /**
- * The pt-BR templates of the auth e-mails (section 16.4). The HTML uses a `<table>` layout, inline CSS, and
+ * The pt-BR templates of the auth e-mails (section 16.4) and of the urgent notice e-mails (notices plan,
+ * step 6). The HTML uses a `<table>` layout, inline CSS, and
  * closed tags (CLAUDE.md 1.A), so that the spam filters and the old e-mail clients show it correctly.
  * Each e-mail also has a text version. The colors are the HSL tokens of the PWA (WCAG contrast). The button
  * also has a `bgcolor` hex fallback, because some versions of Outlook ignore an HSL background.
  */
-export const MAIL_TEMPLATES = ['password-reset', 'register-confirm', 'register-notice'] as const;
+export const MAIL_TEMPLATES = [
+  'password-reset',
+  'register-confirm',
+  'register-notice',
+  'notice-own-number-down',
+  'notice-quota-100',
+] as const;
 export type MailTemplate = (typeof MAIL_TEMPLATES)[number];
 
 /**
  * The values of a template. `url` is the link of the e-mail. `validForMinutes` is the time that the link
- * works (the confirmation and the reset e-mails). The e-mails carry no other user data.
+ * works (the confirmation and the reset e-mails). The notice e-mails also need `tenantName` and
+ * `accountUrl` (the page with the switch of the e-mail), and can show `numberLast4`. The e-mails carry no
+ * other user data and no client data.
  */
 export interface MailTemplateData {
   url: string;
   validForMinutes?: number;
+  tenantName?: string;
+  accountUrl?: string;
+  /** The last 4 digits of a phone number (`lastFourDigits`). Never the full number. */
+  numberLast4?: string;
 }
 
 export interface RenderedMail {
@@ -72,6 +85,8 @@ interface TemplateText {
   action: string;
   /** The text after the button: what to do when the person did not ask for the e-mail. */
   footer: string;
+  /** A second link after the footer (the notice e-mails: the page to turn the e-mail off). */
+  secondary?: { text: string; label: string; url: string };
 }
 
 function validityOf(template: MailTemplate, data: MailTemplateData): string {
@@ -80,6 +95,40 @@ function validityOf(template: MailTemplate, data: MailTemplateData): string {
   }
   return formatValidity(data.validForMinutes);
 }
+
+function required(
+  template: MailTemplate,
+  data: MailTemplateData,
+  key: 'tenantName' | 'accountUrl',
+): string {
+  const value = data[key];
+  if (value === undefined || value.trim().length === 0) {
+    throw new Error(`The template ${template} needs ${key}`);
+  }
+  return value;
+}
+
+/** The text of the number in a notice e-mail: only its last 4 digits, or a generic text. */
+function numberOf(data: MailTemplateData): string {
+  if (data.numberLast4 === undefined) return 'seu número do WhatsApp';
+  if (!/^\d{4}$/.test(data.numberLast4)) throw new Error('numberLast4 must have 4 digits only');
+  return `seu número do WhatsApp com final ${data.numberLast4}`;
+}
+
+/** The end of each notice e-mail: why the person gets it, and the link to turn it off. */
+function noticeSecondary(
+  template: MailTemplate,
+  data: MailTemplateData,
+): TemplateText['secondary'] {
+  return {
+    text: 'Para parar de receber estes e-mails, desligue a opção "Avisos urgentes por e-mail" na sua conta.',
+    label: 'Abrir a página Conta',
+    url: safeUrl(required(template, data, 'accountUrl')),
+  };
+}
+
+const NOTICE_FOOTER =
+  'Você recebe este e-mail porque a opção "Avisos urgentes por e-mail" está ligada. Enviamos no máximo um e-mail deste tipo a cada 24 horas.';
 
 const TEXTS: Record<MailTemplate, (data: MailTemplateData) => TemplateText> = {
   'password-reset': (data) => ({
@@ -114,6 +163,30 @@ const TEXTS: Record<MailTemplate, (data: MailTemplateData) => TemplateText> = {
     ],
     action: 'Redefinir senha',
     footer: 'Se não foi você, ignore este e-mail. Sua conta e sua senha continuam as mesmas.',
+  }),
+  'notice-own-number-down': (data) => ({
+    subject: 'Aviso urgente: WhatsApp desconectado no PersonalLife',
+    heading: 'Seu WhatsApp está desconectado',
+    paragraphs: [
+      `Conta: ${required('notice-own-number-down', data, 'tenantName')}.`,
+      `O ${numberOf(data)} está desconectado. As mensagens para os seus clientes não saem por este número até a nova conexão.`,
+      'Abra o PersonalLife para ver o aviso e conectar o número de novo.',
+    ],
+    action: 'Abrir o PersonalLife',
+    footer: NOTICE_FOOTER,
+    secondary: noticeSecondary('notice-own-number-down', data),
+  }),
+  'notice-quota-100': (data) => ({
+    subject: 'Aviso urgente: limite de mensagens no PersonalLife',
+    heading: 'O limite de mensagens do mês acabou',
+    paragraphs: [
+      `Conta: ${required('notice-quota-100', data, 'tenantName')}.`,
+      'Sua conta usou 100% das mensagens do plano neste mês.',
+      'Abra o PersonalLife para ver o aviso e os planos da plataforma.',
+    ],
+    action: 'Abrir o PersonalLife',
+    footer: NOTICE_FOOTER,
+    secondary: noticeSecondary('notice-quota-100', data),
   }),
 };
 
@@ -184,6 +257,7 @@ function htmlOf(text: TemplateText, url: string): string {
     `<p style="margin:0 0 12px 0;">Se o botão não funcionar, copie e cole este endereço no navegador:</p>`,
     `<p style="margin:0 0 12px 0;word-break:break-all;"><a href="${href}" style="color:${MAIL_COLORS.primary};">${href}</a></p>`,
     `<p style="margin:0;">${escapeHtml(text.footer)}</p>`,
+    secondaryHtml(text),
     '</td>',
     '</tr>',
     '</table>',
@@ -195,7 +269,17 @@ function htmlOf(text: TemplateText, url: string): string {
   ].join('\n');
 }
 
+/** The second link of the e-mail (the notice e-mails), or nothing. */
+function secondaryHtml(text: TemplateText): string {
+  if (!text.secondary) return '';
+  const href = escapeHtml(text.secondary.url);
+  return `<p style="margin:12px 0 0 0;">${escapeHtml(text.secondary.text)} <a href="${href}" style="color:${MAIL_COLORS.primary};">${escapeHtml(text.secondary.label)}</a></p>`;
+}
+
 function textOf(text: TemplateText, url: string): string {
+  const secondary = text.secondary
+    ? ['', text.secondary.text, `${text.secondary.label}: ${text.secondary.url}`]
+    : [];
   return [
     text.heading,
     '',
@@ -203,12 +287,13 @@ function textOf(text: TemplateText, url: string): string {
     `${text.action}: ${url}`,
     '',
     text.footer,
+    ...secondary,
     '',
     'PersonalLife',
   ].join('\n');
 }
 
-/** Renders one auth e-mail (subject, HTML, and text). */
+/** Renders one e-mail (subject, HTML, and text). */
 export function renderMail(template: MailTemplate, data: MailTemplateData): RenderedMail {
   const text = TEXTS[template](data);
   const url = safeUrl(data.url);

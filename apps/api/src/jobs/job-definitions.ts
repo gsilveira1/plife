@@ -268,3 +268,15 @@ export function parseAuthMailData(data: unknown): AuthMailJobData | null {
   if (!isUuid(subjectId)) return null;
   return { kind: kind as AuthMailKind, subjectId };
 }
+
+// ---------------------------------------------------------------------------
+// Notices plan, step 6: the urgent notice e-mail. One job for each new notice of an e-mail type, with a
+// start delay. The job runs in the API process. The rules and the payload are in `notices/notice-mail.rules.ts`.
+// ---------------------------------------------------------------------------
+
+export const NOTICES_MAIL_JOB = 'notices.mail';
+
+export const NOTICES_MAIL_QUEUES: EventJobQueues = {
+  queue: NOTICES_MAIL_JOB,
+  deadLetter: `${NOTICES_MAIL_JOB}.dlq`,
+};

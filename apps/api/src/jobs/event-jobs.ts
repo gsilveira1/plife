@@ -1,5 +1,5 @@
 import { Injectable, Module } from '@nestjs/common';
-import type { PgBoss } from './boss';
+import type { PgBoss, RetryPolicy } from './boss';
 import type { EventJobQueues } from './job-definitions';
 import type { RunnableJobType } from './job-runner';
 
@@ -14,6 +14,8 @@ export interface EventJobDefinition {
   queues: EventJobQueues;
   /** The time that a job can stay active before pg-boss expires it (and retries it). */
   expireInSeconds: number;
+  /** The retry limit and delay of the queue. Default: the retry policy of the job runner (`JOBS_RETRY_*`). */
+  retry?: RetryPolicy;
   /** The work of one job. It returns the output that pg-boss keeps (counts and ids only, RC05). */
   handle(data: unknown): Promise<Record<string, unknown>>;
 }
@@ -30,6 +32,8 @@ export class JobsUnavailableError extends Error {
 export interface EventJobKeys {
   id: string;
   singletonKey: string;
+  /** The delay before the job can start, in seconds (pg-boss `startAfter`). Default: no delay. */
+  startAfter?: number;
 }
 
 /**
@@ -76,7 +80,11 @@ export class EventJobs {
   async send(queue: string, data: object, keys: EventJobKeys): Promise<boolean> {
     const boss = this.boss;
     if (!boss) throw new JobsUnavailableError();
-    const id = await boss.send(queue, data, { id: keys.id, singletonKey: keys.singletonKey });
+    const options =
+      keys.startAfter === undefined
+        ? { id: keys.id, singletonKey: keys.singletonKey }
+        : { id: keys.id, singletonKey: keys.singletonKey, startAfter: keys.startAfter };
+    const id = await boss.send(queue, data, options);
     return id !== null;
   }
 }

@@ -210,7 +210,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     await configureEventQueues(
       boss,
       definition.queues,
-      this.runner.retryPolicy,
+      definition.retry ?? this.runner.retryPolicy,
       definition.expireInSeconds,
     );
     await boss.work(definition.queues.queue, this.runner.workOptions(), (jobs) =>

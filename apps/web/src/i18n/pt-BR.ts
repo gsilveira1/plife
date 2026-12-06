@@ -7,6 +7,7 @@
  * (see `client.ts`), so that it does not download the texts of the trainer areas (finding A3).
  */
 import { account } from './account.ts';
+import { accountSettings } from './account-settings.ts';
 import { adminConsole } from './admin-console.ts';
 import { anamnesisClient, anamnesisTrainer } from './anamnesis.ts';
 import { assessments } from './assessments.ts';
@@ -32,6 +33,7 @@ export const ptBR = {
   media: { ...exerciseMediaClient.media, ...exerciseMediaTrainer.media },
   ...core,
   ...account,
+  ...accountSettings,
 } as const;
 
 export type Dictionary = typeof ptBR;

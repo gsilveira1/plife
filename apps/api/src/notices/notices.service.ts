@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
   NoticeCountDto,
   NoticeListDto,
@@ -15,6 +15,7 @@ import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import type { NoticeSubject } from './notice-grouping';
+import { NoticeMailSender } from './notice-mail.queue';
 import { NOTICE_RECIPIENTS } from './notice-recipients';
 import type { NoticeRecipientsFn } from './notice-recipients';
 import { clientDisplayName, toNoticeDto } from './notices.mapper';
@@ -42,6 +43,7 @@ export class NoticesService {
     private readonly repository: NoticesRepository,
     private readonly clock: Clock,
     @Inject(NOTICE_RECIPIENTS) private readonly recipientsOf: NoticeRecipientsFn,
+    @Optional() private readonly mail?: NoticeMailSender,
   ) {}
 
   /**
@@ -78,6 +80,8 @@ export class NoticesService {
       { tenantId, type, noticeIds: raised.map((r) => r.noticeId) },
       'notice raised',
     );
+    // Step 6: a new notice of an e-mail type queues its urgent e-mail (`NoticeMailSender`).
+    await this.mail?.afterRaise(tenantId, type, raised);
     return raised;
   }
 

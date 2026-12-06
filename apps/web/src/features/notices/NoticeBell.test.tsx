@@ -373,4 +373,49 @@ describe('NoticeBell: actions', () => {
     expect(await screen.findByRole('button', { name: 'Avisos' })).toBeInTheDocument();
     expect(within(panel).getByRole('tab', { name: 'Não lidos (0)' })).toBeInTheDocument();
   });
+
+  it('AV-T2: a failed "mark read" shows a warning toast and still opens the target page', async () => {
+    const notice = makeNotice({
+      type: 'MEDICAL_CLEARANCE',
+      urgent: true,
+      anamnesisId: '22222222-2222-4222-8222-222222222222',
+    });
+    server.count = 1;
+    server.unread = [notice];
+    const { router, appContainer } = renderBell();
+    http.post.mockRejectedValue(new Error('network') as never);
+    const { user, panel } = await openPanel();
+    await user.click(await within(panel).findByRole('button', { name: /PAR-Q\+/ }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        '/anamneses/22222222-2222-4222-8222-222222222222',
+      ),
+    );
+    expect(appContainer.uiStore.getState().toasts).toEqual([
+      expect.objectContaining({
+        message: 'Não foi possível marcar o aviso como lido.',
+        kind: 'warning',
+      }),
+    ]);
+  });
+
+  it('AV-T2: a failed "Marcar todos como lidos" shows an error toast and keeps the list', async () => {
+    server.count = 1;
+    server.unread = [makeNotice({ clientName: 'Ana' })];
+    const { appContainer } = renderBell();
+    http.post.mockRejectedValue(new Error('network') as never);
+    const { user, panel } = await openPanel();
+    await within(panel).findByText('Ana respondeu a anamnese');
+    await user.click(within(panel).getByRole('button', { name: 'Marcar todos como lidos' }));
+    await waitFor(() =>
+      expect(appContainer.uiStore.getState().toasts).toEqual([
+        expect.objectContaining({
+          message: 'Não foi possível marcar os avisos como lidos.',
+          kind: 'error',
+        }),
+      ]),
+    );
+    expect(within(panel).getByText('Ana respondeu a anamnese')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
 });

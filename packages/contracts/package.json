@@ -103,6 +103,11 @@
       "import": "./dist/botcenter.js",
       "default": "./dist/botcenter.js"
     },
+    "./notices": {
+      "types": "./dist/notices.d.ts",
+      "import": "./dist/notices.js",
+      "default": "./dist/notices.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -15,6 +15,7 @@ import { servicePlans } from './service-plans.ts';
 import { core } from './core.ts';
 import { exercisesSheets } from './exercises-sheets.ts';
 import { exerciseMediaClient, exerciseMediaTrainer } from './exercise-media.ts';
+import { notices } from './notices.ts';
 import { platformPlans } from './platform-plans.ts';
 import { trainingClient, trainingTrainer } from './training.ts';
 import { whatsapp } from './whatsapp.ts';
@@ -32,6 +33,7 @@ export const ptBR = {
   media: { ...exerciseMediaClient.media, ...exerciseMediaTrainer.media },
   ...core,
   ...account,
+  ...notices,
 } as const;
 
 export type Dictionary = typeof ptBR;

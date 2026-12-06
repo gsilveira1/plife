@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { createRoute, redirect, RouterProvider, type AnyRoute } from '@tanstack/react-router';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '@personallife/contracts';
 import { createAuthStore } from '../stores/authStore.ts';
@@ -78,8 +78,18 @@ const trainerUser: AuthUser = {
 
 let container: Container;
 
+/** The islands render the router inside `AppProviders`; the shell needs the query client. */
+function renderRouter(router: Parameters<typeof RouterProvider>[0]['router']) {
+  return render(
+    <QueryClientProvider client={container.queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
 beforeEach(() => {
-  const http = {} as HttpClient;
+  // The trainer shell has the notice bell: it reads the notice count.
+  const http = { get: () => Promise.resolve({ unread: 0 }) } as unknown as HttpClient;
   const telemetry = noopTelemetry();
   container = {
     surface: 'trainer',
@@ -150,7 +160,7 @@ describe('trainer router', () => {
       permissions: [...trainerUser.permissions, 'service-plan:read', 'tenant:read'],
     });
     const router = createTrainerRouter(container, [trainerStub]);
-    render(<RouterProvider router={router} />);
+    renderRouter(router);
     expect(await screen.findByRole('heading', { level: 1, name: 'Conta' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Navegação principal' });
     expect(within(nav).queryByRole('link', { name: 'Planos da plataforma' })).toBeNull();
@@ -170,7 +180,7 @@ describe('trainer router', () => {
     window.history.replaceState(null, '', '/app/account');
     container.authStore.getState().setSession('tok', 900, trainerUser);
     const router = createTrainerRouter(container, [trainerStub]);
-    render(<RouterProvider router={router} />);
+    renderRouter(router);
     expect(await screen.findByRole('heading', { level: 1, name: 'Conta' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Planos da plataforma' })).toBeNull();
   });
@@ -178,7 +188,7 @@ describe('trainer router', () => {
   it('renders the shell with the sections the user can access', async () => {
     container.authStore.getState().setSession('tok', 900, trainerUser);
     const router = createTrainerRouter(container, [trainerStub]);
-    render(<RouterProvider router={router} />);
+    renderRouter(router);
     expect(
       await screen.findByRole('navigation', { name: 'Navegação principal' }),
     ).toBeInTheDocument();
@@ -201,7 +211,7 @@ describe('trainer router', () => {
       configurable: true,
     });
     const router = createTrainerRouter(container, [trainerStub]);
-    render(<RouterProvider router={router} />);
+    renderRouter(router);
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?next=%2Fapp%2F'));
     Object.defineProperty(window, 'location', {
       value: original,
@@ -216,7 +226,7 @@ describe('trainer router', () => {
       .getState()
       .setSession('tok', 900, { ...trainerUser, permissions: ['training-log:read'] });
     const router = createTrainerRouter(container, [trainerStub]);
-    render(<RouterProvider router={router} />);
+    renderRouter(router);
     expect(await screen.findByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument();
     expect(container.uiStore.getState().toasts[0]?.message).toBe(
       'Sua conta não tem acesso a esta área.',
@@ -242,7 +252,7 @@ describe('admin router', () => {
       configurable: true,
     });
     const router = createAdminRouter(container, [adminStub]);
-    render(<RouterProvider router={router} />);
+    renderRouter(router);
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/app'));
     Object.defineProperty(window, 'location', {
       value: original,
@@ -268,7 +278,7 @@ describe('admin router', () => {
       permissions: ['platform:tenants:read', 'platform:audit:read'],
     });
     const router = createAdminRouter(container, [adminStub]);
-    render(<RouterProvider router={router} />);
+    renderRouter(router);
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Visão geral' }),
     ).toBeInTheDocument();
@@ -295,7 +305,7 @@ describe('admin router', () => {
       permissions: ['platform:tenants:read', 'platform:audit:read', 'platform:jobs:read'],
     });
     const router = createAdminRouter(container, [adminStub]);
-    render(<RouterProvider router={router} />);
+    renderRouter(router);
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Mais áreas' }),
     ).toBeInTheDocument();

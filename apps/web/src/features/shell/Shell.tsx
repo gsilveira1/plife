@@ -5,7 +5,9 @@ import { NavBar, type NavItem } from '../../components/NavBar.tsx';
 import { OfflineBanner } from '../../components/OfflineBanner.tsx';
 import { t } from '../../i18n/index.ts';
 import { useAuth, useSync } from '../../app/hooks.ts';
+import { getContainer } from '../../services/container.ts';
 import { ImpersonationBanner } from '../admin/ImpersonationBanner.tsx';
+import { NoticeBell } from '../notices/NoticeBell.tsx';
 
 export interface ShellProps {
   title: string;
@@ -65,6 +67,9 @@ export function Shell({ title, items, onLogout, children }: ShellProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const name = useAuth((s) => s.user?.name ?? '');
   const sync = useSync();
+  // Notices belong to a user of a tenant. The admin area and a session with no tenant have no bell.
+  const hasTenant = useAuth((s) => Boolean(s.user?.tenantId));
+  const showNotices = hasTenant && getContainer().surface === 'trainer';
   const mainRef = useRouteFocusAndTitle(title);
   return (
     <div className="flex min-h-dvh flex-col pb-20 md:pb-0">
@@ -83,6 +88,7 @@ export function Shell({ title, items, onLogout, children }: ShellProps) {
           <span className="hidden text-sm text-text-muted sm:inline">
             {t('trainer.welcome', { name })}
           </span>
+          {showNotices && <NoticeBell />}
           <button
             type="button"
             onClick={onLogout}

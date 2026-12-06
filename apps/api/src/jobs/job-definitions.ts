@@ -7,12 +7,14 @@ export const JOBS_SCHEMA = 'pgboss';
 /**
  * The scheduled tenant jobs of finding A6. The API process runs them (`JOBS_ROLE` `api` or `all`).
  * Patch 2 (S8): `registrations.purge` deletes the expired pending registrations (platform rows only).
+ * Notices plan, step 3: `notices.purge` deletes the notices with no event in 90 days (one job for each tenant).
  */
 export const SCHEDULED_JOB_TYPES = [
   'anamnesis.expire',
   'clients.anonymize',
   'idempotency.purge',
   'registrations.purge',
+  'notices.purge',
 ] as const;
 export type ScheduledJobType = (typeof SCHEDULED_JOB_TYPES)[number];
 
@@ -53,6 +55,7 @@ export const JOB_WINDOW: Record<JobType, WindowPeriod> = {
   'clients.anonymize': 'day',
   'idempotency.purge': 'day',
   'registrations.purge': 'day',
+  'notices.purge': 'day',
   'media.sweep-pending': 'quarter-hour',
   'media.purge-raw': 'day',
   'media.purge-deleted': 'day',

@@ -246,6 +246,8 @@ const EnvSchema = z
     JOBS_CRON_IDEMPOTENCY_PURGE: cron.default('15 4 * * *'),
     /** Patch 2 (S8): the daily purge of the expired pending registrations. */
     JOBS_CRON_REGISTRATIONS_PURGE: cron.default('20 4 * * *'),
+    /** Notices plan, step 3: the daily purge of the notices with no event in 90 days. */
+    JOBS_CRON_NOTICES_PURGE: cron.default('25 4 * * *'),
     /**
      * Media sweeps. Patch 2 (section 16.5): `media.sweep-pending` runs every 15 minutes and its window is
      * 15 minutes (`YYYYMMDDTHHMM`). The window of the purges is one day.

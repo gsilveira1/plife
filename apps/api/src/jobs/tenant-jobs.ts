@@ -3,6 +3,7 @@ import { AnamnesisExpiryService } from '../anamnesis/anamnesis-expiry.service';
 import { ClientsService, DEFAULT_RETENTION_DAYS } from '../clients/clients.service';
 import { PendingRegistrationsRepository } from '../auth/pending-registrations.repository';
 import { IdempotencyPurgeService } from '../common/idempotency/idempotency-purge.service';
+import { NoticeRetentionService } from '../notices/notice-retention.service';
 import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { PrismaService } from '../tenancy/prisma.service';
@@ -35,6 +36,7 @@ export class TenantJobs {
     private readonly clients: ClientsService,
     private readonly idempotencyPurge: IdempotencyPurgeService,
     private readonly pendingRegistrations: PendingRegistrationsRepository,
+    private readonly noticeRetention: NoticeRetentionService,
   ) {
     const tenants = (): Promise<JobTarget[]> => this.listTenantIds();
     this.handlers = {
@@ -62,6 +64,13 @@ export class TenantJobs {
           if (target !== null) throw new Error('registrations.purge has only the platform target');
           return { purged: await this.pendingRegistrations.purgeExpired(now) };
         },
+      },
+      // Notices plan, step 3: `notices` is a strict RLS table, so each child job purges one tenant.
+      'notices.purge': {
+        listTargets: tenants,
+        run: async (target, now) => ({
+          purged: await this.noticeRetention.purgeExpired(requireTenant(target), now),
+        }),
       },
     };
   }

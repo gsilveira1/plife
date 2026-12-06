@@ -128,6 +128,7 @@ E2E and load tests run in CI against the preview or staging environment.
   - `JOBS_ENABLED` defaults to `true`, but to `false` when `NODE_ENV=test`. The integration test of a module that needs jobs sets it to `true`.
   - `apps/api/src/scripts/anonymize-deleted-clients.ts` now only sends the primary job `clients.anonymize`.
 - 2026-12-06 (notices plan, step 3): the type `ClientPurgeSection` now accepts `notices` in addition to the export sections. The export has no `notices` section. Reason: a notice has no personal data to export, and an export section changes the response of the export route. Thus, `notices` has a purger (`NoticesClientData`) and no export contributor.
+- 2026-12-06 (notices plan, step 3): the job `notices.purge` (daily, `JOBS_CRON_NOTICES_PURGE`) sends one child job for each tenant. Each child job deletes the notices of the tenant with `updatedAt` older than 90 days in one statement, as the other purge jobs do.
 
 ## 7. Patch 1: exercise media (architecture v1.3)
 

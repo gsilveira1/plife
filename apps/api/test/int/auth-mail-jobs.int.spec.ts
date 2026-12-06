@@ -41,6 +41,7 @@ describe('auth.mail and registrations.purge (pg-boss)', () => {
         JOBS_CRON_CLIENTS_ANONYMIZE: '0 0 1 1 *',
         JOBS_CRON_IDEMPOTENCY_PURGE: '0 0 1 1 *',
         JOBS_CRON_REGISTRATIONS_PURGE: '0 0 1 1 *',
+        JOBS_CRON_NOTICES_PURGE: '0 0 1 1 *',
       },
       override: (builder) =>
         builder

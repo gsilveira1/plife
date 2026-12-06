@@ -228,6 +228,8 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
         return this.config.JOBS_CRON_IDEMPOTENCY_PURGE;
       case 'registrations.purge':
         return this.config.JOBS_CRON_REGISTRATIONS_PURGE;
+      case 'notices.purge':
+        return this.config.JOBS_CRON_NOTICES_PURGE;
     }
   }
 

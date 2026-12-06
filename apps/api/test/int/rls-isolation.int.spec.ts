@@ -177,6 +177,17 @@ async function createFixture(db: TestDatabase): Promise<Set<string>> {
     },
   });
   add('ClientServicePlan');
+  // Notices plan, step 1: the in-app notices of the tenant owner.
+  await o.notice.create({
+    data: {
+      tenantId: TENANT_A,
+      userId: trainer.id,
+      type: 'CLIENT_REPLIED',
+      subjectKey: `client:${client.id}`,
+      clientId: client.id,
+    },
+  });
+  add('Notice');
   const sheet = await o.workoutSheet.create({
     data: { tenantId: TENANT_A, clientId: client.id, trainerId: trainer.id, name: 'S' },
   });

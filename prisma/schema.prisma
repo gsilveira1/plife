@@ -205,6 +205,19 @@ enum ServicePlanPeriod {
   YEARLY
 }
 
+/// Notices plan, section 4: the type of an in-app notice. Keep identical to `NoticeType` in contracts.
+enum NoticeType {
+  ANAMNESIS_SUBMITTED
+  MEDICAL_CLEARANCE
+  ANAMNESIS_EXPIRED
+  MESSAGE_FAILED
+  CLIENT_REPLIED
+  CLIENT_OPTED_OUT
+  OWN_NUMBER_DOWN
+  QUOTA_80
+  QUOTA_100
+}
+
 // ---------------------------------------------------------------------------
 // Platform tables (no tenantId, no RLS). Access to them is only through grants.
 // ---------------------------------------------------------------------------
@@ -228,6 +241,7 @@ model Tenant {
   exerciseMedia  ExerciseMedia[]
   servicePlans   ServicePlan[]
   clientPlans    ClientServicePlan[]
+  notices        Notice[]
   assessments    Assessment[]
   sessions       TrainingSession[]
   consents       Consent[]
@@ -266,6 +280,7 @@ model User {
   exerciseMedia       ExerciseMedia[]      @relation("MediaCreator")
   servicePlans        ServicePlan[]        @relation("ServicePlanCreator")
   clientPlans         ClientServicePlan[]  @relation("ClientPlanAssigner")
+  notices             Notice[]
 
   @@map("users")
 }
@@ -441,6 +456,7 @@ model Client {
   assessments     Assessment[]
   sessions        TrainingSession[]
   servicePlans    ClientServicePlan[]
+  notices         Notice[]
 
   @@index([tenantId, trainerId, status])
   /// Keyset order of the client list (`clients.repository.ts`: name, id).
@@ -596,6 +612,7 @@ model Anamnesis {
   expiresAt             DateTime
   linkId                String?           @db.Uuid
   updatedAt             DateTime          @updatedAt
+  notices               Notice[]
 
   @@index([tenantId, clientId])
   @@index([tenantId, status, expiresAt])
@@ -741,6 +758,40 @@ model ClientServicePlan {
   @@index([tenantId, clientId, startsOn])
   @@index([planId])
   @@map("client_service_plans")
+}
+
+/// Notices plan, step 1: an in-app notice for one user of a tenant. A notice has no text, name, phone,
+/// e-mail, or token (RC05). The list resolves the client name when it reads the row.
+/// The migration adds the partial unique index `notices_open_key` on (tenantId, userId, type,
+/// subjectKey) WHERE resolvedAt IS NULL: one open notice for each type and subject.
+model Notice {
+  id          String     @id @default(uuid()) @db.Uuid
+  tenantId    String     @db.Uuid
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// The recipient (the tenant owner, section 4 of the notices plan).
+  userId      String     @db.Uuid
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        NoticeType
+  /// The group key, for example `anamnesis:<id>`, `client:<id>`, `sender:<id>`, or `quota:80:2026-12`.
+  subjectKey  String
+  /// CASCADE: only a hard delete removes a client. The anonymization keeps the row (step 3 deletes the
+  /// notices of the client).
+  clientId    String?    @db.Uuid
+  client      Client?    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  anamnesisId String?    @db.Uuid
+  anamnesis   Anamnesis? @relation(fields: [anamnesisId], references: [id], onDelete: Cascade)
+  /// No foreign key: the WhatsApp sender table does not exist yet (part B of the notices plan).
+  senderId    String?    @db.Uuid
+  /// The number of events in the open notice. The migration adds a CHECK (>= 1).
+  occurrences Int        @default(1)
+  readAt      DateTime?
+  resolvedAt  DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  /// The unread count of one user (notices plan, step 1).
+  @@index([userId, readAt, resolvedAt])
+  @@map("notices")
 }
 
 model WorkoutSheet {

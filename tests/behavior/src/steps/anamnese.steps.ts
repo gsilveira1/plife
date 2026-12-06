@@ -3,6 +3,7 @@ import type {
   AnamnesisDetail,
   AnamnesisRequestCreated,
   LinkAnamnesisView,
+  NoticeListDto,
   UnlockResponse,
 } from '@personallife/contracts';
 import {
@@ -10,6 +11,7 @@ import {
   clientMedicalAlert,
   countAuditRows,
   insertClient,
+  query,
   trainerIds,
 } from '../support/db.js';
 import { trainerCredentials, type ApiWorld } from '../support/world.js';
@@ -265,3 +267,59 @@ Then(
     if (alert !== false) throw new Error(`expected the client alert to be false, got ${alert}`);
   },
 );
+
+// ---------------------------------------------------------------------------
+// Notices of the anamnesis (notices plan, step 4)
+// ---------------------------------------------------------------------------
+
+/**
+ * The unread notices of `type` of the trainer for one anamnesis, from `GET /v1/notices`. The check keeps
+ * the last response of the scenario, so a later step can still read it.
+ */
+async function unreadNoticesOf(
+  world: ApiWorld,
+  type: string,
+  anamnesisId: string,
+): Promise<number> {
+  const previous = world.lastResponse;
+  const response = await world.request('GET', '/v1/notices?tab=unread&limit=100');
+  world.expectStatus(200);
+  world.lastResponse = previous;
+  return (response.body as NoticeListDto).items.filter(
+    (notice) => notice.type === type && notice.anamnesisId === anamnesisId,
+  ).length;
+}
+
+function expectNoticeCount(actual: number, expected: number, type: string): void {
+  if (actual !== expected)
+    throw new Error(`expected ${expected} unread notice(s) of type ${type}, got ${actual}`);
+}
+
+Then(
+  'o treinador tem {int} aviso(s) não lido(s) do tipo {string} desta anamnese',
+  async function (this: ApiWorld, expected: number, type: string) {
+    const actual = await unreadNoticesOf(this, type, createdOf(this).anamnesis.id);
+    expectNoticeCount(actual, expected, type);
+  },
+);
+
+Then(
+  'o treinador tem {int} aviso(s) não lido(s) do tipo {string} do pedido anterior',
+  async function (this: ApiWorld, expected: number, type: string) {
+    const previousId = stateOf(this).previousId;
+    if (!previousId) throw new Error('no previous request in this scenario');
+    expectNoticeCount(await unreadNoticesOf(this, type, previousId), expected, type);
+  },
+);
+
+/** The expiry needs 7 days: the step moves `expiresAt` of the request to the past in the database. */
+Given('que o pedido de anamnese passou do prazo de 7 dias', async function (this: ApiWorld) {
+  await query(`UPDATE "anamneses" SET "expiresAt" = now() - interval '1 minute' WHERE "id" = $1`, [
+    createdOf(this).anamnesis.id,
+  ]);
+});
+
+/** The list runs the lazy expiry of the pending requests (RN19). */
+When('o treinador lista as anamneses de {string}', async function (this: ApiWorld, name: string) {
+  await this.request('GET', `/v1/clients/${clientIdOf(this, name)}/anamneses`);
+});

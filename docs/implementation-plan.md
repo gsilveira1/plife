@@ -127,6 +127,9 @@ E2E and load tests run in CI against the preview or staging environment.
   - Only transient errors are retried (`apps/api/src/jobs/job-errors.ts`: lost connections, pool and transaction timeouts, serialization failures, deadlocks), with `JOBS_RETRY_LIMIT` and an exponential backoff. All other errors, and the last failed attempt, go to `<type>.dlq` at once. Each outcome writes the metric `personallife.jobs.runs` (`job.type`, `job.kind`, `job.outcome`). Logs and job outputs keep only the error name and codes, never the message (RC05).
   - `JOBS_ENABLED` defaults to `true`, but to `false` when `NODE_ENV=test`. The integration test of a module that needs jobs sets it to `true`.
   - `apps/api/src/scripts/anonymize-deleted-clients.ts` now only sends the primary job `clients.anonymize`.
+- 2026-12-06 (notices plan, step 3): the type `ClientPurgeSection` now accepts `notices` in addition to the export sections. The export has no `notices` section. Reason: a notice has no personal data to export, and an export section changes the response of the export route. Thus, `notices` has a purger (`NoticesClientData`) and no export contributor.
+- 2026-12-06 (notices plan, step 3): the job `notices.purge` (daily, `JOBS_CRON_NOTICES_PURGE`) sends one child job for each tenant. Each child job deletes the notices of the tenant with `updatedAt` older than 90 days in one statement, as the other purge jobs do.
+- 2026-12-06 (notices plan, step 3): `NoticeRetentionService.deleteForMember` deletes the notices of one user in one tenant, in the transaction of the caller. The only membership removal in the code (`PlatformUsersService.removeMembership`) removes PLATFORM memberships (`tenantId` is null), and a notice always has a tenant. Thus, no code calls the method now. A future removal of a tenant member must call it in the same transaction.
 
 ## 7. Patch 1: exercise media (architecture v1.3)
 

@@ -24,6 +24,7 @@ describe('loadConfig: job runner', () => {
     expect(config.JOBS_CRON_ANAMNESIS_EXPIRE).toBe('5 * * * *');
     expect(config.JOBS_CRON_CLIENTS_ANONYMIZE).toBe('30 3 * * *');
     expect(config.JOBS_CRON_IDEMPOTENCY_PURGE).toBe('15 4 * * *');
+    expect(config.JOBS_CRON_NOTICES_PURGE).toBe('25 4 * * *');
     expect(config.JOBS_RETRY_LIMIT).toBe(3);
     expect(config.CLIENT_RETENTION_DAYS).toBeUndefined();
   });

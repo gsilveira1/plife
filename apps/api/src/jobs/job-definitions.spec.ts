@@ -206,3 +206,11 @@ describe('auth.mail (patch 2, review S8)', () => {
     expect(parseAuthMailData('PASSWORD_RESET')).toBeNull();
   });
 });
+
+describe('notices.purge (notices plan, step 3)', () => {
+  it('is a daily scheduled job of the API process', () => {
+    expect(SCHEDULED_JOB_TYPES).toContain('notices.purge');
+    expect(isMediaJobType('notices.purge')).toBe(false);
+    expect(JOB_WINDOW['notices.purge']).toBe('day');
+  });
+});

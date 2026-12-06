@@ -417,7 +417,7 @@ export class ClientsService {
   /**
    * LGPD anonymization of a soft-deleted client (section 9, A1/S1). In one transaction it replaces the
    * personal data of the client row with placeholders, runs the purger of each module (anamnesis answers,
-   * assessment details and notes, sheet texts, session effort), removes the IP hash and the link id of the
+   * assessment details and notes, sheet texts, session effort, the notices of the client), removes the IP hash and the link id of the
    * consents, and deletes the idempotency rows of the links of the client. The consent rows stay as the
    * proof of the legal basis (LGPD art. 16). After the commit, it deletes the posture photos.
    * Returns false when the client was anonymized before. Throws when the client is not deleted, and

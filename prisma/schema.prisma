@@ -774,8 +774,8 @@ model Notice {
   type        NoticeType
   /// The group key, for example `anamnesis:<id>`, `client:<id>`, `sender:<id>`, or `band:80:2026-12`.
   subjectKey  String
-  /// CASCADE: only a hard delete removes a client. The anonymization keeps the row (step 3 deletes the
-  /// notices of the client).
+  /// CASCADE: only a hard delete removes a client. The anonymization keeps the client row, and the purger
+  /// `notices` deletes the notices of the client.
   clientId    String?    @db.Uuid
   client      Client?    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   anamnesisId String?    @db.Uuid
@@ -791,6 +791,8 @@ model Notice {
 
   /// The unread count of one user (notices plan, step 1).
   @@index([userId, readAt, resolvedAt])
+  /// The LGPD purge of one client (notices plan, step 3).
+  @@index([tenantId, clientId])
   @@map("notices")
 }
 

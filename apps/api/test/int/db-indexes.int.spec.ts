@@ -99,4 +99,12 @@ describe('database indexes (A8)', () => {
     );
     expect(raw).toContain('exercise_media_processedAt_idx');
   });
+
+  it('notices plan, step 3: the LGPD purge of one client uses notices_tenantId_clientId_idx', async () => {
+    const plan = await planOf('DELETE FROM "notices" WHERE "tenantId" = $1 AND "clientId" = $2', [
+      tenantId,
+      id,
+    ]);
+    expect(plan).toContain('notices_tenantId_clientId_idx');
+  });
 });

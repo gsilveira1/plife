@@ -7,6 +7,7 @@ import { ClientExportRegistry } from '../clients/client-export';
 import { ClientPurgeRegistry } from '../clients/client-purge';
 import { ClientsModule } from '../clients/clients.module';
 import { MediaModule } from '../media/media.module';
+import { NoticesClientData } from '../notices/notices-client-data';
 import { ServicePlansClientData } from '../service-plans/service-plans-client-data';
 import { ServicePlansRepository } from '../service-plans/service-plans.repository';
 import { TrainingLogsClientData } from '../training-logs/training-logs-client-data';
@@ -18,7 +19,8 @@ import { WorkoutSheetsClientData } from '../workout-sheets/workout-sheets-client
  * never import the clients module: this module is the only place that knows both sides.
  * The service plans give an export contributor only: their rows hold no personal data, so they have no
  * purger. This module provides `ServicePlansRepository` itself, so it does not mount the service plan
- * routes.
+ * routes. The notices give a purger only: a notice has no personal data to export, but the anonymization
+ * deletes the notices of the client (notices plan, step 3).
  */
 @Module({
   imports: [ClientsModule, AnamnesisModule, MediaModule],
@@ -29,6 +31,7 @@ import { WorkoutSheetsClientData } from '../workout-sheets/workout-sheets-client
     TrainingLogsClientData,
     ServicePlansRepository,
     ServicePlansClientData,
+    NoticesClientData,
   ],
 })
 export class ClientDataModule implements OnModuleInit {
@@ -40,6 +43,7 @@ export class ClientDataModule implements OnModuleInit {
     private readonly sheets: WorkoutSheetsClientData,
     private readonly sessions: TrainingLogsClientData,
     private readonly servicePlans: ServicePlansClientData,
+    private readonly notices: NoticesClientData,
   ) {}
 
   onModuleInit(): void {
@@ -48,5 +52,6 @@ export class ClientDataModule implements OnModuleInit {
       this.purgers.register(module);
     }
     this.exports.register(this.servicePlans);
+    this.purgers.register(this.notices);
   }
 }

@@ -114,6 +114,7 @@ describe('admin jobs panel (section 16.3, RN48)', () => {
         JOBS_CRON_CLIENTS_ANONYMIZE: NEVER,
         JOBS_CRON_IDEMPOTENCY_PURGE: NEVER,
         JOBS_CRON_REGISTRATIONS_PURGE: NEVER,
+        JOBS_CRON_NOTICES_PURGE: NEVER,
       },
       override: (builder) => builder.overrideProvider(Clock).useValue(clock),
     });

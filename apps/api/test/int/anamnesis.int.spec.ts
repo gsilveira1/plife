@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AnamnesisAnswers } from '@personallife/contracts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AnamnesisAnswers, NoticeDto } from '@personallife/contracts';
+import { AnamnesisExpiryService } from '../../src/anamnesis/anamnesis-expiry.service';
+import { AuditService } from '../../src/audit/audit.service';
 import { Clock } from '../../src/common/clock';
 import { createTestApp, createTestDatabase, insertClient, registerTrainer } from './harness';
 import type { TestApp, TestDatabase, TrainerSession } from './harness';
@@ -545,6 +547,143 @@ describe('anamnesis (RN13, RN16, RN19, RN20, RN38, section 9)', () => {
         .set(auth(dev.accessToken))
         .expect(200);
       expect(detail.body.answers['goals.primary']).toBe('fat_loss');
+    });
+  });
+
+  describe('notices (notices plan, step 4)', () => {
+    const noticesOf = (anamnesisId: string) =>
+      db.owner.notice.findMany({
+        where: { tenantId: trainer.tenantId, subjectKey: `anamnesis:${anamnesisId}` },
+        orderBy: { createdAt: 'asc' },
+      });
+
+    /** A new client with a PIN and a PENDING anamnesis. */
+    async function pendingAnamnesis(name: string) {
+      const client = await insertClient(db, trainer.tenantId, trainer.userId, { name });
+      await request(app.http)
+        .put(`/v1/clients/${client.id}/pin`)
+        .set(auth(trainer.accessToken))
+        .send({ pin: '123456' })
+        .expect(204);
+      const created = await requestAnamnesis(client.id);
+      return { clientId: client.id, created, session: await openLink(created.link.url) };
+    }
+
+    const submit = (session: string, overrides: Record<string, unknown> = {}) =>
+      request(app.http)
+        .post('/v1/link/anamnesis')
+        .set(auth(session))
+        .send({ answers: answersFor('PRESENCIAL', overrides) });
+
+    it('a submit with a "sim" in the PAR-Q+ raises only MEDICAL_CLEARANCE (RN38)', async () => {
+      const { clientId: id, created, session } = await pendingAnamnesis('Aviso urgente');
+      await submit(session, { 'parq.chest_pain': true, 'parq.chest_pain.details': 'x' }).expect(
+        200,
+      );
+
+      const rows = await noticesOf(created.anamnesis.id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        type: 'MEDICAL_CLEARANCE',
+        userId: trainer.userId,
+        clientId: id,
+        anamnesisId: created.anamnesis.id,
+        occurrences: 1,
+        readAt: null,
+        resolvedAt: null,
+      });
+      const listed = await request(app.http)
+        .get('/v1/notices?tab=unread')
+        .set(auth(trainer.accessToken))
+        .expect(200);
+      const notice = (listed.body.items as NoticeDto[]).find(
+        (item) => item.anamnesisId === created.anamnesis.id,
+      );
+      expect(notice).toMatchObject({ type: 'MEDICAL_CLEARANCE', urgent: true, clientId: id });
+    });
+
+    it('a submit with no "sim" raises only ANAMNESIS_SUBMITTED', async () => {
+      const { clientId: id, created, session } = await pendingAnamnesis('Aviso normal');
+      await submit(session).expect(200);
+
+      const rows = await noticesOf(created.anamnesis.id);
+      expect(rows.map((row) => [row.type, row.clientId, row.resolvedAt])).toEqual([
+        ['ANAMNESIS_SUBMITTED', id, null],
+      ]);
+    });
+
+    it('the trainer detail resolves the notices of the anamnesis; a denied read does not', async () => {
+      const { created, session } = await pendingAnamnesis('Aviso lido');
+      await submit(session, { 'parq.heart': true, 'parq.heart.details': 'x' }).expect(200);
+      const other = await registerTrainer(app.http, 'notices-other');
+      await request(app.http)
+        .get(`/v1/anamneses/${created.anamnesis.id}`)
+        .set(auth(other.accessToken))
+        .expect(404);
+      expect((await noticesOf(created.anamnesis.id))[0]?.resolvedAt).toBeNull();
+
+      await request(app.http)
+        .get(`/v1/anamneses/${created.anamnesis.id}`)
+        .set(auth(trainer.accessToken))
+        .expect(200);
+      const rows = await noticesOf(created.anamnesis.id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.resolvedAt).not.toBeNull();
+      // The client view of the link does not resolve a notice.
+      const again = await pendingAnamnesis('Aviso do link');
+      await submit(again.session).expect(200);
+      await request(app.http).get('/v1/link/anamnesis').set(auth(again.session)).expect(200);
+      expect((await noticesOf(again.created.anamnesis.id))[0]?.resolvedAt).toBeNull();
+    });
+
+    it('a rollback of the submit leaves no notice', async () => {
+      const { created, session } = await pendingAnamnesis('Aviso desfeito');
+      const audit = app.app.get(AuditService);
+      const original = audit.record.bind(audit);
+      const spy = vi.spyOn(audit, 'record').mockImplementation(async (entry, tx) => {
+        if (entry.action === 'anamnesis.submit') throw new Error('audit write failed (test)');
+        return original(entry, tx);
+      });
+      try {
+        await submit(session).expect(500);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await noticesOf(created.anamnesis.id)).toEqual([]);
+      const row = await db.owner.anamnesis.findUniqueOrThrow({
+        where: { id: created.anamnesis.id },
+      });
+      expect(row.status).toBe('PENDING');
+    });
+
+    it('the expiry raises ANAMNESIS_EXPIRED once; a new request of the same client resolves it', async () => {
+      const { clientId: id, created } = await pendingAnamnesis('Aviso expirado');
+      // A reopen by the trainer is not an expiry of the job: it raises no notice.
+      const reopened = await requestAnamnesis(id);
+      expect(await noticesOf(created.anamnesis.id)).toEqual([]);
+
+      const expiry = app.app.get(AnamnesisExpiryService);
+      clock.offsetMs = 7 * DAY_MS + 1000;
+      try {
+        expect(await expiry.expirePending(trainer.tenantId, clock.now())).toBeGreaterThanOrEqual(1);
+        expect(await expiry.expirePending(trainer.tenantId, clock.now())).toBe(0);
+      } finally {
+        clock.offsetMs = 0;
+      }
+      const rows = await noticesOf(reopened.anamnesis.id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        type: 'ANAMNESIS_EXPIRED',
+        userId: trainer.userId,
+        clientId: id,
+        anamnesisId: reopened.anamnesis.id,
+        occurrences: 1,
+        resolvedAt: null,
+      });
+
+      await requestAnamnesis(id);
+      const resolved = await noticesOf(reopened.anamnesis.id);
+      expect(resolved[0]?.resolvedAt).not.toBeNull();
     });
   });
 

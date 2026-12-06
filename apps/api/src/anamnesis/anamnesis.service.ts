@@ -26,10 +26,17 @@ import { keysetPage } from '../common/pagination/keyset-cursor';
 import { TenantKeyService } from '../crypto/tenant-key.service';
 import type { Anamnesis } from '../generated/prisma/client';
 import { MagicLinksService } from '../magic-links/magic-links.service';
+import { NoticesService } from '../notices/notices.service';
 import { PrismaService } from '../tenancy/prisma.service';
 import type { TenantTx } from '../tenancy/prisma.service';
 import { getLogger } from '../telemetry/logger';
 import { AnamnesisExpiryService } from './anamnesis-expiry.service';
+import {
+  ANAMNESIS_READ_NOTICE_TYPES,
+  anamnesisNoticeKey,
+  anamnesisNoticeSubject,
+  submittedNoticeType,
+} from './anamnesis-notices';
 import { AnamnesisTemplatesService } from './anamnesis-templates.service';
 import { ANAMNESIS_CURSOR, parseTemplateSchema, toAnamnesisDto } from './mapper';
 import {
@@ -60,6 +67,7 @@ export class AnamnesisService {
     private readonly audit: AuditService,
     private readonly policies: PolicyService,
     private readonly clock: Clock,
+    private readonly notices: NoticesService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -68,7 +76,8 @@ export class AnamnesisService {
 
   /**
    * Creates the request and its link. A client has at most one PENDING anamnesis: the previous one is
-   * expired and its link revoked in the same transaction ("reabrir para correção", RN19).
+   * expired and its link revoked in the same transaction ("reabrir para correção", RN19). The
+   * `ANAMNESIS_EXPIRED` notices of the earlier anamneses of the client become resolved (notices plan, step 4).
    */
   async request(
     user: UserPrincipal,
@@ -85,6 +94,7 @@ export class AnamnesisService {
     parseTemplateSchema(template);
 
     const result = await db.$transaction(async (tx) => {
+      await this.resolveExpiredNotices(tx, tenantId, clientId);
       await this.closePending(tx, clientId, now);
       const created = await tx.anamnesis.create({
         data: {
@@ -153,7 +163,10 @@ export class AnamnesisService {
     return { items: page.items.map(toAnamnesisDto), nextCursor: page.nextCursor };
   }
 
-  /** Trainer read with the decrypted answers. Writes the `anamnesis.read` audit row in the same request (section 9). */
+  /**
+   * Trainer read with the decrypted answers. Writes the `anamnesis.read` audit row in the same request
+   * (section 9) and resolves the submit notices of the anamnesis with one UPDATE (notices plan, step 4).
+   */
   async detail(user: UserPrincipal, anamnesisId: string): Promise<AnamnesisDetail> {
     const tenantId = tenantOf(user);
     const db = this.prisma.forTenant(tenantId);
@@ -169,6 +182,9 @@ export class AnamnesisService {
     this.policies.requireClientRead(user, row.client);
     return db.$transaction(async (tx) => {
       const answers = await this.decryptAnswers(tx, tenantId, row);
+      await this.notices.resolveMany(tx, tenantId, ANAMNESIS_READ_NOTICE_TYPES, [
+        anamnesisNoticeKey(row.id),
+      ]);
       await this.audit.record(
         {
           tenantId,
@@ -196,7 +212,10 @@ export class AnamnesisService {
     return this.toLinkView(row, answers);
   }
 
-  /** Single submission (RN19): validates, encrypts, marks SUBMITTED, and updates the RN38 alert of the client. */
+  /**
+   * Single submission (RN19): validates, encrypts, marks SUBMITTED, and updates the RN38 alert of the client.
+   * In the same transaction, it raises one notice: `MEDICAL_CLEARANCE` with the alert, else `ANAMNESIS_SUBMITTED`.
+   */
   async submit(
     principal: LinkPrincipal,
     input: SubmitAnamnesisRequest,
@@ -236,6 +255,12 @@ export class AnamnesisService {
         where: { id: row.clientId },
         data: { medicalClearanceAlert: alert },
       });
+      await this.notices.raise(
+        tx,
+        tenantId,
+        submittedNoticeType(alert),
+        anamnesisNoticeSubject(row),
+      );
       await this.audit.record(
         {
           tenantId,
@@ -300,6 +325,24 @@ export class AnamnesisService {
       schema: schemaForModality(parseTemplateSchema(row.template), row.modalityAtRequest),
       answers,
     };
+  }
+
+  /** Resolves the `ANAMNESIS_EXPIRED` notices of the expired anamneses of the client, with one UPDATE. */
+  private async resolveExpiredNotices(
+    tx: TenantTx,
+    tenantId: string,
+    clientId: string,
+  ): Promise<void> {
+    const expired = await tx.anamnesis.findMany({
+      where: { clientId, status: 'EXPIRED' },
+      select: { id: true },
+    });
+    await this.notices.resolveMany(
+      tx,
+      tenantId,
+      ['ANAMNESIS_EXPIRED'],
+      expired.map((row) => anamnesisNoticeKey(row.id)),
+    );
   }
 
   /** Expires the open request of the client and revokes its link (RN19 "reabrir"). */

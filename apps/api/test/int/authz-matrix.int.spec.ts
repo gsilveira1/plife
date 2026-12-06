@@ -228,6 +228,44 @@ describe('authorization matrix (section 5.3)', () => {
     }
   });
 
+  it('notices plan, step 2: the notice routes need a user session and no permission', async () => {
+    const noticeRoutes = routes
+      .filter((route) => route.path.startsWith('/v1/notices'))
+      .map((route) => `${route.method} ${route.path}`)
+      .sort();
+    expect(noticeRoutes).toEqual(
+      [
+        'GET /v1/notices',
+        'GET /v1/notices/count',
+        'POST /v1/notices/:id/read',
+        'POST /v1/notices/read-all',
+      ].sort(),
+    );
+    for (const route of routes.filter((r) => r.path.startsWith('/v1/notices'))) {
+      expect(route, `${route.method} ${route.path}`).toMatchObject({
+        authenticated: true,
+        isPublic: false,
+      });
+      expect(route.permission).toBeUndefined();
+      const path = route.path.replace(/:id/g, randomUUID());
+      const method = route.method.toLowerCase() as 'get' | 'post';
+      // Each tenant role reaches the route (an unknown id is 404, not 403).
+      for (const key of ['TENANT_OWNER', 'TRAINER'] as const) {
+        const response = await request(app.http)
+          [method](path)
+          .set('Authorization', `Bearer ${tokens.get(key)}`);
+        expect(response.status, `${key} ${route.method} ${route.path}`).not.toBe(403);
+        expect(response.status).not.toBe(401);
+      }
+      // A platform user outside an impersonation has no tenant (403).
+      await request(app.http)
+        [method](path)
+        .set('Authorization', `Bearer ${tokens.get('PLATFORM_ADMIN')}`)
+        .expect(403);
+      await request(app.http)[method](path).expect(401);
+    }
+  });
+
   it('link scope routes reject a user token and public routes need nothing', async () => {
     for (const route of routes.filter((r) => r.linkScope !== undefined)) {
       const response = await request(app.http)

@@ -21,7 +21,7 @@ export function isUrgentNoticeType(type: NoticeType): boolean {
 export const NoticeDto = z.object({
   id: uuid,
   type: NoticeType,
-  /** The group key, for example `anamnesis:<id>` or `quota:80:2026-12`. */
+  /** The group key, for example `anamnesis:<id>` or `band:80:2026-12`. */
   subjectKey: z.string(),
   clientId: uuid.nullable(),
   anamnesisId: uuid.nullable(),

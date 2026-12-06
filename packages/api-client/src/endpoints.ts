@@ -253,6 +253,12 @@ const sendClientWhatsappMessage = route(
   'contracts',
 );
 
+// Notices plan, step 2: the in-app notices of the caller.
+const noticeCount = route('notices', 'GET', '/v1/notices/count', 'contracts');
+const listNotices = route('notices', 'GET', '/v1/notices', 'contracts');
+const markNoticeRead = route('notices', 'POST', '/v1/notices/:id/read', 'contracts');
+const markAllNoticesRead = route('notices', 'POST', '/v1/notices/read-all', 'contracts');
+
 /**
  * Typed functions for every endpoint (section 7.4). Routes with `source: 'contracts'` exist
  * because the contracts package defines their schemas; the OpenAPI report confirms their paths.
@@ -580,6 +586,13 @@ export function createApi(http: HttpClient) {
           body,
           schema: c.SendClientWhatsappMessageResponse,
         }),
+    },
+    notices: {
+      count: () => http.request('GET', noticeCount.fill(), { schema: c.NoticeCountDto }),
+      list: (query: Q<c.NoticeListQuery> = {}) =>
+        http.request('GET', listNotices.fill(), { query, schema: c.NoticeListDto }),
+      markRead: (id: string) => http.request('POST', markNoticeRead.fill({ id }), {}),
+      markAllRead: () => http.request('POST', markAllNoticesRead.fill(), {}),
     },
   };
 }

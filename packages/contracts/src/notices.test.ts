@@ -74,7 +74,7 @@ describe('NoticeDto', () => {
     const quota = {
       ...notice,
       type: 'QUOTA_80',
-      subjectKey: 'quota:80:2026-12',
+      subjectKey: 'band:80:2026-12',
       clientId: null,
       anamnesisId: null,
       clientName: null,

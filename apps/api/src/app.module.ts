@@ -20,6 +20,7 @@ import { ExerciseMediaModule } from './exercise-media/exercise-media.module';
 import { ExercisesModule } from './exercises/exercises.module';
 import { MagicLinksModule } from './magic-links/magic-links.module';
 import { MediaWorkerModule } from './media/processing/media-worker.module';
+import { NoticesModule } from './notices/notices.module';
 import { PlatformPlansModule } from './platform-plans/platform-plans.module';
 import { ServicePlansModule } from './service-plans/service-plans.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
@@ -66,6 +67,8 @@ import { BotCenterModule } from './botcenter/botcenter.module';
     TrainingLogsModule,
     PlatformPlansModule,
     ServicePlansModule,
+    // Notices plan, step 2: the in-app notices of the tenant users.
+    NoticesModule,
     ClientDataModule,
     JobsModule,
     // Patch 1: runs the media jobs only when JOBS_ROLE is `worker` or `all` (local development).

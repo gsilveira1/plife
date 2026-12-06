@@ -772,7 +772,7 @@ model Notice {
   userId      String     @db.Uuid
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   type        NoticeType
-  /// The group key, for example `anamnesis:<id>`, `client:<id>`, `sender:<id>`, or `quota:80:2026-12`.
+  /// The group key, for example `anamnesis:<id>`, `client:<id>`, `sender:<id>`, or `band:80:2026-12`.
   subjectKey  String
   /// CASCADE: only a hard delete removes a client. The anonymization keeps the row (step 3 deletes the
   /// notices of the client).

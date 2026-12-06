@@ -79,6 +79,21 @@ describe('noticeTarget', () => {
     }
   });
 
+  it('AV-A1: opens the client list when the client of the notice is deleted (clientName null)', () => {
+    for (const type of [
+      'ANAMNESIS_SUBMITTED',
+      'MEDICAL_CLEARANCE',
+      'ANAMNESIS_EXPIRED',
+      'CLIENT_REPLIED',
+      'CLIENT_OPTED_OUT',
+    ] as const) {
+      expect(noticeTarget(makeNotice({ ...ids, type, clientName: null }))).toEqual({
+        to: CLIENTS_PATH,
+        fallback: true,
+      });
+    }
+  });
+
   it('gives a target for every notice type', () => {
     for (const type of NoticeType.options) {
       expect(noticeTarget(makeNotice({ ...ids, type })).to).toMatch(/^\//);

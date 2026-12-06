@@ -114,6 +114,15 @@ export class NoticesService {
     });
   }
 
+  /**
+   * Sets `resolvedAt` on the open notices of all types of one client, with one statement (AV-A1). The client
+   * delete calls it in its transaction: the pages of a deleted client answer 404, so these notices can
+   * never become resolved in a different way. Returns the count.
+   */
+  async resolveForClient(tx: TenantTx, tenantId: string, clientId: string): Promise<number> {
+    return this.repository.resolveOpenForClient(tx, { tenantId, clientId, now: this.clock.now() });
+  }
+
   async count(user: UserPrincipal): Promise<NoticeCountDto> {
     const db = this.prisma.forTenant(tenantOf(user));
     return { unread: await this.repository.countUnread(db, user.userId) };

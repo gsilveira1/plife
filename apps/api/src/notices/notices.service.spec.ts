@@ -30,6 +30,7 @@ function setup(recipients: string[] = [OWNER]) {
     })),
     resolveOpen: vi.fn(async () => 2),
     resolveManyOpen: vi.fn(async () => 3),
+    resolveOpenForClient: vi.fn(async () => 4),
     list: vi.fn(async (): Promise<Notice[]> => []),
     countUnread: vi.fn(async () => 0),
     markRead: vi.fn(async () => true),
@@ -106,6 +107,16 @@ describe('NoticesService', () => {
       tenantId: TENANT,
       type: 'MEDICAL_CLEARANCE',
       subjectKey: `anamnesis:${ANAMNESIS}`,
+      now: NOW,
+    });
+  });
+
+  it('resolveForClient closes the open notices of all types of the client (AV-A1)', async () => {
+    const { service, repository, tx } = setup();
+    await expect(service.resolveForClient(tx, TENANT, CLIENT)).resolves.toBe(4);
+    expect(repository.resolveOpenForClient).toHaveBeenCalledWith(tx, {
+      tenantId: TENANT,
+      clientId: CLIENT,
       now: NOW,
     });
   });

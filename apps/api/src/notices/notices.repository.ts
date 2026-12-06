@@ -63,6 +63,17 @@ export class NoticesRepository {
     return tx.$executeRaw(resolveManyOpenNoticesSql(input));
   }
 
+  /** Sets `resolvedAt` on the open notices of all types that have the client id. */
+  resolveOpenForClient(
+    tx: TenantTx,
+    input: { tenantId: string; clientId: string; now: Date },
+  ): Promise<number> {
+    return tx.$executeRaw`
+      UPDATE "notices" SET "resolvedAt" = ${input.now}
+      WHERE "tenantId" = ${input.tenantId}::uuid AND "clientId" = ${input.clientId}::uuid
+        AND "resolvedAt" IS NULL`;
+  }
+
   /** Page ordered by `updatedAt DESC, id DESC`. Returns `limit + 1` rows to show if a next page exists. */
   list(db: TenantTx, filter: ListNoticesFilter): Promise<Notice[]> {
     const where: Prisma.NoticeWhereInput = { userId: filter.userId };

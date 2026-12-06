@@ -685,6 +685,60 @@ describe('anamnesis (RN13, RN16, RN19, RN20, RN38, section 9)', () => {
       const resolved = await noticesOf(reopened.anamnesis.id);
       expect(resolved[0]?.resolvedAt).not.toBeNull();
     });
+
+    it('AV-A1: the client delete resolves the open notices of the client and expires its PENDING anamnesis', async () => {
+      const { clientId: id, created, session } = await pendingAnamnesis('Aviso excluído');
+      await submit(session, { 'parq.heart': true, 'parq.heart.details': 'x' }).expect(200);
+      const pending = await requestAnamnesis(id);
+      const other = await pendingAnamnesis('Aviso mantido');
+      await submit(other.session, { 'parq.heart': true, 'parq.heart.details': 'x' }).expect(200);
+
+      await request(app.http)
+        .delete(`/v1/clients/${id}`)
+        .set(auth(trainer.accessToken))
+        .expect(204);
+
+      const open = await db.owner.notice.count({
+        where: { tenantId: trainer.tenantId, clientId: id, resolvedAt: null },
+      });
+      expect(open).toBe(0);
+      expect((await noticesOf(created.anamnesis.id))[0]?.resolvedAt).not.toBeNull();
+      // The notices of another client stay open.
+      expect((await noticesOf(other.created.anamnesis.id))[0]?.resolvedAt).toBeNull();
+      const row = await db.owner.anamnesis.findUniqueOrThrow({
+        where: { id: pending.anamnesis.id },
+      });
+      expect(row.status).toBe('EXPIRED');
+
+      // The expiry job later finds no PENDING anamnesis of the deleted client: no new notice.
+      const expiry = app.app.get(AnamnesisExpiryService);
+      clock.offsetMs = 7 * DAY_MS + 1000;
+      try {
+        await expiry.expirePending(trainer.tenantId, clock.now());
+      } finally {
+        clock.offsetMs = 0;
+      }
+      expect(await noticesOf(pending.anamnesis.id)).toEqual([]);
+    });
+
+    it('AV-A1: the expiry raises no notice for a PENDING anamnesis of a deleted client', async () => {
+      // A PENDING row of a client deleted before the fix: the client delete did not expire it.
+      const { clientId: id, created } = await pendingAnamnesis('Aviso antigo');
+      await db.owner.client.update({ where: { id }, data: { deletedAt: new Date() } });
+
+      const expiry = app.app.get(AnamnesisExpiryService);
+      clock.offsetMs = 7 * DAY_MS + 1000;
+      try {
+        expect(await expiry.expirePending(trainer.tenantId, clock.now())).toBeGreaterThanOrEqual(1);
+      } finally {
+        clock.offsetMs = 0;
+      }
+      const row = await db.owner.anamnesis.findUniqueOrThrow({
+        where: { id: created.anamnesis.id },
+      });
+      expect(row.status).toBe('EXPIRED');
+      expect(await noticesOf(created.anamnesis.id)).toEqual([]);
+    });
   });
 
   describe('authorization', () => {

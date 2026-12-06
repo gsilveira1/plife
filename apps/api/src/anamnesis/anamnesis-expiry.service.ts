@@ -29,6 +29,7 @@ export class AnamnesisExpiryService {
    * Marks the PENDING rows past `expiresAt` as EXPIRED, revokes their links, and raises one
    * `ANAMNESIS_EXPIRED` notice for each expired row, in one transaction. Returns the count.
    * The UPDATE returns only the rows that it changed, so a parallel run does not raise a notice two times.
+   * AV-A1: a row of a deleted client also expires, but it raises no notice (the pages of the client answer 404).
    */
   async expirePending(tenantId: string, now: Date): Promise<number> {
     const db = this.prisma.forTenant(tenantId);
@@ -47,7 +48,16 @@ export class AnamnesisExpiryService {
         },
         data: { revokedAt: now, version: { increment: 1 } },
       });
+      const deleted = await tx.client.findMany({
+        where: {
+          id: { in: [...new Set(expired.map((row) => row.clientId))] },
+          deletedAt: { not: null },
+        },
+        select: { id: true },
+      });
+      const deletedIds = new Set(deleted.map((client) => client.id));
       for (const row of expired) {
+        if (deletedIds.has(row.clientId)) continue;
         await this.notices.raise(tx, tenantId, 'ANAMNESIS_EXPIRED', anamnesisNoticeSubject(row));
       }
       expiredCounter.add(expired.length);

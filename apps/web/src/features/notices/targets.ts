@@ -10,6 +10,8 @@
  * - `MESSAGE_FAILED`: the final target is "Mensagens", filtered by "com problema". The fallback is the
  *   WhatsApp settings page (`/account/whatsapp`).
  * - A notice of a client with no client id or no anamnesis id (a removed client): the client list.
+ * - A notice of a deleted or anonymized client (`clientName` is null): the client list. The pages of
+ *   that client answer 404 (AV-A1).
  * When the final page exists, change only this function and its test.
  */
 import type { NoticeDto } from '@personallife/contracts';
@@ -25,7 +27,10 @@ const PLATFORM_PLANS = '/account/plans';
 const CLIENT_LIST: NoticeTarget = { to: CLIENTS, fallback: true };
 
 export function noticeTarget(notice: NoticeDto): NoticeTarget {
-  const { clientId, anamnesisId } = notice;
+  // The API gives no name for a deleted or anonymized client: its ids open no page.
+  const removed = notice.clientId !== null && notice.clientName === null;
+  const clientId = removed ? null : notice.clientId;
+  const anamnesisId = removed ? null : notice.anamnesisId;
   switch (notice.type) {
     case 'ANAMNESIS_SUBMITTED':
     case 'MEDICAL_CLEARANCE':

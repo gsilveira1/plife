@@ -29,6 +29,7 @@ function setup(recipients: string[] = [OWNER]) {
       created: true,
     })),
     resolveOpen: vi.fn(async () => 2),
+    resolveManyOpen: vi.fn(async () => 3),
     list: vi.fn(async (): Promise<Notice[]> => []),
     countUnread: vi.fn(async () => 0),
     markRead: vi.fn(async () => true),
@@ -106,6 +107,30 @@ describe('NoticesService', () => {
       type: 'MEDICAL_CLEARANCE',
       subjectKey: `anamnesis:${ANAMNESIS}`,
       now: NOW,
+    });
+  });
+
+  describe('resolveMany', () => {
+    it('closes the open notices of the types and subjects with one statement in the transaction of the caller', async () => {
+      const { service, repository, tx } = setup();
+      const keys = [`anamnesis:${ANAMNESIS}`, `anamnesis:${OTHER_CLIENT}`];
+      await expect(
+        service.resolveMany(tx, TENANT, ['ANAMNESIS_SUBMITTED', 'MEDICAL_CLEARANCE'], keys),
+      ).resolves.toBe(3);
+      expect(repository.resolveManyOpen).toHaveBeenCalledTimes(1);
+      expect(repository.resolveManyOpen).toHaveBeenCalledWith(tx, {
+        tenantId: TENANT,
+        types: ['ANAMNESIS_SUBMITTED', 'MEDICAL_CLEARANCE'],
+        subjectKeys: keys,
+        now: NOW,
+      });
+    });
+
+    it('sends no statement when there is no subject key or no type', async () => {
+      const { service, repository, tx } = setup();
+      await expect(service.resolveMany(tx, TENANT, ['ANAMNESIS_EXPIRED'], [])).resolves.toBe(0);
+      await expect(service.resolveMany(tx, TENANT, [], ['anamnesis:x'])).resolves.toBe(0);
+      expect(repository.resolveManyOpen).not.toHaveBeenCalled();
     });
   });
 

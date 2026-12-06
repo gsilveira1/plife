@@ -30,6 +30,13 @@ export interface ResolveNoticesInput {
   now: Date;
 }
 
+export interface ResolveManyNoticesInput {
+  tenantId: string;
+  types: readonly NoticeType[];
+  subjectKeys: readonly string[];
+  now: Date;
+}
+
 /**
  * The grouping rules in one atomic statement. The conflict target is the partial unique index
  * `notices_open_key`, so:
@@ -64,4 +71,15 @@ export function resolveOpenNoticesSql(input: ResolveNoticesInput): Prisma.Sql {
     UPDATE "notices" SET "resolvedAt" = ${input.now}
     WHERE "tenantId" = ${input.tenantId}::uuid AND "type" = ${input.type}::"NoticeType"
       AND "subjectKey" = ${input.subjectKey} AND "resolvedAt" IS NULL`;
+}
+
+/**
+ * Closes the open rows of all the `types` and `subjectKeys` in one statement, for all the recipients.
+ * Use it to resolve the notices of many subjects or of many types of one subject. `updatedAt` stays.
+ */
+export function resolveManyOpenNoticesSql(input: ResolveManyNoticesInput): Prisma.Sql {
+  return Prisma.sql`
+    UPDATE "notices" SET "resolvedAt" = ${input.now}
+    WHERE "tenantId" = ${input.tenantId}::uuid AND "type" = ANY(${[...input.types]}::"NoticeType"[])
+      AND "subjectKey" = ANY(${[...input.subjectKeys]}::text[]) AND "resolvedAt" IS NULL`;
 }

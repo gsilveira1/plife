@@ -21,12 +21,12 @@ esac
 # The CSP origin variables go into the Content-Security-Policy header without quotes.
 # Each variable holds zero or more origins, separated by spaces. An origin is
 # https://<host>[:<port>] in lower case, with no path, no wildcard, no quote, and no ";".
-# Only localhost and 127.0.0.1 can use http:// (local runs).
+# Only localhost, *.localhost (always loopback), and 127.0.0.1 can use http:// (local runs).
 HOST_PATTERN='^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$'
 
 is_origin() {
   case "$1" in
-    http://localhost|http://localhost:*|http://127.0.0.1|http://127.0.0.1:*) rest=${1#http://} ;;
+    http://localhost|http://localhost:*|http://*.localhost|http://*.localhost:*|http://127.0.0.1|http://127.0.0.1:*) rest=${1#http://} ;;
     https://*) rest=${1#https://} ;;
     *) return 1 ;;
   esac

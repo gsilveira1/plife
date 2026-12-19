@@ -1,0 +1,323 @@
+# Stack de desenvolvimento independente: infraestrutura + migrações + API. O web roda no host.
+# Não depende de docker-compose.yml. Da raiz do repositório:
+#
+#   infra/scripts/dev.sh up
+#   (equivale a: docker compose -f infra/compose/docker-compose.dev.yml up -d --build --wait)
+#
+# O Compose lê infra/compose/.env sozinho (pasta do arquivo). Copie-o de .env.example.
+# Sobe: db, pgbouncer, otel-collector, minio (+ buckets), mailpit, migrate (uma vez) e api.
+# Opcionais: `--profile worker` (worker de mídia em container) e `--profile optional` (redis).
+# A API já roda os jobs de mídia com JOBS_ROLE=all, então o worker não é necessário.
+#
+# Pré-requisito da API: apps/api/.env com as chaves JWT e ENCRYPTION_MASTER_KEY
+#   (pnpm --filter @personallife/api gen:keys >> apps/api/.env)
+#
+# Endereços:
+#   web      http://localhost:4321   (no host: pnpm --filter @personallife/web dev)
+#   api      http://localhost:${API_PORT:-3000}   (Swagger em /docs)
+#   mailpit  http://localhost:8025
+#   minio    http://localhost:9001 (console)
+#
+# Usa o mesmo nome de projeto e os mesmos volumes de docker-compose.yml: o banco é o mesmo.
+# Não rode os dois arquivos ao mesmo tempo (nomes de container e portas iguais).
+#
+# A API roda a imagem de produção (sem hot reload). Para editar código com reload:
+#   docker compose -f infra/compose/docker-compose.dev.yml stop api
+#   pnpm --filter @personallife/api dev
+# Seeds: depois do primeiro `up`, rode `infra/scripts/dev.sh seed` no host.
+name: ${COMPOSE_PROJECT_NAME:-personallife}
+
+x-api-image: &api-build
+  context: ../..
+  dockerfile: infra/docker/api.Dockerfile
+
+x-api-env: &api-env
+  NODE_ENV: development
+  LOG_LEVEL: info
+  DATABASE_URL: postgresql://personallife_app:${APP_DB_PASSWORD}@pgbouncer:5432/${POSTGRES_DB:-personallife}
+  DATABASE_URL_ADMIN: postgresql://personallife_admin:${ADMIN_DB_PASSWORD}@db:5432/${POSTGRES_DB:-personallife}
+  DATABASE_URL_MIGRATE: postgresql://personallife_admin:${ADMIN_DB_PASSWORD}@db:5432/${POSTGRES_DB:-personallife}
+  # Mídia no MinIO. As URLs assinadas vão para o navegador, então o host precisa resolver nos dois lados:
+  # `minio.localhost` é um alias do minio na rede do compose e, no navegador, qualquer *.localhost
+  # aponta para 127.0.0.1. Por isso MINIO_PORT precisa continuar 9000 no .env para os uploads funcionarem.
+  MEDIA_STORAGE: s3
+  S3_ENDPOINT: http://minio.localhost:9000
+  S3_REGION: us-east-1
+  S3_FORCE_PATH_STYLE: 'true'
+  S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+  S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  S3_BUCKET: personallife-private
+  MEDIA_RAW_BUCKET: media-raw
+  MEDIA_PUBLIC_BUCKET: media-public
+  MEDIA_PUBLIC_BASE_URL: http://minio.localhost:9000/media-public
+  MAIL_TRANSPORT: smtp
+  MAIL_SMTP_URL: smtp://mailpit:1025
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+
+services:
+  db:
+    image: postgres:16.15-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/compose/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-personallife}
+      # The init script reads these two variables (see db-init/01-roles.sh).
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in infra/compose/.env}
+      ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD in infra/compose/.env}
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - log_min_duration_statement=500
+    ports:
+      - '${DB_PORT:-5432}:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d ${POSTGRES_DB:-personallife}']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.0-p0
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-pgbouncer
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: '5432'
+      DB_NAME: ${POSTGRES_DB:-personallife}
+      # PgBouncer serves only the application role. Migrations and the admin
+      # console connect to `db` directly.
+      DB_USER: personallife_app
+      DB_PASSWORD: ${APP_DB_PASSWORD}
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: '200'
+      DEFAULT_POOL_SIZE: '20'
+      ADMIN_USERS: postgres
+    ports:
+      - '${PGBOUNCER_PORT:-6432}:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 5432 -U personallife_app']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.163.1
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-otel
+    command: ['--config', '/etc/otelcol/collector.yaml']
+    environment:
+      OTEL_CORS_ALLOWED_ORIGINS: ${OTEL_CORS_ALLOWED_ORIGINS:-http://localhost:4321}
+      DEPLOYMENT_ENVIRONMENT: local
+    volumes:
+      - ../otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+    ports:
+      - '${OTEL_GRPC_PORT:-4317}:4317'
+      - '${OTEL_HTTP_PORT:-4318}:4318'
+    healthcheck:
+      # The contrib image has no shell. The health_check extension answers on 13133.
+      test: ['CMD', '/otelcol-contrib', '--version']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  redis:
+    image: redis:7-alpine@sha256:8b81dd37ff027bec4e516d41acfbe9fe2460070dc6d4a4570a2ac5b9d59df065
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-redis
+    profiles: ['optional']
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  # Object storage of the media (sections 12 and 15.3), S3-compatible like Tigris. Data in a named volume.
+  # MinIO stopped its Docker Hub images in 2025. `pgsty/minio` is a community build of the same server.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-minio
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in infra/compose/.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in infra/compose/.env}
+    ports:
+      - '${MINIO_PORT:-9000}:9000'
+      - '${MINIO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - minio-data:/data
+    networks:
+      default:
+        # URLs assinadas: mesmo host no container e no navegador (ver x-api-env).
+        aliases: [minio.localhost]
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Creates the buckets once (idempotent), then exits:
+  #   personallife-private  private: posture photos (S3_BUCKET, signed URLs only)
+  #   media-raw             private: raw originals of the exercise media (MEDIA_RAW_BUCKET)
+  #   media-public          anonymous read of an object (s3:GetObject), but no anonymous list
+  #                         (MEDIA_PUBLIC_BUCKET, RepDB license term 3: no listing of the bucket)
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing local/personallife-private local/media-raw local/media-public
+        mc anonymous set none local/personallife-private
+        mc anonymous set none local/media-raw
+        # Only s3:GetObject. The canned policy `download` also allows s3:ListBucket, so it is not used.
+        cat > /tmp/public-read.json <<'JSON'
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::media-public/*"]}]}
+        JSON
+        mc anonymous set-json /tmp/public-read.json local/media-public
+    restart: 'no'
+
+  # Opcional (`--profile worker`): o worker de mídia em container. Com ele ligado, a API pode ficar
+  # com JOBS_ROLE=api. Grava só arquivos temporários, removidos após cada job.
+  worker:
+    build: *api-build
+    image: ${COMPOSE_PROJECT_NAME:-personallife}-api:dev
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-worker
+    profiles: ['worker']
+    command: ['node', 'dist/worker.js']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      pgbouncer:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    env_file:
+      - path: ../../apps/api/.env
+        required: false
+    environment:
+      <<: *api-env
+      JOBS_ENABLED: 'true'
+    healthcheck:
+      disable: true
+
+  mailpit:
+    image: axllent/mailpit:v1.31
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-mailpit
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: '1'
+      MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+      # Sem o volume, os e-mails somem quando o container é recriado.
+      MP_DATABASE: /data/mailpit.db
+    volumes:
+      - mailpit-data:/data
+    ports:
+      - '${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '${MAILPIT_UI_PORT:-8025}:8025'
+
+  # Migrações do Prisma + schema do pg-boss, com o papel admin, direto no Postgres (não no PgBouncer).
+  # É o mesmo comando do release do Fly. Idempotente: roda a cada `up` e termina.
+  migrate:
+    build: *api-build
+    image: ${COMPOSE_PROJECT_NAME:-personallife}-api:dev
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-migrate
+    command: ['pnpm', '--filter', '@personallife/api', 'db:release']
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: ../../apps/api/.env
+        required: false
+    environment:
+      <<: *api-env
+      JOBS_ENABLED: 'false'
+    healthcheck:
+      disable: true
+    restart: 'no'
+
+  api:
+    build: *api-build
+    image: ${COMPOSE_PROJECT_NAME:-personallife}-api:dev
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-api
+    command: ['node', 'dist/main.js']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      pgbouncer:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    env_file:
+      # Chaves JWT e ENCRYPTION_MASTER_KEY. Os valores de `environment` abaixo têm prioridade.
+      - path: ../../apps/api/.env
+        required: false
+    environment:
+      <<: *api-env
+      PORT: '3000'
+      JOBS_ENABLED: 'true'
+      # Um processo só, com os jobs agendados e os de mídia (dispensa o container do worker).
+      JOBS_ROLE: all
+      # Base dos links dos e-mails e dos links dos alunos: o `astro dev` do host.
+      # Com o serviço `web` (abaixo) ativo, use http://localhost:${WEB_PORT:-8080}.
+      PUBLIC_WEB_URL: http://localhost:4321
+      PUBLIC_API_URL: http://localhost:${API_PORT:-3000}
+      # O `astro dev` do host (porta 4321) também pode chamar esta API.
+      CORS_ALLOWED_ORIGINS: http://localhost:4321
+      COOKIE_SECURE: 'false'
+    ports:
+      - '${API_PORT:-3000}:3000'
+    # O healthcheck (/health/live) vem do api.Dockerfile.
+
+  # web:
+  #   build:
+  #     context: ../..
+  #     dockerfile: infra/docker/web.Dockerfile
+  #     args:
+  #       PUBLIC_API_URL: /api
+  #   image: ${COMPOSE_PROJECT_NAME:-personallife}-web:dev
+  #   container_name: ${COMPOSE_PROJECT_NAME:-personallife}-web
+  #   depends_on:
+  #     api:
+  #       condition: service_healthy
+  #   read_only: true
+  #   tmpfs:
+  #     - /tmp
+  #     - /etc/nginx/conf.d:uid=101,gid=101
+  #   environment:
+  #     # O nome do serviço: dentro do container, `localhost` é o próprio nginx (erro 502).
+  #     API_UPSTREAM: http://api:3000
+  #     NGINX_RESOLVER: 127.0.0.11
+  #     CSP_MEDIA_SRC: http://minio.localhost:9000
+  #     CSP_UPLOAD_SRC: http://minio.localhost:9000
+  #     CSP_REQUIRE_MEDIA_ORIGINS: 'false'
+  #   ports:
+  #     - '${WEB_PORT:-8080}:8080'
+  # O healthcheck (/healthz) vem do web.Dockerfile.
+
+volumes:
+  db-data:
+    name: ${COMPOSE_PROJECT_NAME:-personallife}-db-data
+  minio-data:
+    name: ${COMPOSE_PROJECT_NAME:-personallife}-minio-data
+  mailpit-data:
+    name: ${COMPOSE_PROJECT_NAME:-personallife}-mailpit-data

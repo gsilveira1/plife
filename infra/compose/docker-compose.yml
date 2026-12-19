@@ -1,5 +1,6 @@
-# Local development stack for PersonalLife.
-# Start it with `infra/scripts/dev.sh up`. The script loads `infra/compose/.env`.
+# Infrastructure only (no API and no web) for local development of PersonalLife.
+# `infra/scripts/dev.sh` uses docker-compose.dev.yml (the full stack). To start only this file, run
+# `docker compose -f infra/compose/docker-compose.yml --profile dev up -d`.
 # Ports come from the environment so that two checkouts do not conflict.
 name: ${COMPOSE_PROJECT_NAME:-personallife}
 
@@ -142,7 +143,7 @@ services:
         mc anonymous set-json /tmp/public-read.json local/media-public
     restart: 'no'
 
-  # Optional: the media worker in a container (`infra/scripts/dev.sh up --profile worker`). For daily work,
+  # Optional: the media worker in a container (`--profile worker`). For daily work,
   # run `pnpm --filter @personallife/api dev:worker` on the host instead, or keep JOBS_ROLE=all in the API.
   # The worker writes only temporary files that it removes after each job; no persistent file.
   worker:

@@ -247,6 +247,7 @@ describe('web start-up check of the CSP origins (nginx-require-env.sh)', () => {
     ['a directive injection', 'https://media.example.test; script-src *'],
     ['a keyword', "'unsafe-inline'"],
     ['a plain http host', 'http://media.example.test'],
+    ['an http host that only contains .localhost', 'http://minio.localhost.example.test'],
     ['no scheme', 'media.example.test'],
     ['a scheme only', 'https:'],
     ['upper case', 'https://Media.Example.test'],
@@ -255,6 +256,11 @@ describe('web start-up check of the CSP origins (nginx-require-env.sh)', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('CSP_MEDIA_SRC');
     expect(result.stderr).toContain(value);
+  });
+
+  it('accepts an http origin on *.localhost (MinIO of docker-compose.dev.yml)', () => {
+    const origin = 'http://minio.localhost:9000';
+    expect(runRequireEnv({ CSP_MEDIA_SRC: origin, CSP_UPLOAD_SRC: origin }).status).toBe(0);
   });
 
   it('refuses an invalid CSP_UPLOAD_SRC and an invalid CSP_CONNECT_SRC', () => {

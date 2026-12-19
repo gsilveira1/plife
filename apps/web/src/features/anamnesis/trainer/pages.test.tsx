@@ -145,7 +145,7 @@ describe('anamnesis trainer pages', () => {
     expect(post).toHaveBeenCalledWith(`/v1/clients/${CLIENT_ID}/anamneses`, {}, expect.anything());
   });
 
-  it('offers Send via BotCenter in the modal when WhatsApp add-on is enabled', async () => {
+  it('offers Send via WhatsApp in the modal when WhatsApp add-on is enabled', async () => {
     get.mockImplementation((path: string) => {
       if (path === '/v1/whatsapp/status') {
         return Promise.resolve({
@@ -154,13 +154,10 @@ describe('anamnesis trainer pages', () => {
           planIncluded: true,
           override: null,
           priceCents: 4990,
-          botcenterConfigured: true,
+          configured: true,
           instanceId: '01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7',
-          externalRef: 'tenant_x',
           instanceStatus: 'connected',
           phoneMasked: '5511*****4321',
-          botPublished: true,
-          rateLimitPerMinute: 20,
         });
       }
       return Promise.resolve({ items: [], nextCursor: null });
@@ -189,11 +186,11 @@ describe('anamnesis trainer pages', () => {
     renderAt(`/clients/${CLIENT_ID}/anamneses`);
     await userEvent.click(await screen.findByRole('button', { name: 'Solicitar anamnese' }));
     const dialog = await screen.findByRole('dialog', { hidden: true });
-    const botcenterBtn = await within(dialog).findByRole('button', {
-      name: 'Enviar pelo BotCenter',
+    const whatsappBtn = await within(dialog).findByRole('button', {
+      name: 'Enviar pelo WhatsApp',
       hidden: true,
     });
-    await userEvent.click(botcenterBtn);
+    await userEvent.click(whatsappBtn);
     await vi.waitFor(() =>
       expect(post).toHaveBeenCalledWith(
         `/v1/clients/${CLIENT_ID}/whatsapp/messages`,

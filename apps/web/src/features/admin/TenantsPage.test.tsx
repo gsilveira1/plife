@@ -202,10 +202,8 @@ describe('TenantsPage', () => {
       override: true,
       enabled: true,
       instanceId: null,
-      externalRef: `tenant_${tenant.id}`,
       instanceStatus: null,
       phoneMasked: null,
-      botPublished: false,
       updatedAt: '2026-10-01T10:00:00.000Z',
     });
     renderWithQuery(container, <TenantsPage />);

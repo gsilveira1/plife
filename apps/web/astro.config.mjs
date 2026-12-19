@@ -64,6 +64,9 @@ export default defineConfig({
       workbox: {
         // The integration adds the manifest itself; listing `webmanifest` here would duplicate the entry.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // nginx answers `/404` with the status 404. Workbox then stops the install of the service worker,
+        // and the app does not work offline. So the 404 page is not in the precache.
+        globIgnores: ['**/node_modules/**/*', '404.html'],
         // Multi-page app: every page is precached under its own URL, so there is no global fallback.
         // Only the client page must open offline (section 6.1): `/l/<token>` gets the precached `/l` page.
         navigateFallback: '/l',

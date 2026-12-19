@@ -2,9 +2,11 @@
 # Local development helper for PersonalLife.
 #
 # Usage: infra/scripts/dev.sh <command>
-#   up       Start db, pgbouncer, otel-collector, mailpit, and MinIO with its buckets (profile dev).
-#            Add `--profile worker` before `up` arguments to also start the media worker container.
-#   down     Stop the stack. Add -v to remove the database volume.
+#   up       Build the images and start the full stack of docker-compose.dev.yml: db, pgbouncer, otel-collector,
+#            mailpit, MinIO with its buckets, the migrations, and the API. The web runs on the host.
+#            Add `--profile worker` (media worker) or `--profile optional` (redis) to start more services.
+#            Add service names to start only these services and their dependencies.
+#   down     Stop the stack. Add -v to remove the volumes (database, MinIO, Mailpit).
 #   logs     Follow the logs of the stack.
 #   migrate  Run the Prisma migrations and the pg-boss install with the admin role.
 #   seed     Run the seed script of the API.
@@ -25,7 +27,7 @@ fi
 set -a; source "$ENV_FILE"; set +a
 
 compose() {
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_DIR/docker-compose.yml" "$@"
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_DIR/docker-compose.dev.yml" "$@"
 }
 
 export_db_urls() {
@@ -40,7 +42,7 @@ shift || true
 
 case "$cmd" in
   up)
-    profiles=(--profile dev)
+    profiles=()
     up_args=()
     while (($# > 0)); do
       case "$1" in
@@ -58,14 +60,14 @@ case "$cmd" in
           ;;
       esac
     done
-    compose "${profiles[@]}" up -d --wait "${up_args[@]}"
-    echo "dev.sh: stack is up. Postgres on ${DB_PORT:-5432}, PgBouncer on ${PGBOUNCER_PORT:-6432}, OTLP on ${OTEL_HTTP_PORT:-4318}, Mailpit on ${MAILPIT_UI_PORT:-8025}, MinIO on ${MINIO_PORT:-9000} (console ${MINIO_CONSOLE_PORT:-9001})."
+    compose "${profiles[@]}" up -d --build --wait --remove-orphans "${up_args[@]}"
+    echo "dev.sh: stack is up. API on http://localhost:${API_PORT:-3000}, Postgres on ${DB_PORT:-5432}, PgBouncer on ${PGBOUNCER_PORT:-6432}, OTLP on ${OTEL_HTTP_PORT:-4318}, Mailpit on ${MAILPIT_UI_PORT:-8025}, MinIO on ${MINIO_PORT:-9000} (console ${MINIO_CONSOLE_PORT:-9001})."
     ;;
   down)
-    compose --profile dev --profile optional --profile worker down "$@"
+    compose --profile optional --profile worker down "$@"
     ;;
   logs)
-    compose --profile dev --profile optional --profile worker logs -f "$@"
+    compose --profile optional --profile worker logs -f "$@"
     ;;
   migrate)
     export_db_urls

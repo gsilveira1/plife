@@ -21,16 +21,21 @@ Node 24, pnpm 10, Turborepo 2, TypeScript 5.9. API: NestJS 11, Prisma 7, Postgre
 
 1. Install the dependencies: `pnpm install`.
 2. Create the local environment file: `cp infra/compose/.env.example infra/compose/.env`. Change the passwords.
-3. Start Postgres, PgBouncer, the OTel Collector and Mailpit: `infra/scripts/dev.sh up`.
-4. Create the environment of the API:
+3. Create the environment of the API:
    - `cp apps/api/.env.example apps/api/.env`, then `pnpm --filter @personallife/api gen:keys >> apps/api/.env`.
    - Set the database URLs from the comments at the end of `infra/compose/.env.example`.
    - Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (10 characters or more). The seed stops without them.
    - The API, its scripts, and the seeds read this file (never in production). Exported variables win.
-5. Run the migrations: `infra/scripts/dev.sh migrate`.
-6. Run the seed: `infra/scripts/dev.sh seed`.
-7. Start the API: `pnpm --filter @personallife/api dev` (port 3000).
-8. Start the web: `pnpm --filter @personallife/web dev` (port 4321, `PUBLIC_API_URL=http://localhost:3000`).
+4. Start the stack: `infra/scripts/dev.sh up`. The script uses `infra/compose/docker-compose.dev.yml`. It builds the API image, runs the migrations, and starts the API (port 3000).
+5. Run the seed: `infra/scripts/dev.sh seed`.
+6. Start the web: `pnpm --filter @personallife/web dev` (port 4321, `PUBLIC_API_URL=http://localhost:3000`).
+7. Read the e-mails of the system in Mailpit: `http://localhost:8025`. Mailpit keeps all the e-mails. It does not send them to a real inbox.
+
+The API container has no hot reload. To edit the API with hot reload:
+
+1. Stop the container: `docker compose -f infra/compose/docker-compose.dev.yml stop api`.
+2. Start the API: `pnpm --filter @personallife/api dev` (port 3000).
+3. After you add a migration, run `infra/scripts/dev.sh migrate`.
 
 Other commands: `infra/scripts/dev.sh logs`, `infra/scripts/dev.sh psql`, `infra/scripts/dev.sh down` (add `-v` to remove the data). Set other ports in `infra/compose/.env` when two checkouts run at the same time.
 

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { maskPhone, normalizeBrazilPhone } from './botcenter-phone';
+import { maskPhone, normalizeBrazilPhone } from './phone';
 
-describe('botcenter phone helpers', () => {
+describe('phone helpers', () => {
   it('normalizes Brazilian numbers and strips formatting', () => {
     expect(normalizeBrazilPhone('(11) 98765-4321')).toBe('5511987654321');
     expect(normalizeBrazilPhone('+55 21 99888-7766')).toBe('5521998887766');
     expect(normalizeBrazilPhone('5511987654321')).toBe('5511987654321');
+    // Area code 55 (Rio Grande do Sul), without the country code.
+    expect(normalizeBrazilPhone('(55) 99988-7766')).toBe('5555999887766');
     expect(normalizeBrazilPhone('abc')).toBeNull();
     expect(normalizeBrazilPhone(undefined)).toBeNull();
   });

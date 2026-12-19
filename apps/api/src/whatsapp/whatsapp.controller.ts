@@ -17,37 +17,33 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { HEADERS } from '@personallife/contracts';
 import type {
   AdminTenantWhatsappConfig,
-  ConnectWhatsappInstanceResponse,
-  PublishWhatsappBotResponse,
   SendClientWhatsappMessageResponse,
-  SetWhatsappBotResponse,
   TenantWhatsappStatus,
+  WhatsappConnectionDto,
   WhatsappPlatformConfig,
 } from '@personallife/contracts';
-import type { Request } from 'express';
 import { Audited } from '../audit/audited.decorator';
 import { RequirePermission } from '../authz/decorators';
 import { userOf } from '../authz/principal';
 import type { RequestWithPrincipal } from '../authz/principal';
+import { SkipIdempotency } from '../common/decorators/skip-idempotency.decorator';
 import { ProblemDetailsDto } from '../common/response-dtos';
 import {
   AdminTenantWhatsappConfigDto,
   ConnectWhatsappInstanceDto,
-  ConnectWhatsappInstanceResponseDto,
-  PublishWhatsappBotResponseDto,
   SendClientWhatsappMessageDto,
   SendClientWhatsappMessageResponseDto,
-  SetWhatsappBotDto,
-  SetWhatsappBotResponseDto,
   TenantWhatsappStatusDto,
   UpdateTenantWhatsappDto,
   UpdateWhatsappPlatformConfigDto,
+  WhatsappConnectionResponseDto,
   WhatsappPlatformConfigDto,
-} from './botcenter.dto';
-import { BotCenterWhatsappService } from './botcenter-whatsapp.service';
+} from './dto';
+import { WhatsappEntitlementService } from './whatsapp-entitlement.service';
+import { WhatsappMessageService } from './whatsapp-message.service';
+import { WhatsappSenderService } from './whatsapp-sender.service';
 
 const errorResponse = ApiResponse({
   status: 'default',
@@ -60,51 +56,51 @@ const errorResponse = ApiResponse({
 @errorResponse
 @Controller('v1/admin')
 export class AdminWhatsappController {
-  constructor(private readonly whatsapp: BotCenterWhatsappService) {}
+  constructor(private readonly entitlement: WhatsappEntitlementService) {}
 
   @RequirePermission('platform:config:manage')
   @Audited('admin.whatsapp.config.read')
   @Get('whatsapp/config')
   @ApiOperation({
-    summary: 'Reads platform-level WhatsApp BotCenter plan inclusion and add-on price.',
+    summary: 'Reads platform-level WhatsApp plan inclusion and add-on price.',
   })
   @ApiOkResponse({ type: WhatsappPlatformConfigDto })
   getConfig(): Promise<WhatsappPlatformConfig> {
-    return this.whatsapp.getPlatformConfig();
+    return this.entitlement.getPlatformConfig();
   }
 
   @RequirePermission('platform:config:manage')
   @Put('whatsapp/config')
   @ApiOperation({
     summary:
-      'Updates platform-level WhatsApp BotCenter plan inclusion and add-on price. Audit `admin.whatsapp.config.change`.',
+      'Updates platform-level WhatsApp plan inclusion and add-on price. Audit `admin.whatsapp.config.change`.',
   })
   @ApiOkResponse({ type: WhatsappPlatformConfigDto })
   updateConfig(
     @Req() request: RequestWithPrincipal,
     @Body() body: UpdateWhatsappPlatformConfigDto,
   ): Promise<WhatsappPlatformConfig> {
-    return this.whatsapp.updatePlatformConfig(userOf(request), body);
+    return this.entitlement.updatePlatformConfig(userOf(request), body);
   }
 
   @RequirePermission('platform:tenants:read')
   @Audited('admin.tenant.whatsapp.read')
   @Get('tenants/:id/whatsapp')
   @ApiOperation({
-    summary: 'Reads a tenant WhatsApp BotCenter entitlement override and instance status.',
+    summary: 'Reads a tenant WhatsApp entitlement override and instance status.',
   })
   @ApiOkResponse({ type: AdminTenantWhatsappConfigDto })
   getTenantWhatsapp(
     @Param('id', ParseUUIDPipe) tenantId: string,
   ): Promise<AdminTenantWhatsappConfig> {
-    return this.whatsapp.getAdminTenantWhatsapp(tenantId);
+    return this.entitlement.getAdminTenant(tenantId);
   }
 
   @RequirePermission('platform:tenants:manage')
   @Put('tenants/:id/whatsapp')
   @ApiOperation({
     summary:
-      'Updates a tenant WhatsApp BotCenter entitlement override (`enabled: true | false | null`). Audit `admin.tenant.whatsapp`.',
+      'Updates a tenant WhatsApp entitlement override (`enabled: true | false | null`). Audit `admin.tenant.whatsapp`.',
   })
   @ApiOkResponse({ type: AdminTenantWhatsappConfigDto })
   updateTenantWhatsapp(
@@ -112,7 +108,7 @@ export class AdminWhatsappController {
     @Param('id', ParseUUIDPipe) tenantId: string,
     @Body() body: UpdateTenantWhatsappDto,
   ): Promise<AdminTenantWhatsappConfig> {
-    return this.whatsapp.updateAdminTenantWhatsapp(userOf(request), tenantId, body);
+    return this.entitlement.updateAdminTenant(userOf(request), tenantId, body);
   }
 }
 
@@ -120,60 +116,45 @@ export class AdminWhatsappController {
 @ApiBearerAuth()
 @errorResponse
 @Controller('v1')
-export class BotCenterWhatsappController {
-  constructor(private readonly whatsapp: BotCenterWhatsappService) {}
+export class WhatsappController {
+  constructor(
+    private readonly entitlement: WhatsappEntitlementService,
+    private readonly senders: WhatsappSenderService,
+    private readonly messages: WhatsappMessageService,
+  ) {}
 
   @RequirePermission('tenant:read')
   @Get('whatsapp/status')
-  @ApiOperation({
-    summary:
-      'Reads the current tenant WhatsApp BotCenter entitlement, instance status, and rate limit.',
-  })
+  @ApiOperation({ summary: 'Reads the WhatsApp entitlement and the number of the current tenant.' })
   @ApiOkResponse({ type: TenantWhatsappStatusDto })
   getStatus(@Req() request: RequestWithPrincipal): Promise<TenantWhatsappStatus> {
-    return this.whatsapp.getTenantStatus(userOf(request));
+    return this.entitlement.getTenantStatus(userOf(request));
   }
 
+  /** The response holds a secret (the pairing code), so the idempotency store must not keep it. */
+  @SkipIdempotency()
   @RequirePermission('tenant:manage')
   @Post('whatsapp/instance/connect')
   @HttpCode(200)
   @ApiOperation({
-    summary:
-      'Provisions and initiates QR code or pairing code connection for the tenant WhatsApp instance in BotCenter.',
+    summary: 'Starts the pairing of the WhatsApp number of the tenant (QR code or pairing code).',
   })
-  @ApiOkResponse({ type: ConnectWhatsappInstanceResponseDto })
+  @ApiOkResponse({ type: WhatsappConnectionResponseDto })
   connectInstance(
     @Req() request: RequestWithPrincipal,
     @Body() body: ConnectWhatsappInstanceDto,
-  ): Promise<ConnectWhatsappInstanceResponse> {
-    return this.whatsapp.connectInstance(userOf(request), body);
+  ): Promise<WhatsappConnectionDto> {
+    return this.senders.connect(userOf(request), body);
   }
 
   @RequirePermission('tenant:manage')
-  @Post('whatsapp/bot/publish')
-  @HttpCode(200)
+  @Get('whatsapp/instance/connection')
   @ApiOperation({
-    summary:
-      'Publishes the PersonalLife conversational state machine (`personallife-assistant`) to BotCenter for the tenant instance.',
+    summary: 'Reads the live connection of the number, with the current QR code or pairing code.',
   })
-  @ApiOkResponse({ type: PublishWhatsappBotResponseDto })
-  publishBot(@Req() request: RequestWithPrincipal): Promise<PublishWhatsappBotResponse> {
-    return this.whatsapp.publishBot(userOf(request));
-  }
-
-  @RequirePermission('tenant:manage')
-  @Put('whatsapp/bot')
-  @HttpCode(200)
-  @ApiOperation({
-    summary:
-      'Activates or deactivates the PersonalLife conversational state machine for this tenant in BotCenter.',
-  })
-  @ApiOkResponse({ type: SetWhatsappBotResponseDto })
-  setBot(
-    @Req() request: RequestWithPrincipal,
-    @Body() body: SetWhatsappBotDto,
-  ): Promise<SetWhatsappBotResponse> {
-    return this.whatsapp.setBotEnabled(userOf(request), body.enabled);
+  @ApiOkResponse({ type: WhatsappConnectionResponseDto })
+  getConnection(@Req() request: RequestWithPrincipal): Promise<WhatsappConnectionDto> {
+    return this.senders.getConnection(userOf(request));
   }
 
   @RequirePermission('client:write')
@@ -181,18 +162,14 @@ export class BotCenterWhatsappController {
   @HttpCode(201)
   @ApiOperation({
     summary:
-      'Sends a WhatsApp message (workout reminder, magic link, evaluation reminder, or custom text) to a client via BotCenter.',
+      'Sends a WhatsApp message (workout reminder, magic link, evaluation reminder, or custom text) to a client from the number of the tenant.',
   })
   @ApiCreatedResponse({ type: SendClientWhatsappMessageResponseDto })
   sendClientMessage(
-    @Req() request: RequestWithPrincipal & Request,
+    @Req() request: RequestWithPrincipal,
     @Param('id', ParseUUIDPipe) clientId: string,
     @Body() body: SendClientWhatsappMessageDto,
   ): Promise<SendClientWhatsappMessageResponse> {
-    const idempotencyKey =
-      typeof request.header === 'function'
-        ? (request.header(HEADERS.idempotencyKey) ?? undefined)
-        : undefined;
-    return this.whatsapp.sendClientMessage(userOf(request), clientId, body, idempotencyKey);
+    return this.messages.sendToClient(userOf(request), clientId, body);
   }
 }

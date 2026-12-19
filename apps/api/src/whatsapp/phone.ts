@@ -1,12 +1,13 @@
 /**
  * Strips formatting characters from a stored Brazilian or international phone number and
- * normalizes 10- or 11-digit Brazilian numbers by prepending country code `55`.
+ * normalizes 10- or 11-digit Brazilian numbers by prepending country code `55`. A number of this length that
+ * starts with `55` has the area code 55 (Rio Grande do Sul), not the country code.
  */
 export function normalizeBrazilPhone(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const digits = raw.replace(/\D+/g, '');
   if (!digits) return null;
-  if ((digits.length === 10 || digits.length === 11) && !digits.startsWith('55')) {
+  if (digits.length === 10 || digits.length === 11) {
     return `55${digits}`;
   }
   return digits;

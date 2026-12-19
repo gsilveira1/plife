@@ -6,7 +6,8 @@
 #
 # O Compose lê infra/compose/.env sozinho (pasta do arquivo). Copie-o de .env.example.
 # Sobe: db, pgbouncer, otel-collector, minio (+ buckets), mailpit, migrate (uma vez) e api.
-# Opcionais: `--profile worker` (worker de mídia em container) e `--profile optional` (redis).
+# Opcionais: `--profile worker` (worker de mídia em container), `--profile whatsapp` (Evolution API)
+# e `--profile optional` (redis).
 # A API já roda os jobs de mídia com JOBS_ROLE=all, então o worker não é necessário.
 #
 # Pré-requisito da API: apps/api/.env com as chaves JWT e ENCRYPTION_MASTER_KEY
@@ -233,6 +234,81 @@ services:
       - '${MAILPIT_SMTP_PORT:-1025}:1025'
       - '${MAILPIT_UI_PORT:-8025}:8025'
 
+  # WhatsApp (`--profile whatsapp`, docs/whatsapp-evolution.md): cria uma vez o papel e o banco da Evolution,
+  # separados do banco da aplicação, e termina. Idempotente.
+  evolution-db-init:
+    image: postgres:16.15-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-evolution-db-init
+    profiles: ['whatsapp']
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      EVOLUTION_DB_PASSWORD: ${EVOLUTION_DB_PASSWORD:-}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        : "$${EVOLUTION_DB_PASSWORD:?Set EVOLUTION_DB_PASSWORD in infra/compose/.env}"
+        if [ -z "$$(psql -Atc "SELECT 1 FROM pg_roles WHERE rolname = 'evolution'")" ]; then
+          psql -v ON_ERROR_STOP=1 -c 'CREATE ROLE evolution LOGIN'
+        fi
+        echo "ALTER ROLE evolution PASSWORD :'pw'" | psql -v ON_ERROR_STOP=1 -v pw="$$EVOLUTION_DB_PASSWORD"
+        if [ -z "$$(psql -Atc "SELECT 1 FROM pg_database WHERE datname = 'evolution'")" ]; then
+          psql -v ON_ERROR_STOP=1 -c 'CREATE DATABASE evolution OWNER evolution'
+        fi
+    restart: 'no'
+
+  # A versão fica fixa: a 2.4 apaga a sessão em uma queda de rede comum (código 408, issue #19).
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.7
+    container_name: ${COMPOSE_PROJECT_NAME:-personallife}-evolution
+    profiles: ['whatsapp']
+    depends_on:
+      evolution-db-init:
+        condition: service_completed_successfully
+    environment:
+      SERVER_URL: http://evolution:8080
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-}
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DB_PASSWORD:-}@db:5432/evolution?schema=public
+      # LGPD: guarda a sessão do número e nada das conversas.
+      DATABASE_SAVE_DATA_INSTANCE: 'true'
+      DATABASE_SAVE_DATA_NEW_MESSAGE: 'false'
+      DATABASE_SAVE_MESSAGE_UPDATE: 'false'
+      DATABASE_SAVE_DATA_CONTACTS: 'false'
+      DATABASE_SAVE_DATA_CHATS: 'false'
+      DATABASE_SAVE_DATA_LABELS: 'false'
+      DATABASE_SAVE_DATA_HISTORIC: 'false'
+      DATABASE_SAVE_IS_ON_WHATSAPP: 'false'
+      TELEMETRY_ENABLED: 'false'
+      DEL_INSTANCE: 'false'
+      SERVER_DISABLE_MANAGER: 'true'
+      SERVER_DISABLE_DOCS: 'true'
+      CACHE_REDIS_ENABLED: 'false'
+      CACHE_LOCAL_ENABLED: 'true'
+      LOG_LEVEL: ERROR,WARN,INFO
+    extra_hosts:
+      # A API no host (`pnpm dev`) recebe os webhooks neste nome.
+      - 'host.docker.internal:host-gateway'
+    ports:
+      - '127.0.0.1:${EVOLUTION_PORT:-8081}:8080'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8080/').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
   # Migrações do Prisma + schema do pg-boss, com o papel admin, direto no Postgres (não no PgBouncer).
   # É o mesmo comando do release do Fly. Idempotente: roda a cada `up` e termina.
   migrate:
@@ -284,6 +360,11 @@ services:
       # O `astro dev` do host (porta 4321) também pode chamar esta API.
       CORS_ALLOWED_ORIGINS: http://localhost:4321
       COOKIE_SECURE: 'false'
+      # WhatsApp: só com EVOLUTION_API_KEY no .env do compose. Sem ela, as rotas respondem 503.
+      EVOLUTION_API_URL: ${EVOLUTION_API_KEY:+http://evolution:8080}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      EVOLUTION_WEBHOOK_SECRET: ${EVOLUTION_WEBHOOK_SECRET:-}
+      EVOLUTION_WEBHOOK_URL: ${EVOLUTION_API_KEY:+http://api:3000/v1/webhooks/evolution}
     ports:
       - '${API_PORT:-3000}:3000'
     # O healthcheck (/health/live) vem do api.Dockerfile.

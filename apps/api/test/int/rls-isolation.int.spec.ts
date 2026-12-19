@@ -193,6 +193,15 @@ async function createFixture(db: TestDatabase): Promise<Set<string>> {
     data: { tenantId: TENANT_A, userId: trainer.id, type: 'QUOTA_100', sentAt: new Date() },
   });
   add('NoticeMailLog');
+  await o.whatsappSender.create({
+    data: {
+      tenantId: TENANT_A,
+      instanceName: randomUUID(),
+      tokenCiphertext: new Uint8Array(40),
+      keyVersion: 1,
+    },
+  });
+  add('WhatsappSender');
   const sheet = await o.workoutSheet.create({
     data: { tenantId: TENANT_A, clientId: client.id, trainerId: trainer.id, name: 'S' },
   });

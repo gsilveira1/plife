@@ -4,7 +4,8 @@
 # Usage: infra/scripts/dev.sh <command>
 #   up       Build the images and start the full stack of docker-compose.dev.yml: db, pgbouncer, otel-collector,
 #            mailpit, MinIO with its buckets, the migrations, and the API. The web runs on the host.
-#            Add `--profile worker` (media worker) or `--profile optional` (redis) to start more services.
+#            Add `--profile worker` (media worker), `--profile whatsapp` (Evolution API), or
+#            `--profile optional` (redis) to start more services.
 #            Add service names to start only these services and their dependencies.
 #   down     Stop the stack. Add -v to remove the volumes (database, MinIO, Mailpit).
 #   logs     Follow the logs of the stack.
@@ -64,10 +65,10 @@ case "$cmd" in
     echo "dev.sh: stack is up. API on http://localhost:${API_PORT:-3000}, Postgres on ${DB_PORT:-5432}, PgBouncer on ${PGBOUNCER_PORT:-6432}, OTLP on ${OTEL_HTTP_PORT:-4318}, Mailpit on ${MAILPIT_UI_PORT:-8025}, MinIO on ${MINIO_PORT:-9000} (console ${MINIO_CONSOLE_PORT:-9001})."
     ;;
   down)
-    compose --profile optional --profile worker down "$@"
+    compose --profile optional --profile worker --profile whatsapp down "$@"
     ;;
   logs)
-    compose --profile optional --profile worker logs -f "$@"
+    compose --profile optional --profile worker --profile whatsapp logs -f "$@"
     ;;
   migrate)
     export_db_urls

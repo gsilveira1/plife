@@ -1,3 +1,5 @@
+> Historical record. The `whatsapp` module replaced the BotCenter code on 2026-12-19 (`docs/whatsapp-evolution.md`).
+
 # Security & Accessibility Audit Report — BotCenter Paid Configurable Tenant WhatsApp Integration
 
 - **Date:** 2026-11-02
@@ -19,21 +21,22 @@ All endpoints, webhook handlers, DTO schemas, multi-tenant boundaries, secret ma
 
 ### 2.1 Endpoint Authorization Matrix
 
-| Route | Controller | Guard / Decorator | Required Permission / Auth | Tenant Isolation | Status |
-|---|---|---|---|---|---|
-| `GET /v1/admin/whatsapp/config` | `AdminWhatsappController` | `@RequirePermission('platform:config:manage')` | Platform Admin | Platform-scoped (`platform_config` key `whatsapp:config`) | PASS |
-| `PUT /v1/admin/whatsapp/config` | `AdminWhatsappController` | `@RequirePermission('platform:config:manage')` | Platform Admin | Platform-scoped (`platform_config` key `whatsapp:config`) | PASS |
-| `GET /v1/admin/tenants/:id/whatsapp` | `AdminWhatsappController` | `@RequirePermission('platform:tenants:read')` | Platform Admin / Support | Validated `:id` via `ParseUUIDPipe` + `tenant.findUnique` | PASS |
-| `PUT /v1/admin/tenants/:id/whatsapp` | `AdminWhatsappController` | `@RequirePermission('platform:tenants:manage')` | Platform Admin | Validated `:id` via `ParseUUIDPipe` + `tenant.findUnique` | PASS |
-| `GET /v1/whatsapp/status` | `BotCenterWhatsappController` | `@RequirePermission('tenant:read')` | Tenant Member | Derived strictly from JWT `tenantOf(user)` | PASS |
-| `POST /v1/whatsapp/instance/connect` | `BotCenterWhatsappController` | `@RequirePermission('tenant:manage')` | Tenant Owner / Admin | Derived strictly from JWT `tenantOf(user)`; `external_ref = tenant_<tenantId>` | PASS |
-| `POST /v1/whatsapp/bot/publish` | `BotCenterWhatsappController` | `@RequirePermission('tenant:manage')` | Tenant Owner / Admin | Derived strictly from JWT `tenantOf(user)` & tenant's provisioned `instanceId` | PASS |
-| `POST /v1/clients/:id/whatsapp/messages` | `BotCenterWhatsappController` | `@RequirePermission('client:write')` | Trainer / Tenant Admin | `this.prisma.forTenant(tenantId)` RLS + trainer ownership check (`client:read:tenant` or `client.trainerId === user.userId`) | PASS |
-| `POST /v1/webhooks/botcenter` | `BotCenterWebhooksController` | `@Public()` + HMAC-SHA256 | `BOTCENTER_WEBHOOK_SECRET` | `external_ref` regex `^(?:tenant\|trainer)_<uuid>$` | PASS |
-| `POST /v1/webhooks/botcenter/workout-request` | `BotCenterWebhooksController` | `@Public()` + HMAC-SHA256 | `BOTCENTER_BOT_SIGNING_SECRET` | Validated payload `external_ref` & `instance_id` | PASS |
-| `POST /v1/webhooks/botcenter/schedule-evaluation` | `BotCenterWebhooksController` | `@Public()` + HMAC-SHA256 | `BOTCENTER_BOT_SIGNING_SECRET` | Validated payload `external_ref` & `instance_id` | PASS |
+| Route                                             | Controller                    | Guard / Decorator                               | Required Permission / Auth     | Tenant Isolation                                                                                                             | Status |
+| ------------------------------------------------- | ----------------------------- | ----------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `GET /v1/admin/whatsapp/config`                   | `AdminWhatsappController`     | `@RequirePermission('platform:config:manage')`  | Platform Admin                 | Platform-scoped (`platform_config` key `whatsapp:config`)                                                                    | PASS   |
+| `PUT /v1/admin/whatsapp/config`                   | `AdminWhatsappController`     | `@RequirePermission('platform:config:manage')`  | Platform Admin                 | Platform-scoped (`platform_config` key `whatsapp:config`)                                                                    | PASS   |
+| `GET /v1/admin/tenants/:id/whatsapp`              | `AdminWhatsappController`     | `@RequirePermission('platform:tenants:read')`   | Platform Admin / Support       | Validated `:id` via `ParseUUIDPipe` + `tenant.findUnique`                                                                    | PASS   |
+| `PUT /v1/admin/tenants/:id/whatsapp`              | `AdminWhatsappController`     | `@RequirePermission('platform:tenants:manage')` | Platform Admin                 | Validated `:id` via `ParseUUIDPipe` + `tenant.findUnique`                                                                    | PASS   |
+| `GET /v1/whatsapp/status`                         | `BotCenterWhatsappController` | `@RequirePermission('tenant:read')`             | Tenant Member                  | Derived strictly from JWT `tenantOf(user)`                                                                                   | PASS   |
+| `POST /v1/whatsapp/instance/connect`              | `BotCenterWhatsappController` | `@RequirePermission('tenant:manage')`           | Tenant Owner / Admin           | Derived strictly from JWT `tenantOf(user)`; `external_ref = tenant_<tenantId>`                                               | PASS   |
+| `POST /v1/whatsapp/bot/publish`                   | `BotCenterWhatsappController` | `@RequirePermission('tenant:manage')`           | Tenant Owner / Admin           | Derived strictly from JWT `tenantOf(user)` & tenant's provisioned `instanceId`                                               | PASS   |
+| `POST /v1/clients/:id/whatsapp/messages`          | `BotCenterWhatsappController` | `@RequirePermission('client:write')`            | Trainer / Tenant Admin         | `this.prisma.forTenant(tenantId)` RLS + trainer ownership check (`client:read:tenant` or `client.trainerId === user.userId`) | PASS   |
+| `POST /v1/webhooks/botcenter`                     | `BotCenterWebhooksController` | `@Public()` + HMAC-SHA256                       | `BOTCENTER_WEBHOOK_SECRET`     | `external_ref` regex `^(?:tenant\|trainer)_<uuid>$`                                                                          | PASS   |
+| `POST /v1/webhooks/botcenter/workout-request`     | `BotCenterWebhooksController` | `@Public()` + HMAC-SHA256                       | `BOTCENTER_BOT_SIGNING_SECRET` | Validated payload `external_ref` & `instance_id`                                                                             | PASS   |
+| `POST /v1/webhooks/botcenter/schedule-evaluation` | `BotCenterWebhooksController` | `@Public()` + HMAC-SHA256                       | `BOTCENTER_BOT_SIGNING_SECRET` | Validated payload `external_ref` & `instance_id`                                                                             | PASS   |
 
 ### 2.2 Zero-Trust Tenant & Trainer Isolation Findings
+
 - **No Cross-Tenant IDOR:** None of the tenant routes (`/v1/whatsapp/*` or `/v1/clients/:id/whatsapp/messages`) accept `tenantId` or `instanceId` from the request body or query string. The tenant identity is always extracted from the authenticated principal via `tenantOf(user)`, and the BotCenter `external_ref` is deterministically computed as `tenant_${tenantId}`.
 - **Database Row-Level Security (RLS) & Object-Level Authorization:** In `BotCenterWhatsappService.sendClientMessage`, the client lookup uses `this.prisma.forTenant(tenantId).client.findFirst({ where: { id: clientId, deletedAt: null } })` and explicitly verifies trainer ownership (`!hasPermission(user.permissions, 'client:read:tenant') && client.trainerId !== user.userId`), returning `404 NotFoundError` to prevent existence enumeration across trainers in a studio.
 - **Paid Entitlement Enforcement:** `connectInstance`, `publishBot`, and `sendClientMessage` all verify `status.enabled` (combining per-tenant admin override `override !== null ? override : planIncluded`) before invoking `BotCenterClientService`. Unauthorized tenants receive `403 WHATSAPP_FEATURE_DISABLED`.
@@ -68,13 +71,16 @@ All incoming payloads and parameters are strictly validated at the controller bo
 ## 5. Secret Isolation & Audit Logging
 
 ### 5.1 Secret Isolation
+
 - **`BOTCENTER_API_KEY`**, **`BOTCENTER_WEBHOOK_SECRET`**, and **`BOTCENTER_BOT_SIGNING_SECRET`** are validated at startup in `apps/api/src/config/app-config.ts` (`EnvSchema`) and injected solely into server-side NestJS services (`BotCenterClientService`, `BotCenterWebhooksService`).
 - **`TenantWhatsappStatus`** exposes only a boolean `botcenterConfigured: boolean` to the frontend PWA—never the API key, base URL credentials, or signing secrets.
 - **`publishPersonalLifeBot`** discards or keeps `signingSecret` internal on the server; `PublishWhatsappBotResponse` returns only `{ botId, instanceId, published }`.
 - Upstream error logging in `BotCenterClientService.requestJson` logs only `url`, `operation`, `status`, and truncated response body (`text.slice(0, 200)`), never request headers containing `Authorization: Bearer ${apiKey}`.
 
 ### 5.2 Audit Trail Completeness
+
 All state-changing and sensitive read operations record immutable audit entries via `AuditService` or `@Audited`:
+
 - `admin.whatsapp.config.read` (`@Audited` on `GET /v1/admin/whatsapp/config`)
 - `admin.whatsapp.config.change` (records `previous -> next` JSON diff on `PUT /v1/admin/whatsapp/config`)
 - `admin.tenant.whatsapp.read` (`@Audited` on `GET /v1/admin/tenants/:id/whatsapp`)
@@ -87,17 +93,17 @@ All state-changing and sensitive read operations record immutable audit entries 
 
 ## 6. OWASP Top 10Checklist
 
-| OWASP Category | Assessment | Finding |
-|---|---|---|
-| **A01: Broken Access Control** | `@RequirePermission` on all 8 admin/tenant routes; JWT `tenantId` + RLS + trainer ownership check on client messaging. | **PASS** |
-| **A02: Cryptographic Failures** | `timingSafeEqual` HMAC-SHA256 over `<timestamp>.<rawBody>`; secrets isolated to backend env config. | **PASS** |
-| **A03: Injection** | Strict Zod schemas (`BotCenterPhoneNumber`, `uuid`, `z.url({ protocol: /^https?$/ })`); parameterized Prisma queries; `encodeURIComponent` on `wa.me` share URL. | **PASS** |
-| **A04: Insecure Design** | Paid plan entitlement + admin override enforced server-side before any upstream BotCenter call; anti-replay window + bounded idempotency map. | **PASS** |
-| **A05: Security Misconfiguration** | Graceful `503 WHATSAPP_UNAVAILABLE` when `BOTCENTER_BASE_URL` or `BOTCENTER_API_KEY` is unset; RFC 9457 Problem Details error responses. | **PASS** |
-| **A07: Identification & Authentication Failures** | Webhook endpoints reject missing/expired/invalid signatures with `401 UNAUTHENTICATED`. | **PASS** |
-| **A08: Software & Data Integrity Failures** | Webhook state updates (`syncInstanceStatusFromWebhook`) only accept authenticated BotCenter events matching `^(?:tenant\|trainer)_<uuid>$`. | **PASS** |
-| **A09: Security Logging & Monitoring Failures** | Structured Pino logs with alert tags (`botcenter.message_failed`, `botcenter.conversation_handoff`, `botcenter.instance_disconnected`) and full audit trail. | **PASS** |
-| **A10: Server-Side Request Forgery (SSRF)** | `BotCenterClientService` only targets the operator-configured `BOTCENTER_BASE_URL` with validated `instanceId` / `PERSONAL_LIFE_BOT_ID` paths. | **PASS** |
+| OWASP Category                                    | Assessment                                                                                                                                                       | Finding  |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| **A01: Broken Access Control**                    | `@RequirePermission` on all 8 admin/tenant routes; JWT `tenantId` + RLS + trainer ownership check on client messaging.                                           | **PASS** |
+| **A02: Cryptographic Failures**                   | `timingSafeEqual` HMAC-SHA256 over `<timestamp>.<rawBody>`; secrets isolated to backend env config.                                                              | **PASS** |
+| **A03: Injection**                                | Strict Zod schemas (`BotCenterPhoneNumber`, `uuid`, `z.url({ protocol: /^https?$/ })`); parameterized Prisma queries; `encodeURIComponent` on `wa.me` share URL. | **PASS** |
+| **A04: Insecure Design**                          | Paid plan entitlement + admin override enforced server-side before any upstream BotCenter call; anti-replay window + bounded idempotency map.                    | **PASS** |
+| **A05: Security Misconfiguration**                | Graceful `503 WHATSAPP_UNAVAILABLE` when `BOTCENTER_BASE_URL` or `BOTCENTER_API_KEY` is unset; RFC 9457 Problem Details error responses.                         | **PASS** |
+| **A07: Identification & Authentication Failures** | Webhook endpoints reject missing/expired/invalid signatures with `401 UNAUTHENTICATED`.                                                                          | **PASS** |
+| **A08: Software & Data Integrity Failures**       | Webhook state updates (`syncInstanceStatusFromWebhook`) only accept authenticated BotCenter events matching `^(?:tenant\|trainer)_<uuid>$`.                      | **PASS** |
+| **A09: Security Logging & Monitoring Failures**   | Structured Pino logs with alert tags (`botcenter.message_failed`, `botcenter.conversation_handoff`, `botcenter.instance_disconnected`) and full audit trail.     | **PASS** |
+| **A10: Server-Side Request Forgery (SSRF)**       | `BotCenterClientService` only targets the operator-configured `BOTCENTER_BASE_URL` with validated `instanceId` / `PERSONAL_LIFE_BOT_ID` paths.                   | **PASS** |
 
 ---
 

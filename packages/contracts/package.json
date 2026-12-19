@@ -98,10 +98,10 @@
       "import": "./dist/repdb-mapping.js",
       "default": "./dist/repdb-mapping.js"
     },
-    "./botcenter": {
-      "types": "./dist/botcenter.d.ts",
-      "import": "./dist/botcenter.js",
-      "default": "./dist/botcenter.js"
+    "./whatsapp": {
+      "types": "./dist/whatsapp.d.ts",
+      "import": "./dist/whatsapp.js",
+      "default": "./dist/whatsapp.js"
     },
     "./notices": {
       "types": "./dist/notices.d.ts",

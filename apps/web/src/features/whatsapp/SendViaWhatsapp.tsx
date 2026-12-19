@@ -7,7 +7,7 @@ import { Select, TextArea } from '../admin/fields.tsx';
 import { isRecipientBlocked, whatsappErrorMessage } from './errors.ts';
 import { useSendClientWhatsappMessage, useWhatsappStatus } from './api.ts';
 
-export interface SendViaBotCenterProps {
+export interface SendViaWhatsappProps {
   container: Container;
   clientId: string;
   /**
@@ -34,11 +34,11 @@ const KINDS: readonly WhatsappMessageKind[] = [
 ];
 
 /**
- * "Send via BotCenter": sends a WhatsApp message to a client through the tenant's connected instance.
+ * "Send via WhatsApp": sends a WhatsApp message to a client through the tenant's connected instance.
  * Renders nothing unless the paid add-on is enabled (hidden, not disabled), and translates the 422
  * `WHATSAPP_RECIPIENT_BLOCKED` reason (not in portfolio / inactive / overdue).
  */
-export function SendViaBotCenter({
+export function SendViaWhatsapp({
   container,
   clientId,
   kind,
@@ -48,7 +48,7 @@ export function SendViaBotCenter({
   description,
   blockButton = false,
   onSent,
-}: SendViaBotCenterProps) {
+}: SendViaWhatsappProps) {
   const status = useWhatsappStatus(container);
   const send = useSendClientWhatsappMessage(container, clientId);
   const [pickedKind, setPickedKind] = useState<WhatsappMessageKind>('WORKOUT_REMINDER');

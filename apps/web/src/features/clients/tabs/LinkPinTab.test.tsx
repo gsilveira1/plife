@@ -13,13 +13,10 @@ const STATUS_ENABLED: TenantWhatsappStatus = {
   planIncluded: true,
   override: null,
   priceCents: 4990,
-  botcenterConfigured: true,
+  configured: true,
   instanceId: '01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7',
-  externalRef: 'tenant_x',
   instanceStatus: 'connected',
   phoneMasked: '5511*****4321',
-  botPublished: true,
-  rateLimitPerMinute: 20,
 };
 
 let setup: ReturnType<typeof fakeContainer>;
@@ -118,7 +115,7 @@ describe('LinkPinTab', () => {
     expect(whatsappShareUrl('olá & tchau')).toBe('https://wa.me/?text=ol%C3%A1%20%26%20tchau');
   });
 
-  it('sends an active WhatsApp message via BotCenter and shows paid-feature error when disabled', async () => {
+  it('sends an active WhatsApp message and shows paid-feature error when disabled', async () => {
     const client = sampleClient();
     setup.http.post
       .mockResolvedValueOnce({
@@ -140,7 +137,7 @@ describe('LinkPinTab', () => {
 
     renderWithQuery(setup.container, <LinkPinTab container={setup.container} client={client} />);
 
-    const sendBtn = await screen.findByRole('button', { name: 'Enviar pelo BotCenter' });
+    const sendBtn = await screen.findByRole('button', { name: 'Enviar pelo WhatsApp' });
     await userEvent.click(sendBtn);
     await vi.waitFor(() =>
       expect(setup.http.post).toHaveBeenCalledWith(
@@ -150,18 +147,18 @@ describe('LinkPinTab', () => {
       ),
     );
     expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toBe(
-      'Mensagem enviada pelo WhatsApp (BotCenter)!',
+      'Mensagem enviada pelo WhatsApp!',
     );
 
     await userEvent.click(sendBtn);
     await vi.waitFor(() =>
       expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toContain(
-        'recurso pago de WhatsApp (BotCenter) não está ativo',
+        'recurso pago de WhatsApp não está ativo',
       ),
     );
   });
 
-  it('hides the BotCenter section when the WhatsApp add-on is disabled for the tenant', async () => {
+  it('hides the WhatsApp section when the WhatsApp add-on is disabled for the tenant', async () => {
     setup.http.get.mockImplementation((path: string) => {
       if (path === '/v1/whatsapp/status')
         return Promise.resolve({ ...STATUS_ENABLED, enabled: false });
@@ -171,9 +168,9 @@ describe('LinkPinTab', () => {
     renderWithQuery(setup.container, <LinkPinTab container={setup.container} client={client} />);
     await vi.waitFor(() => {
       expect(
-        screen.queryByRole('button', { name: 'Enviar pelo BotCenter' }),
+        screen.queryByRole('button', { name: 'Enviar pelo WhatsApp' }),
       ).not.toBeInTheDocument();
     });
-    expect(screen.queryByText('WhatsApp Oficial (BotCenter)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mensagem pelo WhatsApp')).not.toBeInTheDocument();
   });
 });

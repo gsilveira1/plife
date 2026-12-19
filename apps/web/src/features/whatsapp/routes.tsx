@@ -1,5 +1,5 @@
 /**
- * Route of the BotCenter paid WhatsApp tenant configuration page (`/app/account/whatsapp`).
+ * Route of the paid WhatsApp tenant configuration page (`/app/account/whatsapp`).
  */
 import { createRoute, redirect, type AnyRoute } from '@tanstack/react-router';
 import type { Permission } from '@personallife/authz';

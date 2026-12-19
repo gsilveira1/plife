@@ -79,10 +79,10 @@ export const core = {
     NO_ACTIVE_SHEET: 'Nenhuma ficha ativa.',
     MODALITY_MODE_MISMATCH: 'Este tipo de registro não vale para a modalidade do cliente.',
     WHATSAPP_FEATURE_DISABLED:
-      'O recurso pago de WhatsApp (BotCenter) não está ativo para a sua conta. Consulte os planos da plataforma.',
+      'O recurso pago de WhatsApp não está ativo para a sua conta. Consulte os planos da plataforma.',
     WHATSAPP_INSTANCE_NOT_READY: 'Conecte sua instância do WhatsApp antes de realizar esta ação.',
     WHATSAPP_CLIENT_PHONE_INVALID: 'O cliente não possui um telefone válido para WhatsApp.',
-    WHATSAPP_UNAVAILABLE: 'O serviço de WhatsApp (BotCenter) está indisponível no momento.',
+    WHATSAPP_UNAVAILABLE: 'O serviço de WhatsApp está indisponível no momento.',
     WHATSAPP_RECIPIENT_BLOCKED: 'Não é possível enviar mensagem a este cliente pelo WhatsApp.',
     WHATSAPP_RECIPIENT_BLOCKED_NOT_IN_PORTFOLIO:
       'Este número não está na sua carteira de clientes. A mensagem não foi enviada.',

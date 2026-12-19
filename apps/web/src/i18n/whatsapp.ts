@@ -1,11 +1,11 @@
 /**
- * pt-BR texts of the BotCenter paid WhatsApp tenant configuration slice (`/app/account/whatsapp`).
+ * pt-BR texts of the paid WhatsApp tenant configuration slice (`/app/account/whatsapp`).
  * One namespace: `whatsapp`. `pt-BR.ts` spreads this object into the dictionary.
  */
 export const whatsapp = {
   whatsapp: {
-    title: 'WhatsApp (BotCenter)',
-    subtitle: 'Integração oficial de WhatsApp e assistente conversacional da sua conta.',
+    title: 'WhatsApp',
+    subtitle: 'Conecte o seu número de WhatsApp para enviar mensagens aos seus clientes.',
     loadError: 'Não foi possível carregar o status do WhatsApp.',
     statusSectionTitle: 'Assinatura e disponibilidade do recurso',
     statusLabel: 'Situação do recurso',
@@ -20,55 +20,40 @@ export const whatsapp = {
     addonPriceLabel: 'Valor mensal do add-on',
     paidBannerTitle: 'Recurso pago para tenants',
     paidBannerBody:
-      'O envio ativo de mensagens e o assistente conversacional no WhatsApp (BotCenter) fazem parte dos planos superiores ou podem ser contratados como add-on mensal.',
+      'O envio de mensagens pelo seu número de WhatsApp faz parte dos planos superiores ou pode ser contratado como add-on mensal.',
     paidBannerAction: 'Consultar planos da plataforma',
-    instanceSectionTitle: 'Conexão da instância WhatsApp',
-    instanceIdLabel: 'ID da instância',
-    instanceNotProvisioned: 'Não provisionada',
+    instanceSectionTitle: 'Conexão do número',
     instanceStatusLabel: 'Estado da conexão',
     instanceStatusNone: 'Desconectada',
     instanceStatus_created: 'Criada',
     instanceStatus_connecting: 'Conectando (aguardando leitura)',
     instanceStatus_connected: 'Conectada',
     instanceStatus_disconnected: 'Desconectada',
-    instanceStatus_banned: 'Suspensa',
+    instanceStatus_banned: 'Recusada pelo WhatsApp',
     phoneMaskedLabel: 'Número conectado',
     phoneMaskedNone: 'Nenhum número vinculado',
     connectMethodLabel: 'Método de conexão',
     connectMethodQrcode: 'QR Code',
     connectMethodPairingCode: 'Código de pareamento (telefone)',
     connectPhoneLabel: 'Telefone com DDI (ex.: 5511987654321)',
-    connectPhoneHint: 'Obrigatório apenas para código de pareamento (somente dígitos, com 55).',
+    connectPhoneHint: 'Somente dígitos, com 55.',
     connectPhoneInvalid: 'Informe o telefone com DDI (10 a 15 dígitos, ex.: 5511987654321).',
-    connectAction: 'Conectar instância do WhatsApp',
+    connectAction: 'Conectar WhatsApp',
     connecting: 'Conectando…',
-    connectedToast: 'Solicitação de conexão enviada ao BotCenter.',
-    eventsUrlLabel: 'Canal de eventos (QR Code SSE)',
-    pairingCodeLabel: 'Código de pareamento',
     qrCodeAlt: 'QR Code para conexão do WhatsApp',
-    qrWaiting: 'Aguardando o QR Code ser gerado pelo BotCenter…',
+    qrWaiting: 'Aguardando o QR Code…',
     qrInstruction:
       'Abra o WhatsApp no celular > Aparelhos Conectados > Conectar um aparelho e aponte para a tela.',
-    pairingInstruction: 'Digite este código no seu WhatsApp para confirmar a conexão:',
+    pairingWaiting: 'Aguardando o código de pareamento…',
+    pairingInstruction:
+      'No celular, abra o WhatsApp > Aparelhos conectados > Conectar um aparelho > Conectar com número de telefone e digite o código.',
     connectionSuccess: 'WhatsApp conectado com sucesso!',
-    connectionExpired:
-      'A sessão de conexão expirou. Clique em Conectar novamente para gerar um novo QR Code.',
-    connectionError: 'Falha na conexão em tempo real com o BotCenter.',
-    botSectionTitle: 'Assistente conversacional (BotCenter)',
-    botBody:
-      'Ative o assistente conversacional (personallife-assistant) para responder seus clientes automaticamente e encaminhar pedidos de treino e avaliação. Você pode desativá-lo a qualquer momento.',
-    botStatusLabel: 'Estado do assistente',
-    botSwitchLabel: 'Assistente conversacional ativo',
-    botPublishedYes: 'Ativado',
-    botPublishedNo: 'Desativado',
-    botNeedsInstance: 'Conecte sua instância do WhatsApp antes de ativar o assistente.',
-    botToggling: 'Atualizando…',
-    botEnabledToast: 'Assistente ativado no BotCenter!',
-    botDisabledToast: 'Assistente desativado no BotCenter.',
+    connectionExpired: 'A sessão de conexão expirou. Conecte de novo para gerar um novo código.',
+    connectionBanned:
+      'O WhatsApp recusou a conexão. O número pode estar bloqueado: abra o WhatsApp no celular para conferir antes de conectar de novo.',
+    connectionError: 'Não foi possível ler o estado da conexão.',
+    notConfigured: 'A conexão com o WhatsApp ainda não está disponível neste ambiente.',
     send: {
-      title: 'WhatsApp Oficial (BotCenter)',
-      subtitle:
-        'Envie mensagens ativas diretamente pela instância conectada da sua conta (recurso pago).',
       kindLabel: 'Tipo de mensagem',
       kindWORKOUT_REMINDER: 'Lembrete de treino',
       kindMAGIC_LINK: 'Link de acesso ao portal',
@@ -77,9 +62,9 @@ export const whatsapp = {
       textLabel: 'Texto da mensagem (opcional para modelos)',
       textPlaceholder: 'Digite a mensagem ou deixe em branco para usar o modelo automático',
       textRequired: 'Digite o texto da mensagem personalizada.',
-      sendAction: 'Enviar pelo BotCenter',
+      sendAction: 'Enviar pelo WhatsApp',
       sending: 'Enviando…',
-      sent: 'Mensagem enviada pelo WhatsApp (BotCenter)!',
+      sent: 'Mensagem enviada pelo WhatsApp!',
     },
   },
 } as const;

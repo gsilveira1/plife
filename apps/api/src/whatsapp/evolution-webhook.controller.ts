@@ -1,5 +1,6 @@
 import { Body, Controller, Headers, HttpCode, Inject, Post } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { Public } from '../common/decorators/public.decorator';
 import { UnauthenticatedError } from '../common/errors/domain-error';
@@ -7,13 +8,9 @@ import { APP_CONFIG } from '../config/app-config';
 import type { AppConfig } from '../config/app-config';
 import { constantTimeEqual } from '../crypto/crypto.service';
 import { getLogger } from '../telemetry/logger';
-import {
-  EVOLUTION_WEBHOOK_PATH,
-  EVOLUTION_WEBHOOK_SECRET_HEADER,
-  phoneOfJid,
-} from './evolution-client';
-import type { ConnectionChange } from './sender-state';
+import { EVOLUTION_WEBHOOK_PATH, EVOLUTION_WEBHOOK_SECRET_HEADER } from './evolution-client';
 import { WhatsappSenderService } from './whatsapp-sender.service';
+import type { ConnectionEvent } from './whatsapp-sender.service';
 
 const ConnectionUpdate = z.object({
   event: z.literal('connection.update'),
@@ -21,14 +18,11 @@ const ConnectionUpdate = z.object({
   data: z.object({
     state: z.enum(['open', 'connecting', 'close', 'refused']),
     statusReason: z.number().int().nullish(),
-    /** The WhatsApp id of the number, in the state `open`. */
-    wuid: z.string().nullish(),
   }),
 });
 
-function toChange(data: z.infer<typeof ConnectionUpdate>['data']): ConnectionChange {
-  if (data.state === 'open') return { state: 'open', phone: phoneOfJid(data.wuid) };
-  if (data.state === 'connecting') return { state: 'connecting' };
+function toEvent(data: z.infer<typeof ConnectionUpdate>['data']): ConnectionEvent {
+  if (data.state === 'open' || data.state === 'connecting') return { state: data.state };
   return { state: 'close', reason: data.statusReason ?? null };
 }
 
@@ -46,6 +40,8 @@ export class EvolutionWebhookController {
     private readonly senders: WhatsappSenderService,
   ) {}
 
+  /** All the tenants share the IP address of the Evolution API, so the limit for each IP does not apply. */
+  @SkipThrottle()
   @Public()
   @Post()
   @HttpCode(200)
@@ -65,7 +61,7 @@ export class EvolutionWebhookController {
       return { received: true };
     }
     const { instance, data } = parsed.data;
-    if (!(await this.senders.applyWebhook(instance, toChange(data)))) {
+    if (!(await this.senders.handleWebhook(instance, toEvent(data)))) {
       this.logger.info({ instance, state: data.state }, 'evolution webhook of an old instance');
     }
     return { received: true };

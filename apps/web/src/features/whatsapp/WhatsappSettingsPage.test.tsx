@@ -114,19 +114,48 @@ describe('WhatsappSettingsPage', () => {
     expect(screen.queryByRole('button', { name: 'Conectar WhatsApp' })).toBeNull();
   });
 
-  it('shows the connected number without the connect form and without a bot section', async () => {
-    const http = fakeHttp();
-    http.get.mockResolvedValue(ENABLED_STATUS);
-    const container = makeContainer(http, permissions);
-    const { container: el } = renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
+  it('shows the connected number without the connect form, a toast, or a bot section', async () => {
+    const { http, container, el, setConnection } = renderPage({
+      instanceStatus: 'connected',
+      phoneMasked: '5511*****4321',
+    });
+    setConnection(connection({ status: 'connected' }));
 
     expect(await screen.findByText('5511*****4321')).toBeVisible();
+    await waitFor(() =>
+      expect(http.get).toHaveBeenCalledWith(WHATSAPP_CONNECTION_PATH, expect.anything()),
+    );
     expect(screen.getByText('Conectada')).toBeVisible();
     expect(screen.queryByRole('button', CONNECT)).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByText(/assistente/i)).toBeNull();
-    expect(http.get).not.toHaveBeenCalledWith(WHATSAPP_CONNECTION_PATH, expect.anything());
+    expect(container.uiStore.getState().toasts).toHaveLength(0);
     await expectNoA11yViolations(el);
+  });
+
+  it('offers the form when the live state shows that a stored connected number is down', async () => {
+    const { setConnection } = renderPage({ instanceStatus: 'connected' });
+    setConnection(connection({ status: 'disconnected' }));
+    expect(await screen.findByRole('button', CONNECT)).toBeEnabled();
+  });
+
+  it('shows the QR code of a pairing in progress after a reload', async () => {
+    const { http, setConnection } = renderPage({ instanceStatus: 'connecting' });
+    setConnection(connection({ qrCode: '2@waiting' }));
+    expect(await screen.findByRole('img', QR)).toBeVisible();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('does not read the live connection without tenant:manage', async () => {
+    const http = fakeHttp();
+    http.get.mockResolvedValue(ENABLED_STATUS);
+    const container = makeContainer(
+      http,
+      permissions.filter((permission) => permission !== 'tenant:manage'),
+    );
+    renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
+    expect(await screen.findByText('5511*****4321')).toBeVisible();
+    expect(http.get).not.toHaveBeenCalledWith(WHATSAPP_CONNECTION_PATH, expect.anything());
   });
 
   it('hides the form and explains why when the environment has no WhatsApp settings', async () => {

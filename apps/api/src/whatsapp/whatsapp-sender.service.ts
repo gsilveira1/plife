@@ -22,6 +22,13 @@ import type { ConnectionChange } from './sender-state';
 import type { ChannelInstance } from './whatsapp-channel';
 import { WhatsappEntitlementService } from './whatsapp-entitlement.service';
 
+/** The tries to store a final close while other writers change the row. */
+const WEBHOOK_ATTEMPTS = 3;
+
+/** A connection event of the Evolution API. */
+export type ConnectionEvent =
+  { state: 'open' | 'connecting' } | { state: 'close'; reason: number | null };
+
 const NO_CODES: PairingCodes = { qrCode: null, pairingCode: null };
 
 const NEW_PAIRING = {
@@ -83,6 +90,11 @@ export class WhatsappSenderService {
     const phone = input.method === 'pairing_code' ? input.phone : undefined;
     const codes = await this.evolution.connect(instance, phone);
     const connecting = await this.apply(sender, { state: 'connecting' });
+    if (connecting.instanceName !== instance.instanceName) {
+      // A parallel request replaced this instance before the server had it, so nobody else deletes it.
+      await this.evolution.deleteInstance(instance.instanceName);
+      throw new ConflictError('Another request started the pairing');
+    }
     await this.audit.record({
       tenantId,
       actorType: 'USER',
@@ -114,16 +126,27 @@ export class WhatsappSenderService {
     return this.instanceOf(live);
   }
 
-  /** Applies a webhook. False: no tenant has this instance (for example after a new pairing). */
-  async applyWebhook(instanceName: string, change: ConnectionChange): Promise<boolean> {
+  /**
+   * Handles a webhook. False: no tenant has this instance (for example after a new pairing). The order of the
+   * events can change in a retry, so only a close is a fact. All other events start a read of the live state.
+   */
+  async handleWebhook(instanceName: string, event: ConnectionEvent): Promise<boolean> {
     const [row] = await this.prisma.base.$queryRaw<
       { tenant_id: string | null }[]
     >`SELECT resolve_whatsapp_instance(${instanceName}::uuid) AS tenant_id`;
     if (!row?.tenant_id) return false;
-    const sender = await this.find(row.tenant_id);
-    if (sender?.instanceName !== instanceName) return false;
-    await this.apply(sender, change);
-    return true;
+    for (let attempt = 0; attempt < WEBHOOK_ATTEMPTS; attempt += 1) {
+      const sender = await this.find(row.tenant_id);
+      if (sender?.instanceName !== instanceName) return false;
+      if (event.state !== 'close') {
+        await this.refresh(sender);
+        return true;
+      }
+      const applied = await this.apply(sender, event);
+      if (applied.status === 'disconnected' || applied.status === 'banned') return true;
+    }
+    // 409: the Evolution API sends the event again.
+    throw new ConflictError('The WhatsApp number changed during the webhook');
   }
 
   /** Reads the state from the server and stores a change. A webhook can be late or lost. */
@@ -153,17 +176,22 @@ export class WhatsappSenderService {
     }
   }
 
+  /**
+   * Stores a change. When a different writer changed the row after the read of `sender`, the change is stale:
+   * the method stores nothing and returns the row of the other writer.
+   */
   private async apply(sender: WhatsappSender, change: ConnectionChange): Promise<WhatsappSender> {
     const next = nextSenderState(sender, change, this.clock.now());
     const changed = (Object.keys(next) as (keyof typeof next)[]).some(
       (key) => next[key]?.valueOf() !== sender[key]?.valueOf(),
     );
     if (!changed) return sender;
-    // The instance name is in the filter: a change of an old instance never touches a new pairing.
-    await this.prisma.forTenant(sender.tenantId).whatsappSender.updateMany({
-      where: { id: sender.id, instanceName: sender.instanceName },
+    const db = this.prisma.forTenant(sender.tenantId);
+    const [stored] = await db.whatsappSender.updateManyAndReturn({
+      where: { id: sender.id, instanceName: sender.instanceName, updatedAt: sender.updatedAt },
       data: next,
     });
+    if (!stored) return db.whatsappSender.findUniqueOrThrow({ where: { id: sender.id } });
     if (next.status !== sender.status) {
       const context = {
         tenantId: sender.tenantId,
@@ -178,7 +206,7 @@ export class WhatsappSenderService {
         this.logger.info(context, 'whatsapp number status changed');
       }
     }
-    return { ...sender, ...next };
+    return stored;
   }
 
   /** Stores a new instance name and token. 409 when a parallel request replaced the instance first. */

@@ -41,15 +41,17 @@ The webhook has no tenant context. The SQL function `resolve_whatsapp_instance` 
 1. The API reads the live state before each send. `sendText` of the Evolution API does not answer when the number is not connected.
 2. A new pairing deletes the old instance and makes a new one. The server ignores a change from QR code to pairing code in an instance that already waits.
 3. A paired number in `connecting` stays as it is for 10 minutes, because the server connects it again by itself. After that time, the trainer can pair again.
-4. A webhook `close` is final: the trainer must pair again. The status is `banned` for the code 403, and `disconnected` for the other codes.
-5. The instance sends only the event `CONNECTION_UPDATE`. The API gets no message content.
-6. The recipient must be a client of the tenant, `ACTIVE`, and not `OVERDUE`. This rule also applies to the field `phone` of the request.
+4. A webhook can be late, lost, or out of order. Only `close` changes the status directly. The other events start a read of the live state.
+5. A webhook `close` is final: the trainer must pair again. The status is `banned` for the code 403, and `disconnected` for the other codes.
+6. The instance sends only the event `CONNECTION_UPDATE`. The API gets no message content.
+7. The recipient must be a client of the tenant, `ACTIVE`, and not `OVERDUE`. This rule also applies to the field `phone` of the request.
 
 WARNING: the webhook body holds the token of the instance. Do not write the body to a log.
 
 ## 5. Known limits
 
 - The send is synchronous. If the Evolution API sends the message and the answer is lost, a new try sends the message again. The send queue of the map removes this limit.
+- If the webhook `open` is lost and nobody opens the page while the number is online, the API does not know that the number is paired. A new pairing request during a reconnection then ends that session.
 - A change of plan blocks the sends, but it does not disconnect the number.
 
 ## 6. Local use

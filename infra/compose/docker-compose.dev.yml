@@ -248,10 +248,12 @@ services:
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD}
       EVOLUTION_DB_PASSWORD: ${EVOLUTION_DB_PASSWORD:-}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
     entrypoint: ['/bin/sh', '-c']
     command:
       - |
         set -eu
+        : "$${EVOLUTION_API_KEY:?Set EVOLUTION_API_KEY in infra/compose/.env}"
         : "$${EVOLUTION_DB_PASSWORD:?Set EVOLUTION_DB_PASSWORD in infra/compose/.env}"
         if [ -z "$$(psql -Atc "SELECT 1 FROM pg_roles WHERE rolname = 'evolution'")" ]; then
           psql -v ON_ERROR_STOP=1 -c 'CREATE ROLE evolution LOGIN'

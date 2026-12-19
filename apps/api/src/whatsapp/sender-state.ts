@@ -24,7 +24,10 @@ export type ConnectionChange =
   /** A final close. The server deleted the session, so the trainer must pair again. */
   | { state: 'close'; reason: number | null };
 
-/** The next state of the number of a tenant. Pure, and the same for a webhook and for a live read. */
+/**
+ * The next state of the number of a tenant. Pure, and the same for a webhook and for a live read. It returns
+ * only the fields of the state: `current` can be a full row, and its old `updatedAt` must not go back.
+ */
 export function nextSenderState(
   current: SenderState,
   change: ConnectionChange,
@@ -41,14 +44,16 @@ export function nextSenderState(
       };
     case 'connecting':
       return {
-        ...current,
         status: 'connecting',
+        phoneMasked: current.phoneMasked,
+        lastStatusReason: current.lastStatusReason,
+        connectedAt: current.connectedAt,
         // Each new attempt sends `connecting`. Only the first one starts the grace time.
         disconnectedAt: current.connectedAt ? (current.disconnectedAt ?? now) : null,
       };
     case 'close':
       return {
-        ...current,
+        phoneMasked: current.phoneMasked,
         status: change.reason === FORBIDDEN_REASON ? 'banned' : 'disconnected',
         lastStatusReason: change.reason,
         connectedAt: null,

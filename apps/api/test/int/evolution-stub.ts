@@ -22,6 +22,9 @@ export class EvolutionStub {
   readonly instances = new Map<string, StubInstance>();
   readonly created: Record<string, unknown>[] = [];
   readonly sent: { instance: string; number: string; text: string }[] = [];
+  /** Runs before the answer of the route, to make a race in a test. */
+  beforeCreate: (() => Promise<void>) | null = null;
+  beforeState: (() => Promise<void>) | null = null;
   private server: Server | undefined;
 
   async start(): Promise<string> {
@@ -49,6 +52,7 @@ export class EvolutionStub {
     const [, area, action, pathName] = url.pathname.split('/');
     if (action === 'create') {
       if (key !== EVOLUTION_KEY) return { status: 401, body: {} };
+      await this.beforeCreate?.();
       this.created.push(body);
       const { instanceName, token } = body as { instanceName: string; token: string };
       this.instances.set(instanceName, {
@@ -69,6 +73,7 @@ export class EvolutionStub {
         this.instances.delete(name);
         return { status: 200, body: { status: 'SUCCESS' } };
       case 'instance/connectionState':
+        await this.beforeState?.();
         return { status: 200, body: { instance: { instanceName: name, state: instance.state } } };
       case 'instance/fetchInstances':
         return { status: 200, body: [{ name, ownerJid: instance.ownerJid }] };

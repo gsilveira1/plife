@@ -3,9 +3,10 @@ import type { WhatsappMessageKind } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
 import { t } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
+import { isHttpError } from '../../services/http.ts';
 import { Select, TextArea } from '../admin/fields.tsx';
 import { isRecipientBlocked, whatsappErrorMessage } from './errors.ts';
-import { useSendClientWhatsappMessage, useWhatsappStatus } from './api.ts';
+import { useSendClientWhatsappMessage, useWhatsappStatus, whatsappKeys } from './api.ts';
 
 export interface SendViaWhatsappProps {
   container: Container;
@@ -78,6 +79,10 @@ export function SendViaWhatsapp({
     } catch (error) {
       const message = whatsappErrorMessage(error);
       if (isRecipientBlocked(error)) setBlockedMessage(message);
+      if (isHttpError(error) && error.code === 'WHATSAPP_INSTANCE_NOT_READY') {
+        // The API found a number that is down: the stored status of the page is old.
+        void container.queryClient.invalidateQueries({ queryKey: whatsappKeys.status });
+      }
       toast(message, 'error');
     }
   }

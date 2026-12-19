@@ -349,6 +349,6 @@ WARNING: the database `evolution` holds the session keys of the numbers. A perso
 5. Make sure that the app has no public IP: `flyctl ips list --app personallife-evolution` must show no address.
 6. Set the secrets of the API: `flyctl secrets set --app personallife-api EVOLUTION_API_URL='http://personallife-evolution.internal:8080' EVOLUTION_API_KEY='<the same key>' EVOLUTION_WEBHOOK_SECRET='<openssl rand -hex 32>' EVOLUTION_WEBHOOK_URL='http://app.process.personallife-api.internal:3000/v1/webhooks/evolution'`.
 
-CAUTION: each instance keeps the webhook secret and address of its creation. After a change of `EVOLUTION_WEBHOOK_SECRET` or `EVOLUTION_WEBHOOK_URL`, the webhooks of the old instances fail. The API still reads the live state before each send, but the stored status can be late until the trainer pairs again.
+CAUTION: each instance keeps the webhook secret and address of its creation. After a change of `EVOLUTION_WEBHOOK_SECRET` or `EVOLUTION_WEBHOOK_URL`, the webhooks of the old instances fail. The API still reads the live state before each send, and each send and each visit to the WhatsApp page corrects the stored status.
 
 The backup of section 4 copies only the database `personallife`. After a loss of the database `evolution`, each trainer must pair the number again.

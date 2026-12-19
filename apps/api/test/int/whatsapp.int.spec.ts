@@ -73,7 +73,8 @@ describe('WhatsApp on the Evolution API', () => {
     const instance = stub.instances.get(name)!;
     instance.state = 'open';
     instance.ownerJid = `${PHONE}:3@s.whatsapp.net`;
-    await webhook(name, { state: 'open', wuid: `${PHONE}@s.whatsapp.net` }).expect(200);
+    await webhook(name, { state: 'open' }).expect(200);
+    expect((await senderRow()).status).toBe('connected');
     return { name, instance };
   }
 
@@ -148,7 +149,21 @@ describe('WhatsApp on the Evolution API', () => {
     it('two parallel requests leave one instance for the tenant', async () => {
       const before = stub.instances.size;
       const replies = await Promise.all([connect(), connect()]);
-      expect(replies.map((reply) => reply.status).sort()).not.toContain(500);
+      // The second request gets 409, or 200 when it starts after the end of the first one.
+      const statuses = replies.map((reply) => reply.status);
+      expect(statuses).toContain(200);
+      expect(statuses.filter((status) => status !== 200 && status !== 409)).toEqual([]);
+      expect(stub.instances.size).toBe(before + 1);
+      expect(stub.instances.has((await senderRow()).instanceName)).toBe(true);
+    });
+
+    it('a request that replaces an instance before its creation leaves no orphan', async () => {
+      const before = stub.instances.size;
+      stub.beforeCreate = async () => {
+        stub.beforeCreate = null;
+        await connect().expect(200);
+      };
+      await connect().expect(409);
       expect(stub.instances.size).toBe(before + 1);
       expect(stub.instances.has((await senderRow()).instanceName)).toBe(true);
     });
@@ -176,6 +191,29 @@ describe('WhatsApp on the Evolution API', () => {
       expect(row).toMatchObject({ status: 'banned', lastStatusReason: 403, connectedAt: null });
       await webhook(name, { state: 'close', statusReason: 403 }).expect(200);
       expect((await senderRow()).updatedAt).toEqual(row.updatedAt);
+    });
+
+    it('a late `open` after the final close does not connect the number again', async () => {
+      const { name, instance } = await pair();
+      instance.state = 'close';
+      await webhook(name, { state: 'close', statusReason: 401 }).expect(200);
+      await webhook(name, { state: 'open' }).expect(200);
+      await webhook(name, { state: 'connecting' }).expect(200);
+      expect(await senderRow()).toMatchObject({ status: 'disconnected', connectedAt: null });
+      // The trainer can pair again at once.
+      expect((await connect().expect(200)).body).toMatchObject({ qrCode: '2@qr' });
+    });
+
+    it('a final close during a live read stays: the stale read stores nothing', async () => {
+      const { name, instance } = await pair();
+      instance.state = 'close';
+      // The close arrives after the read of the row and before the write of the live state.
+      stub.beforeState = async () => {
+        stub.beforeState = null;
+        await webhook(name, { state: 'close', statusReason: 401 }).expect(200);
+      };
+      await as(trainer, 'get', CONNECTION).expect(200);
+      expect(await senderRow()).toMatchObject({ status: 'disconnected', connectedAt: null });
     });
 
     it('accepts an unknown instance and an unknown event without an effect', async () => {

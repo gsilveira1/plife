@@ -20,53 +20,58 @@ function formatInstanceStatus(status: WhatsappInstanceStatus | null): string {
   return status ? t(`whatsapp.instanceStatus_${status}`) : t('whatsapp.instanceStatusNone');
 }
 
-/** Text of the live region: what the trainer must know or do in the current state of the connection. */
-function connectionMessage(method: WhatsappConnectMethod, connection: WhatsappConnectionDto) {
+/**
+ * Text of the live region: what the trainer must know or do in the current state of the connection. Without
+ * `started`, this page only read the state, so it has no result of a pairing to tell.
+ */
+function connectionMessage(
+  connection: WhatsappConnectionDto,
+  started: WhatsappConnectMethod | null,
+) {
   switch (connection.status) {
     case 'connected':
-      return t('whatsapp.connectionSuccess');
+      return started ? t('whatsapp.connectionSuccess') : '';
     case 'disconnected':
-      return t('whatsapp.connectionExpired');
+      return started ? t('whatsapp.connectionExpired') : '';
     case 'banned':
       return t('whatsapp.connectionBanned');
     default:
-      if (method === 'pairing_code') {
-        return t(
-          connection.pairingCode ? 'whatsapp.pairingInstruction' : 'whatsapp.pairingWaiting',
-        );
-      }
-      return t(connection.qrCode ? 'whatsapp.qrInstruction' : 'whatsapp.qrWaiting');
+      if (connection.pairingCode) return t('whatsapp.pairingInstruction');
+      if (started === 'pairing_code') return t('whatsapp.pairingWaiting');
+      if (connection.qrCode) return t('whatsapp.qrInstruction');
+      return started ? t('whatsapp.qrWaiting') : '';
   }
 }
 
 interface ConnectionPanelProps {
-  method: WhatsappConnectMethod | null;
+  /** The method of the pairing that this page started, or null. */
+  started: WhatsappConnectMethod | null;
   connection: WhatsappConnectionDto | undefined;
 }
 
 /** QR code or pairing code of the connection in progress. */
-function ConnectionCode({ method, connection }: ConnectionPanelProps) {
+function ConnectionCode({ started, connection }: ConnectionPanelProps) {
   if (connection?.status !== 'connecting' && connection?.status !== 'created') return null;
-  if (method === 'qrcode' && connection.qrCode) {
-    return <QrCode value={connection.qrCode} label={t('whatsapp.qrCodeAlt')} />;
-  }
-  if (method === 'pairing_code' && connection.pairingCode) {
+  if (connection.pairingCode) {
     return (
       <p className="rounded-card border border-primary bg-primary-soft px-6 py-3 text-center font-mono text-2xl font-bold tracking-widest text-primary-soft-fg">
         {connection.pairingCode}
       </p>
     );
   }
+  if (connection.qrCode && started !== 'pairing_code') {
+    return <QrCode value={connection.qrCode} label={t('whatsapp.qrCodeAlt')} />;
+  }
   return null;
 }
 
 /** The live region stays mounted (empty before a connection), so a screen reader reads each new state. */
-function ConnectionPanel({ method, connection }: ConnectionPanelProps) {
+function ConnectionPanel({ started, connection }: ConnectionPanelProps) {
   return (
     <div className="flex max-w-md flex-col gap-4">
-      <ConnectionCode method={method} connection={connection} />
+      <ConnectionCode started={started} connection={connection} />
       <p role="status" className="text-sm text-text">
-        {method && connection ? connectionMessage(method, connection) : ''}
+        {connection ? connectionMessage(connection, started) : ''}
       </p>
     </div>
   );
@@ -141,26 +146,49 @@ export interface WhatsappConnectionSectionProps {
   status: TenantWhatsappStatus;
 }
 
+const LIVE_STATUSES: readonly (WhatsappInstanceStatus | null)[] = [
+  'created',
+  'connecting',
+  'connected',
+];
+
+/** The route of the live read needs `tenant:manage`, and it has a use only for a number that can be online. */
+function canReadLive(container: Container, status: TenantWhatsappStatus): boolean {
+  const permissions = container.authStore.getState().user?.permissions ?? [];
+  return (
+    status.configured &&
+    LIVE_STATUSES.includes(status.instanceStatus) &&
+    permissions.includes('tenant:manage')
+  );
+}
+
 /** Connection of the WhatsApp number of the tenant: the state, the connect form, and the live QR code. */
 export function WhatsappConnectionSection({ container, status }: WhatsappConnectionSectionProps) {
   const connect = useConnectWhatsappInstance(container);
-  /** The method of the connection that this page started, or null. */
-  const [method, setMethod] = useState<WhatsappConnectMethod | null>(null);
-  const live = useWhatsappConnection(container, method !== null);
-  const connection = method ? live.data : undefined;
-  const instanceStatus = connection?.status ?? status.instanceStatus;
-  const justConnected = connection?.status === 'connected';
+  /** The method of the pairing that this page started, or null. */
+  const [started, setStarted] = useState<WhatsappConnectMethod | null>(null);
+  const live = useWhatsappConnection(container, started !== null || canReadLive(container, status));
+  const connection = live.data;
+  const liveStatus = connection?.status;
+  const storedStatus = status.instanceStatus;
+  const instanceStatus = liveStatus ?? storedStatus;
 
+  // The live read also corrects the stored status in the API (a webhook can be lost).
+  useEffect(() => {
+    if (liveStatus === undefined || liveStatus === storedStatus) return;
+    void container.queryClient.invalidateQueries({ queryKey: whatsappKeys.status });
+  }, [liveStatus, storedStatus, container]);
+
+  const justConnected = started !== null && liveStatus === 'connected';
   useEffect(() => {
     if (!justConnected) return;
-    void container.queryClient.invalidateQueries({ queryKey: whatsappKeys.status });
     container.uiStore.getState().pushToast(t('whatsapp.connectionSuccess'), 'success');
   }, [justConnected, container]);
 
   async function handleConnect(request: ConnectWhatsappInstanceRequest) {
     try {
       await connect.mutateAsync(request);
-      setMethod(request.method);
+      setStarted(request.method);
     } catch (error) {
       const message = isHttpError(error) ? tError(error.code) : t('common.unknownError');
       container.uiStore.getState().pushToast(message, 'error');
@@ -194,8 +222,8 @@ export function WhatsappConnectionSection({ container, status }: WhatsappConnect
           <ConnectForm busy={connect.isPending} onConnect={(r) => void handleConnect(r)} />
         )
       )}
-      <ConnectionPanel method={method} connection={connection} />
-      {method && live.isError && (
+      <ConnectionPanel started={started} connection={connection} />
+      {live.isError && (
         <div role="alert" className="flex flex-col items-start gap-2 text-sm text-text">
           <p>{t('whatsapp.connectionError')}</p>
           <Button variant="secondary" onClick={() => void live.refetch()}>

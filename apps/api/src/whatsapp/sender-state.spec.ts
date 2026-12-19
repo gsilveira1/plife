@@ -64,4 +64,20 @@ describe('isReconnecting', () => {
   it('is false for a number that waits for its first pairing', () => {
     expect(isReconnecting(WAITING, T0)).toBe(false);
   });
+
+  it.each([
+    { state: 'open', phone: null },
+    { state: 'connecting' },
+    { state: 'close', reason: 401 },
+  ] as const)('returns only the state fields of a full row for $state', (change) => {
+    const row = {
+      status: 'connected' as const,
+      phoneMasked: null,
+      lastStatusReason: null,
+      connectedAt: new Date(0),
+      disconnectedAt: null,
+      updatedAt: new Date(0),
+    };
+    expect(nextSenderState(row, change, new Date(1))).not.toHaveProperty('updatedAt');
+  });
 });

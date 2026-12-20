@@ -10,9 +10,7 @@
             "description": ""
           }
         },
-        "tags": [
-          "health"
-        ]
+        "tags": ["health"]
       }
     },
     "/health/ready": {
@@ -24,9 +22,7 @@
             "description": ""
           }
         },
-        "tags": [
-          "health"
-        ]
+        "tags": ["health"]
       }
     },
     "/v1/auth/register": {
@@ -76,9 +72,7 @@
           }
         },
         "summary": "Always 202 after a fixed floor (S8). A new e-mail gets a confirmation link; a known e-mail gets a notice. The body has no password: the person chooses it on the confirmation page. The account exists after POST /v1/auth/register/confirm (RN04).",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/register/preview": {
@@ -128,9 +122,7 @@
           }
         },
         "summary": "The e-mail of an open sign-up, for the confirmation page (P2-S4). Opens no session and changes nothing.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/register/confirm": {
@@ -180,9 +172,7 @@
           }
         },
         "summary": "Creates the trainer account and the tenant with the e-mailed token and the chosen password, and opens the session (RN04, S8)",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/login": {
@@ -222,9 +212,7 @@
           }
         },
         "summary": "Login with e-mail and password. MFA users receive an mfaToken. A platform user without MFA gets 403 MFA_REQUIRED with an mfaToken for the setup.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/mfa/verify": {
@@ -263,9 +251,7 @@
             }
           }
         },
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/mfa/setup": {
@@ -309,9 +295,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/mfa/enable": {
@@ -356,9 +340,7 @@
           }
         ],
         "summary": "Confirms the TOTP code, enables MFA, and returns a full session",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/refresh": {
@@ -388,9 +370,7 @@
           }
         },
         "summary": "Rotates the refresh cookie and returns a new access token",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/logout": {
@@ -412,9 +392,7 @@
             }
           }
         },
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password/forgot": {
@@ -447,9 +425,7 @@
           }
         },
         "summary": "Always 202. Sends a reset e-mail when the account exists. Alias: POST /v1/auth/password-reset.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password-reset": {
@@ -482,9 +458,7 @@
           }
         },
         "summary": "Always 202. Sends a reset e-mail when the account exists. Alias: POST /v1/auth/password-reset.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password/reset": {
@@ -517,9 +491,7 @@
           }
         },
         "summary": "Sets a new password with the e-mailed token. Alias: POST /v1/auth/password-reset/confirm.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password-reset/confirm": {
@@ -552,9 +524,7 @@
           }
         },
         "summary": "Sets a new password with the e-mailed token. Alias: POST /v1/auth/password-reset/confirm.",
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/password": {
@@ -591,9 +561,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/auth/me": {
@@ -627,9 +595,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "auth"
-        ]
+        "tags": ["auth"]
       }
     },
     "/v1/clients/{id}/link": {
@@ -673,9 +639,7 @@
           }
         ],
         "summary": "Creates or regenerates the CLIENT link. The plain URL is returned only here.",
-        "tags": [
-          "magic-links"
-        ]
+        "tags": ["magic-links"]
       }
     },
     "/v1/links/{id}": {
@@ -711,9 +675,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "magic-links"
-        ]
+        "tags": ["magic-links"]
       }
     },
     "/v1/clients/{id}/pin": {
@@ -760,9 +722,7 @@
           }
         ],
         "summary": "Sets the six-digit PIN. Resets the failure counter and ends the open link sessions.",
-        "tags": [
-          "magic-links"
-        ]
+        "tags": ["magic-links"]
       }
     },
     "/v1/link/unlock": {
@@ -802,9 +762,7 @@
           }
         },
         "summary": "Validates the URL token and the PIN. Returns the 30-day link session.",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/link/consent": {
@@ -842,9 +800,7 @@
           }
         ],
         "summary": "Accepts the terms and the health data consent (RN20)",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/link/manifest.webmanifest": {
@@ -888,9 +844,7 @@
           }
         ],
         "summary": "Manifest of the installed page, scoped to /l/<token> (section 6.4)",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/users/me": {
@@ -924,9 +878,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "users"
-        ]
+        "tags": ["users"]
       },
       "put": {
         "operationId": "UsersController_update",
@@ -968,9 +920,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "users"
-        ]
+        "tags": ["users"]
       }
     },
     "/v1/clients": {
@@ -1015,9 +965,7 @@
           }
         ],
         "summary": "Creates a client with its modality (RN23). 409 PLAN_LIMIT_REACHED when the plan limit is reached (RN36).",
-        "tags": [
-          "clients"
-        ]
+        "tags": ["clients"]
       },
       "get": {
         "operationId": "ClientsController_list",
@@ -1058,10 +1006,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "ACTIVE",
-                "INACTIVE"
-              ]
+              "enum": ["ACTIVE", "INACTIVE"]
             }
           },
           {
@@ -1070,11 +1015,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "PRESENCIAL",
-                "CONSULTORIA",
-                "HIBRIDO"
-              ]
+              "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
             }
           },
           {
@@ -1116,9 +1057,7 @@
           }
         ],
         "summary": "Lists the clients the user may see, ordered by name (cursor pagination).",
-        "tags": [
-          "clients"
-        ]
+        "tags": ["clients"]
       }
     },
     "/v1/clients/{id}": {
@@ -1161,9 +1100,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "clients"
-        ]
+        "tags": ["clients"]
       },
       "put": {
         "operationId": "ClientsController_update",
@@ -1215,9 +1152,7 @@
           }
         ],
         "summary": "Updates the client. Optimistic `version`: 409 VERSION_CONFLICT when stale.",
-        "tags": [
-          "clients"
-        ]
+        "tags": ["clients"]
       },
       "delete": {
         "operationId": "ClientsController_remove",
@@ -1252,9 +1187,7 @@
           }
         ],
         "summary": "LGPD: soft delete. Revokes the links; the anonymization script removes the data later.",
-        "tags": [
-          "clients"
-        ]
+        "tags": ["clients"]
       }
     },
     "/v1/clients/{id}/modality": {
@@ -1308,9 +1241,7 @@
           }
         ],
         "summary": "Changes the modality and records the change (RN24).",
-        "tags": [
-          "clients"
-        ]
+        "tags": ["clients"]
       }
     },
     "/v1/clients/{id}/modality-history": {
@@ -1356,9 +1287,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "clients"
-        ]
+        "tags": ["clients"]
       }
     },
     "/v1/clients/{id}/entitlements": {
@@ -1412,9 +1341,7 @@
           }
         ],
         "summary": "Turns the assessment entitlements on or off (RN29, RN30).",
-        "tags": [
-          "clients"
-        ]
+        "tags": ["clients"]
       }
     },
     "/v1/clients/{id}/export": {
@@ -1458,9 +1385,7 @@
           }
         ],
         "summary": "LGPD: exports all data of the client as JSON (audited).",
-        "tags": [
-          "clients"
-        ]
+        "tags": ["clients"]
       }
     },
     "/v1/media/uploads": {
@@ -1505,9 +1430,7 @@
           }
         ],
         "summary": "Issues a pre-signed PUT URL for one file. The browser uploads directly to the object storage.",
-        "tags": [
-          "media"
-        ]
+        "tags": ["media"]
       }
     },
     "/v1/notices/count": {
@@ -1542,9 +1465,7 @@
           }
         ],
         "summary": "The number of notices of the caller that are not read and not resolved.",
-        "tags": [
-          "notices"
-        ]
+        "tags": ["notices"]
       }
     },
     "/v1/notices": {
@@ -1579,10 +1500,7 @@
             "schema": {
               "default": "unread",
               "type": "string",
-              "enum": [
-                "unread",
-                "all"
-              ]
+              "enum": ["unread", "all"]
             }
           }
         ],
@@ -1614,9 +1532,7 @@
           }
         ],
         "summary": "Lists the notices of the caller, newest event first (cursor pagination). `tab=unread` (default) excludes the read and the resolved notices.",
-        "tags": [
-          "notices"
-        ]
+        "tags": ["notices"]
       }
     },
     "/v1/notices/read-all": {
@@ -1644,9 +1560,7 @@
           }
         ],
         "summary": "Marks all the notices of the caller as read.",
-        "tags": [
-          "notices"
-        ]
+        "tags": ["notices"]
       }
     },
     "/v1/notices/{id}/read": {
@@ -1683,9 +1597,7 @@
           }
         ],
         "summary": "Marks one notice of the caller as read. 404 when the caller has no notice with this id.",
-        "tags": [
-          "notices"
-        ]
+        "tags": ["notices"]
       }
     },
     "/v1/admin/stats": {
@@ -1719,9 +1631,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/tenants": {
@@ -1764,12 +1674,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "FREE",
-                "START",
-                "PRO",
-                "STUDIO"
-              ]
+              "enum": ["FREE", "START", "PRO", "STUDIO"]
             }
           }
         ],
@@ -1800,9 +1705,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/tenants/{id}": {
@@ -1845,9 +1748,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/tenants/{id}/plan": {
@@ -1901,9 +1802,7 @@
           }
         ],
         "summary": "Changes the plan by hand (MVP). Audit `admin.tenant.plan` with the reason.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/tenants/{id}/access": {
@@ -1957,9 +1856,7 @@
           }
         ],
         "summary": "RN05: access with reason. Writes `admin.tenant.access` and returns a 30-minute token with the TENANT_OWNER role of the tenant.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/users": {
@@ -2034,9 +1931,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       },
       "post": {
         "operationId": "AdminUsersController_create",
@@ -2079,9 +1974,7 @@
           }
         ],
         "summary": "Creates a platform user with one PLATFORM membership (MFA at first login).",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/users/{id}/memberships/{membershipId}": {
@@ -2126,9 +2019,7 @@
           }
         ],
         "summary": "Removes a platform role. The last PLATFORM_ADMIN answers 409.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/config": {
@@ -2162,9 +2053,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       },
       "put": {
         "operationId": "AdminConfigController_update",
@@ -2207,9 +2096,7 @@
           }
         ],
         "summary": "RN37 and RN43: plan limits, plan prices, and terms version. An absent `planPrices` keeps the stored prices. Audit `admin.config.change`.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/exercise-library": {
@@ -2301,9 +2188,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       },
       "post": {
         "operationId": "AdminExerciseLibraryController_create",
@@ -2346,9 +2231,7 @@
           }
         ],
         "summary": "Creates a platform exercise. Audit `admin.exercise.create`.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/exercise-library/import": {
@@ -2383,9 +2266,7 @@
           }
         ],
         "summary": "Runs the seed import (SEED_EXERCISES_FILE or the download) and returns the counts. Audit `admin.exercise.import`.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/exercise-library/{id}": {
@@ -2439,9 +2320,7 @@
           }
         ],
         "summary": "Saves a platform exercise. Audit `admin.exercise.save`.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/exercise-library/{id}/media/uploads": {
@@ -2495,9 +2374,7 @@
           }
         ],
         "summary": "Creates a PENDING platform item and a pre-signed PUT into the raw bucket. 409 MEDIA_LIMIT_REACHED (RN36).",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/exercise-library/{id}/media/youtube": {
@@ -2551,9 +2428,7 @@
           }
         ],
         "summary": "Adds a YouTube video to a platform exercise, READY at once.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/exercise-library/{id}/media/{mediaId}/complete": {
@@ -2605,9 +2480,7 @@
           }
         ],
         "summary": "Confirms the upload of a platform item and sends it to processing.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/exercise-library/{id}/media": {
@@ -2651,9 +2524,7 @@
           }
         ],
         "summary": "The platform items of a platform exercise, with their status.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/exercise-library/{id}/media/order": {
@@ -2707,9 +2578,7 @@
           }
         ],
         "summary": "Sets the order of all the platform items of the exercise.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/exercise-library/{id}/media/{mediaId}": {
@@ -2754,9 +2623,7 @@
           }
         ],
         "summary": "Removes a platform item (soft delete). The raw original of an item that is not READY is deleted at once.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/anamnesis-template": {
@@ -2790,9 +2657,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       },
       "put": {
         "operationId": "AdminTemplateController_save",
@@ -2835,9 +2700,7 @@
           }
         ],
         "summary": "Saves a new version of the platform template (tenantId = null).",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/audit": {
@@ -2932,9 +2795,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/jobs/overview": {
@@ -2969,9 +2830,7 @@
           }
         ],
         "summary": "Every queue of the API with the counts in each state and the cron.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/jobs": {
@@ -3014,14 +2873,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "created",
-                "retry",
-                "active",
-                "completed",
-                "cancelled",
-                "failed"
-              ]
+              "enum": ["created", "retry", "active", "completed", "cancelled", "failed"]
             }
           },
           {
@@ -3083,9 +2935,7 @@
           }
         ],
         "summary": "The jobs, newest first, with filters and a keyset cursor.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/jobs/run": {
@@ -3130,9 +2980,7 @@
           }
         ],
         "summary": "Sends the primary job of a scheduled type now (optional window). Audit `admin.jobs.run` with the reason.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/jobs/{queue}/{id}": {
@@ -3184,9 +3032,7 @@
           }
         ],
         "summary": "One job. `data` and `output` are redacted (RN48) and cut above 8 KB.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/jobs/{queue}/{id}/retry": {
@@ -3248,9 +3094,7 @@
           }
         ],
         "summary": "Retries a failed job (409 JOB_STATE_CONFLICT for another state). Audit `admin.jobs.retry`.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/jobs/{queue}/{id}/cancel": {
@@ -3312,9 +3156,7 @@
           }
         ],
         "summary": "Cancels a created, retry, or active job (409 JOB_STATE_CONFLICT for another state). Audit `admin.jobs.cancel`.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/exercises/{id}/media/uploads": {
@@ -3368,9 +3210,7 @@
           }
         ],
         "summary": "Creates a PENDING item and a pre-signed PUT into the raw bucket (RN36, RN40, RN42). 409 MEDIA_LIMIT_REACHED: the exercise already has 6 items of this owner (RN36). 409 MEDIA_LIMIT_REACHED with reason IN_FLIGHT: the tenant has the maximum of items in PENDING or PROCESSING (MEDIA_MAX_IN_FLIGHT_PER_TENANT). 409 STORAGE_QUOTA_EXCEEDED: the file does not fit in the free storage of the plan.",
-        "tags": [
-          "exercise-media"
-        ]
+        "tags": ["exercise-media"]
       }
     },
     "/v1/exercises/{id}/media/youtube": {
@@ -3424,9 +3264,7 @@
           }
         ],
         "summary": "Adds a YouTube video, READY at once (RN36, RN42). 409 MEDIA_LIMIT_REACHED: the exercise already has 6 items of this owner (RN36).",
-        "tags": [
-          "exercise-media"
-        ]
+        "tags": ["exercise-media"]
       }
     },
     "/v1/exercises/{id}/media/{mediaId}/complete": {
@@ -3478,9 +3316,7 @@
           }
         ],
         "summary": "Confirms the upload and sends the item to processing. Idempotent. 409 when the file is not in the storage; 400 when it is larger than declared.",
-        "tags": [
-          "exercise-media"
-        ]
+        "tags": ["exercise-media"]
       }
     },
     "/v1/exercises/{id}/media": {
@@ -3524,9 +3360,7 @@
           }
         ],
         "summary": "The items of the tenant and of the platform with their status, and the list that the client sees (RN38).",
-        "tags": [
-          "exercise-media"
-        ]
+        "tags": ["exercise-media"]
       }
     },
     "/v1/exercises/{id}/media/order": {
@@ -3580,9 +3414,7 @@
           }
         ],
         "summary": "Sets the order of all the items of the tenant for the exercise.",
-        "tags": [
-          "exercise-media"
-        ]
+        "tags": ["exercise-media"]
       }
     },
     "/v1/exercises/{id}/media/{mediaId}": {
@@ -3627,9 +3459,7 @@
           }
         ],
         "summary": "Removes an item of the tenant (soft delete, RN41). The raw original of an item that is not READY is deleted at once.",
-        "tags": [
-          "exercise-media"
-        ]
+        "tags": ["exercise-media"]
       }
     },
     "/v1/tenant/storage": {
@@ -3664,9 +3494,7 @@
           }
         ],
         "summary": "The bytes of exercise media in use and the storage limit of the plan.",
-        "tags": [
-          "exercise-media"
-        ]
+        "tags": ["exercise-media"]
       }
     },
     "/v1/anamnesis-templates": {
@@ -3701,9 +3529,7 @@
           }
         ],
         "summary": "Lists the platform template and the tenant templates (latest version of each name)",
-        "tags": [
-          "anamnesis"
-        ]
+        "tags": ["anamnesis"]
       },
       "post": {
         "operationId": "AnamnesisTemplatesController_save",
@@ -3746,9 +3572,7 @@
           }
         ],
         "summary": "Saves a new version of a tenant template (the platform template is read-only)",
-        "tags": [
-          "anamnesis"
-        ]
+        "tags": ["anamnesis"]
       }
     },
     "/v1/anamnesis-templates/{id}": {
@@ -3791,9 +3615,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "anamnesis"
-        ]
+        "tags": ["anamnesis"]
       }
     },
     "/v1/clients/{id}/anamneses": {
@@ -3847,9 +3669,7 @@
           }
         ],
         "summary": "Creates an anamnesis request and its link (RN19). The plain URL is returned only here. A previous PENDING request is expired.",
-        "tags": [
-          "anamnesis"
-        ]
+        "tags": ["anamnesis"]
       },
       "get": {
         "operationId": "AnamnesisController_list",
@@ -3889,11 +3709,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "PENDING",
-                "SUBMITTED",
-                "EXPIRED"
-              ]
+              "enum": ["PENDING", "SUBMITTED", "EXPIRED"]
             }
           }
         ],
@@ -3925,9 +3741,7 @@
           }
         ],
         "summary": "Lists the anamneses of a client, newest first (cursor pagination)",
-        "tags": [
-          "anamnesis"
-        ]
+        "tags": ["anamnesis"]
       }
     },
     "/v1/anamneses/{id}": {
@@ -3971,9 +3785,7 @@
           }
         ],
         "summary": "Reads one anamnesis with the decrypted answers. Writes an audit row (section 9).",
-        "tags": [
-          "anamnesis"
-        ]
+        "tags": ["anamnesis"]
       }
     },
     "/v1/link/anamnesis": {
@@ -4008,9 +3820,7 @@
           }
         ],
         "summary": "Questions of the request (and the answers after the submission)",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       },
       "post": {
         "operationId": "LinkAnamnesisController_submit",
@@ -4053,9 +3863,7 @@
           }
         ],
         "summary": "Single submission (RN19). A second call answers 409 ANAMNESIS_ALREADY_SUBMITTED.",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/assessments/skinfold/preview": {
@@ -4100,9 +3908,7 @@
           }
         ],
         "summary": "Calculates the skinfold result (JP7 + Siri) without a write",
-        "tags": [
-          "assessments"
-        ]
+        "tags": ["assessments"]
       }
     },
     "/v1/clients/{id}/assessments/skinfold": {
@@ -4156,9 +3962,7 @@
           }
         ],
         "summary": "Records a skinfold assessment. The sex comes from the client; the age from the birth date when absent.",
-        "tags": [
-          "assessments"
-        ]
+        "tags": ["assessments"]
       }
     },
     "/v1/clients/{id}/assessments/posture": {
@@ -4212,9 +4016,7 @@
           }
         ],
         "summary": "Records a posture assessment (checklist of section 8.5 and photos)",
-        "tags": [
-          "assessments"
-        ]
+        "tags": ["assessments"]
       }
     },
     "/v1/clients/{id}/assessments": {
@@ -4256,10 +4058,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "SKINFOLD",
-                "POSTURE"
-              ]
+              "enum": ["SKINFOLD", "POSTURE"]
             }
           }
         ],
@@ -4291,9 +4090,7 @@
           }
         ],
         "summary": "History of the client, newest first. A flag off does not hide rows (RN30).",
-        "tags": [
-          "assessments"
-        ]
+        "tags": ["assessments"]
       }
     },
     "/v1/clients/{id}/assessments/skinfold/evolution": {
@@ -4337,9 +4134,7 @@
           }
         ],
         "summary": "Fat percentage and weight over time (RN35), oldest first",
-        "tags": [
-          "assessments"
-        ]
+        "tags": ["assessments"]
       }
     },
     "/v1/assessments/{id}": {
@@ -4382,9 +4177,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "assessments"
-        ]
+        "tags": ["assessments"]
       },
       "delete": {
         "operationId": "AssessmentsController_remove",
@@ -4419,9 +4212,7 @@
           }
         ],
         "summary": "Deletes one assessment (audit `assessment.delete`)",
-        "tags": [
-          "assessments"
-        ]
+        "tags": ["assessments"]
       }
     },
     "/v1/link/assessments": {
@@ -4456,9 +4247,7 @@
           }
         ],
         "summary": "Assessments of the client: only the types whose flag is on (RN35)",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/link/assessments/skinfold/evolution": {
@@ -4493,9 +4282,7 @@
           }
         ],
         "summary": "Evolution of fat percentage and weight for the client (RN35)",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/exercises": {
@@ -4604,11 +4391,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "BEGINNER",
-                "INTERMEDIATE",
-                "EXPERT"
-              ]
+              "enum": ["BEGINNER", "INTERMEDIATE", "EXPERT"]
             }
           },
           {
@@ -4637,11 +4420,7 @@
             "schema": {
               "default": "all",
               "type": "string",
-              "enum": [
-                "platform",
-                "tenant",
-                "all"
-              ]
+              "enum": ["platform", "tenant", "all"]
             }
           },
           {
@@ -4682,9 +4461,7 @@
           }
         ],
         "summary": "Platform library plus the exercises of the tenant. Keyset page by name and id.",
-        "tags": [
-          "exercises"
-        ]
+        "tags": ["exercises"]
       },
       "post": {
         "operationId": "ExercisesController_create",
@@ -4727,9 +4504,7 @@
           }
         ],
         "summary": "Creates an exercise of the tenant.",
-        "tags": [
-          "exercises"
-        ]
+        "tags": ["exercises"]
       }
     },
     "/v1/exercises/{id}": {
@@ -4772,9 +4547,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "exercises"
-        ]
+        "tags": ["exercises"]
       },
       "put": {
         "operationId": "ExercisesController_update",
@@ -4826,9 +4599,7 @@
           }
         ],
         "summary": "Updates an exercise of the tenant. Platform rows answer 403.",
-        "tags": [
-          "exercises"
-        ]
+        "tags": ["exercises"]
       },
       "delete": {
         "operationId": "ExercisesController_remove",
@@ -4863,9 +4634,7 @@
           }
         ],
         "summary": "Deactivates an exercise of the tenant. 409 when a sheet references it.",
-        "tags": [
-          "exercises"
-        ]
+        "tags": ["exercises"]
       }
     },
     "/v1/clients/{id}/sheets": {
@@ -4919,9 +4688,7 @@
           }
         ],
         "summary": "Creates a DRAFT sheet with its workouts and items (RN10).",
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       },
       "get": {
         "operationId": "WorkoutSheetsController_listOfClient",
@@ -4961,11 +4728,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "DRAFT",
-                "ACTIVE",
-                "ARCHIVED"
-              ]
+              "enum": ["DRAFT", "ACTIVE", "ARCHIVED"]
             }
           }
         ],
@@ -4997,9 +4760,7 @@
           }
         ],
         "summary": "Sheets of one client: the active one first, then newest first.",
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       }
     },
     "/v1/sheets": {
@@ -5033,11 +4794,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "DRAFT",
-                "ACTIVE",
-                "ARCHIVED"
-              ]
+              "enum": ["DRAFT", "ACTIVE", "ARCHIVED"]
             }
           },
           {
@@ -5079,9 +4836,7 @@
           }
         ],
         "summary": "Every sheet the user can read, newest first (additive to section 7.4).",
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       }
     },
     "/v1/sheets/{id}": {
@@ -5124,9 +4879,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       },
       "put": {
         "operationId": "WorkoutSheetsController_update",
@@ -5178,9 +4931,7 @@
           }
         ],
         "summary": "Full replace of a DRAFT or ACTIVE sheet with optimistic concurrency. ARCHIVED is read only.",
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       },
       "delete": {
         "operationId": "WorkoutSheetsController_remove",
@@ -5215,9 +4966,7 @@
           }
         ],
         "summary": "Deletes a DRAFT. Other states answer 409.",
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       }
     },
     "/v1/sheets/{id}/full": {
@@ -5261,9 +5010,7 @@
           }
         ],
         "summary": "The sheet with the exercises it references, for offline rendering.",
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       }
     },
     "/v1/sheets/{id}/activate": {
@@ -5307,9 +5054,7 @@
           }
         ],
         "summary": "Activates the sheet and archives the current active one (RN08, RN09).",
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       }
     },
     "/v1/sheets/{id}/archive": {
@@ -5353,9 +5098,7 @@
           }
         ],
         "summary": "Archives the active sheet. The client then has no active sheet.",
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       }
     },
     "/v1/sheets/{id}/duplicate": {
@@ -5409,9 +5152,7 @@
           }
         ],
         "summary": "Copies the sheet as a DRAFT for the same or another client (RN12).",
-        "tags": [
-          "sheets"
-        ]
+        "tags": ["sheets"]
       }
     },
     "/v1/link/sheet": {
@@ -5446,9 +5187,7 @@
           }
         ],
         "summary": "Active sheet, workout of the day (RN21), open session (RN22), recent sessions",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/link/sessions": {
@@ -5512,9 +5251,7 @@
           }
         ],
         "summary": "Starts a session with a client-generated id. The same id returns the existing session (200).",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/link/sessions/{id}/sets": {
@@ -5576,9 +5313,7 @@
           }
         ],
         "summary": "Appends sets (RN22). A set id that already exists is ignored.",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/link/sessions/{id}": {
@@ -5632,9 +5367,7 @@
           }
         ],
         "summary": "Finishes the session. A repeat with the same time is accepted.",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/link/history": {
@@ -5691,9 +5424,7 @@
           }
         ],
         "summary": "Sessions of the client, newest first (cursor pagination)",
-        "tags": [
-          "link"
-        ]
+        "tags": ["link"]
       }
     },
     "/v1/clients/{id}/sessions": {
@@ -5765,9 +5496,7 @@
           }
         ],
         "summary": "Records an in-person session (RN25). May carry the sets and the finish time in one call. The same id returns the existing session (200).",
-        "tags": [
-          "training-logs"
-        ]
+        "tags": ["training-logs"]
       },
       "get": {
         "operationId": "TrainingLogsController_list",
@@ -5860,9 +5589,7 @@
           }
         ],
         "summary": "Sessions of a client, newest first, with optional sheet and date filters",
-        "tags": [
-          "training-logs"
-        ]
+        "tags": ["training-logs"]
       }
     },
     "/v1/clients/{id}/progress": {
@@ -5936,9 +5663,7 @@
           }
         ],
         "summary": "Progress of one exercise: best load and volume for each finished session",
-        "tags": [
-          "training-logs"
-        ]
+        "tags": ["training-logs"]
       }
     },
     "/v1/dashboard": {
@@ -5973,9 +5698,7 @@
           }
         ],
         "summary": "Dashboard of the trainer (phase 5)",
-        "tags": [
-          "training-logs"
-        ]
+        "tags": ["training-logs"]
       }
     },
     "/v1/platform/plans": {
@@ -6010,9 +5733,7 @@
           }
         ],
         "summary": "RN43: the platform plans in the order FREE, START, PRO, STUDIO, with the client limit, the monthly price, and the plan of the tenant. Read only.",
-        "tags": [
-          "platform"
-        ]
+        "tags": ["platform"]
       }
     },
     "/v1/service-plans": {
@@ -6086,9 +5807,7 @@
           }
         ],
         "summary": "Lists the service plans, ordered by name (cursor pagination). Active plans only by default.",
-        "tags": [
-          "service-plans"
-        ]
+        "tags": ["service-plans"]
       },
       "post": {
         "operationId": "ServicePlansController_create",
@@ -6131,9 +5850,7 @@
           }
         ],
         "summary": "Creates a service plan. 409 CONFLICT when the name exists in the tenant.",
-        "tags": [
-          "service-plans"
-        ]
+        "tags": ["service-plans"]
       }
     },
     "/v1/service-plans/{id}": {
@@ -6176,9 +5893,7 @@
             "bearer": []
           }
         ],
-        "tags": [
-          "service-plans"
-        ]
+        "tags": ["service-plans"]
       },
       "patch": {
         "operationId": "ServicePlansController_update",
@@ -6230,9 +5945,7 @@
           }
         ],
         "summary": "Updates the service plan. Optimistic `version`: 409 VERSION_CONFLICT when stale. The client plans keep their price.",
-        "tags": [
-          "service-plans"
-        ]
+        "tags": ["service-plans"]
       },
       "delete": {
         "operationId": "ServicePlansController_remove",
@@ -6267,9 +5980,7 @@
           }
         ],
         "summary": "Deletes the service plan. 409 SERVICE_PLAN_IN_USE when a client plan uses or used it.",
-        "tags": [
-          "service-plans"
-        ]
+        "tags": ["service-plans"]
       }
     },
     "/v1/clients/{id}/service-plan": {
@@ -6313,9 +6024,7 @@
           }
         ],
         "summary": "The current plan of the client and the ended periods, newest first.",
-        "tags": [
-          "service-plans"
-        ]
+        "tags": ["service-plans"]
       },
       "put": {
         "operationId": "ClientServicePlansController_assign",
@@ -6367,9 +6076,7 @@
           }
         ],
         "summary": "Gives a plan to the client. The current plan ends on `startsOn`. 409 SERVICE_PLAN_INACTIVE for an inactive plan.",
-        "tags": [
-          "service-plans"
-        ]
+        "tags": ["service-plans"]
       },
       "delete": {
         "operationId": "ClientServicePlansController_end",
@@ -6411,9 +6118,7 @@
           }
         ],
         "summary": "Ends the current plan today. 404 when the client has no current plan.",
-        "tags": [
-          "service-plans"
-        ]
+        "tags": ["service-plans"]
       }
     },
     "/v1/admin/whatsapp/config": {
@@ -6448,9 +6153,7 @@
           }
         ],
         "summary": "Reads platform-level WhatsApp plan inclusion and add-on price.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       },
       "put": {
         "operationId": "AdminWhatsappController_updateConfig",
@@ -6493,9 +6196,7 @@
           }
         ],
         "summary": "Updates platform-level WhatsApp plan inclusion and add-on price. Audit `admin.whatsapp.config.change`.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/admin/tenants/{id}/whatsapp": {
@@ -6539,9 +6240,7 @@
           }
         ],
         "summary": "Reads a tenant WhatsApp entitlement override and instance status.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       },
       "put": {
         "operationId": "AdminWhatsappController_updateTenantWhatsapp",
@@ -6593,9 +6292,7 @@
           }
         ],
         "summary": "Updates a tenant WhatsApp entitlement override (`enabled: true | false | null`). Audit `admin.tenant.whatsapp`.",
-        "tags": [
-          "admin"
-        ]
+        "tags": ["admin"]
       }
     },
     "/v1/whatsapp/status": {
@@ -6630,9 +6327,7 @@
           }
         ],
         "summary": "Reads the WhatsApp entitlement and the number of the current tenant.",
-        "tags": [
-          "whatsapp"
-        ]
+        "tags": ["whatsapp"]
       }
     },
     "/v1/whatsapp/instance/connect": {
@@ -6677,9 +6372,7 @@
           }
         ],
         "summary": "Starts the pairing of the WhatsApp number of the tenant (QR code or pairing code).",
-        "tags": [
-          "whatsapp"
-        ]
+        "tags": ["whatsapp"]
       }
     },
     "/v1/whatsapp/instance/connection": {
@@ -6714,9 +6407,7 @@
           }
         ],
         "summary": "Reads the live connection of the number, with the current QR code or pairing code.",
-        "tags": [
-          "whatsapp"
-        ]
+        "tags": ["whatsapp"]
       }
     },
     "/v1/clients/{id}/whatsapp/messages": {
@@ -6770,9 +6461,7 @@
           }
         ],
         "summary": "Sends a WhatsApp message (workout reminder, magic link, evaluation reminder, or custom text) to a client from the number of the tenant.",
-        "tags": [
-          "whatsapp"
-        ]
+        "tags": ["whatsapp"]
       }
     }
   },
@@ -6829,20 +6518,14 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "path",
-                "message"
-              ]
+              "required": ["path", "message"]
             }
           },
           "traceId": {
             "type": "string"
           }
         },
-        "required": [
-          "title",
-          "status"
-        ]
+        "required": ["title", "status"]
       },
       "RegisterDto": {
         "type": "object",
@@ -6869,25 +6552,17 @@
             "maxLength": 32
           }
         },
-        "required": [
-          "name",
-          "email",
-          "acceptedTermsVersion"
-        ]
+        "required": ["name", "email", "acceptedTermsVersion"]
       },
       "RegisterAcceptedDto": {
         "type": "object",
         "properties": {
           "status": {
             "type": "string",
-            "enum": [
-              "CONFIRMATION_SENT"
-            ]
+            "enum": ["CONFIRMATION_SENT"]
           }
         },
-        "required": [
-          "status"
-        ]
+        "required": ["status"]
       },
       "RegistrationPreviewDto": {
         "type": "object",
@@ -6896,9 +6571,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "email"
-        ]
+        "required": ["email"]
       },
       "ConfirmRegistrationDto": {
         "type": "object",
@@ -6914,10 +6587,7 @@
             "maxLength": 128
           }
         },
-        "required": [
-          "token",
-          "password"
-        ]
+        "required": ["token", "password"]
       },
       "TokenResponseDto": {
         "type": "object",
@@ -6964,13 +6634,7 @@
                     },
                     "plan": {
                       "type": "string",
-                      "enum": [
-                        "FREE",
-                        "START",
-                        "PRO",
-                        "STUDIO",
-                        null
-                      ],
+                      "enum": ["FREE", "START", "PRO", "STUDIO", null],
                       "nullable": true
                     },
                     "roleKey": {
@@ -6978,19 +6642,10 @@
                     },
                     "roleScope": {
                       "type": "string",
-                      "enum": [
-                        "PLATFORM",
-                        "TENANT"
-                      ]
+                      "enum": ["PLATFORM", "TENANT"]
                     }
                   },
-                  "required": [
-                    "tenantId",
-                    "tenantName",
-                    "plan",
-                    "roleKey",
-                    "roleScope"
-                  ]
+                  "required": ["tenantId", "tenantName", "plan", "roleKey", "roleScope"]
                 }
               },
               "permissions": {
@@ -7017,11 +6672,7 @@
             ]
           }
         },
-        "required": [
-          "accessToken",
-          "expiresIn",
-          "user"
-        ]
+        "required": ["accessToken", "expiresIn", "user"]
       },
       "LoginDto": {
         "type": "object",
@@ -7038,10 +6689,7 @@
             "maxLength": 128
           }
         },
-        "required": [
-          "email",
-          "password"
-        ]
+        "required": ["email", "password"]
       },
       "LoginResponseDto": {
         "oneOf": [
@@ -7050,9 +6698,7 @@
             "properties": {
               "mfaRequired": {
                 "type": "boolean",
-                "enum": [
-                  false
-                ]
+                "enum": [false]
               },
               "accessToken": {
                 "type": "string"
@@ -7096,13 +6742,7 @@
                         },
                         "plan": {
                           "type": "string",
-                          "enum": [
-                            "FREE",
-                            "START",
-                            "PRO",
-                            "STUDIO",
-                            null
-                          ],
+                          "enum": ["FREE", "START", "PRO", "STUDIO", null],
                           "nullable": true
                         },
                         "roleKey": {
@@ -7110,19 +6750,10 @@
                         },
                         "roleScope": {
                           "type": "string",
-                          "enum": [
-                            "PLATFORM",
-                            "TENANT"
-                          ]
+                          "enum": ["PLATFORM", "TENANT"]
                         }
                       },
-                      "required": [
-                        "tenantId",
-                        "tenantName",
-                        "plan",
-                        "roleKey",
-                        "roleScope"
-                      ]
+                      "required": ["tenantId", "tenantName", "plan", "roleKey", "roleScope"]
                     }
                   },
                   "permissions": {
@@ -7149,30 +6780,20 @@
                 ]
               }
             },
-            "required": [
-              "mfaRequired",
-              "accessToken",
-              "expiresIn",
-              "user"
-            ]
+            "required": ["mfaRequired", "accessToken", "expiresIn", "user"]
           },
           {
             "type": "object",
             "properties": {
               "mfaRequired": {
                 "type": "boolean",
-                "enum": [
-                  true
-                ]
+                "enum": [true]
               },
               "mfaToken": {
                 "type": "string"
               }
             },
-            "required": [
-              "mfaRequired",
-              "mfaToken"
-            ]
+            "required": ["mfaRequired", "mfaToken"]
           }
         ]
       },
@@ -7188,10 +6809,7 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": [
-          "mfaToken",
-          "code"
-        ]
+        "required": ["mfaToken", "code"]
       },
       "MfaSetupDto": {
         "type": "object",
@@ -7214,10 +6832,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "otpauthUrl",
-          "secret"
-        ]
+        "required": ["otpauthUrl", "secret"]
       },
       "MfaEnableDto": {
         "type": "object",
@@ -7227,9 +6842,7 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": [
-          "code"
-        ]
+        "required": ["code"]
       },
       "PasswordResetRequestDto": {
         "type": "object",
@@ -7241,9 +6854,7 @@
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           }
         },
-        "required": [
-          "email"
-        ]
+        "required": ["email"]
       },
       "PasswordResetConfirmDto": {
         "type": "object",
@@ -7258,10 +6869,7 @@
             "maxLength": 128
           }
         },
-        "required": [
-          "token",
-          "password"
-        ]
+        "required": ["token", "password"]
       },
       "ChangePasswordDto": {
         "type": "object",
@@ -7276,10 +6884,7 @@
             "maxLength": 128
           }
         },
-        "required": [
-          "currentPassword",
-          "newPassword"
-        ]
+        "required": ["currentPassword", "newPassword"]
       },
       "AuthUserDto": {
         "type": "object",
@@ -7315,13 +6920,7 @@
                 },
                 "plan": {
                   "type": "string",
-                  "enum": [
-                    "FREE",
-                    "START",
-                    "PRO",
-                    "STUDIO",
-                    null
-                  ],
+                  "enum": ["FREE", "START", "PRO", "STUDIO", null],
                   "nullable": true
                 },
                 "roleKey": {
@@ -7329,19 +6928,10 @@
                 },
                 "roleScope": {
                   "type": "string",
-                  "enum": [
-                    "PLATFORM",
-                    "TENANT"
-                  ]
+                  "enum": ["PLATFORM", "TENANT"]
                 }
               },
-              "required": [
-                "tenantId",
-                "tenantName",
-                "plan",
-                "roleKey",
-                "roleScope"
-              ]
+              "required": ["tenantId", "tenantName", "plan", "roleKey", "roleScope"]
             }
           },
           "permissions": {
@@ -7357,15 +6947,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "id",
-          "email",
-          "name",
-          "mfaEnabled",
-          "memberships",
-          "permissions",
-          "tenantId"
-        ]
+        "required": ["id", "email", "name", "mfaEnabled", "memberships", "permissions", "tenantId"]
       },
       "LinkCreatedDto": {
         "type": "object",
@@ -7385,10 +6967,7 @@
               },
               "type": {
                 "type": "string",
-                "enum": [
-                  "CLIENT",
-                  "ANAMNESIS"
-                ]
+                "enum": ["CLIENT", "ANAMNESIS"]
               },
               "anamnesisId": {
                 "type": "string",
@@ -7441,10 +7020,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "link",
-          "url"
-        ]
+        "required": ["link", "url"]
       },
       "SetPinDto": {
         "type": "object",
@@ -7454,9 +7030,7 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": [
-          "pin"
-        ]
+        "required": ["pin"]
       },
       "UnlockDto": {
         "type": "object",
@@ -7471,10 +7045,7 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": [
-          "token",
-          "pin"
-        ]
+        "required": ["token", "pin"]
       },
       "UnlockResponseDto": {
         "type": "object",
@@ -7489,10 +7060,7 @@
           },
           "linkType": {
             "type": "string",
-            "enum": [
-              "CLIENT",
-              "ANAMNESIS"
-            ]
+            "enum": ["CLIENT", "ANAMNESIS"]
           },
           "scopes": {
             "type": "array",
@@ -7517,17 +7085,10 @@
               },
               "modality": {
                 "type": "string",
-                "enum": [
-                  "PRESENCIAL",
-                  "CONSULTORIA",
-                  "HIBRIDO"
-                ]
+                "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
               }
             },
-            "required": [
-              "firstName",
-              "modality"
-            ]
+            "required": ["firstName", "modality"]
           },
           "consentRequired": {
             "type": "boolean"
@@ -7551,9 +7112,7 @@
         "properties": {
           "accepted": {
             "type": "boolean",
-            "enum": [
-              true
-            ]
+            "enum": [true]
           },
           "termsVersion": {
             "type": "string",
@@ -7561,16 +7120,10 @@
           },
           "healthDataConsent": {
             "type": "boolean",
-            "enum": [
-              true
-            ]
+            "enum": [true]
           }
         },
-        "required": [
-          "accepted",
-          "termsVersion",
-          "healthDataConsent"
-        ]
+        "required": ["accepted", "termsVersion", "healthDataConsent"]
       },
       "LinkManifestDto": {
         "type": "object",
@@ -7589,9 +7142,7 @@
           },
           "display": {
             "type": "string",
-            "enum": [
-              "standalone"
-            ]
+            "enum": ["standalone"]
           },
           "background_color": {
             "type": "string"
@@ -7617,11 +7168,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "src",
-                "sizes",
-                "type"
-              ]
+              "required": ["src", "sizes", "type"]
             }
           }
         },
@@ -7662,14 +7209,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "id",
-          "email",
-          "name",
-          "mfaEnabled",
-          "createdAt",
-          "urgentNoticeEmail"
-        ]
+        "required": ["id", "email", "name", "mfaEnabled", "createdAt", "urgentNoticeEmail"]
       },
       "UpdateProfileDto": {
         "type": "object",
@@ -7683,9 +7223,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "name"
-        ]
+        "required": ["name"]
       },
       "CreateClientDto": {
         "type": "object",
@@ -7706,10 +7244,7 @@
           },
           "sex": {
             "type": "string",
-            "enum": [
-              "MALE",
-              "FEMALE"
-            ]
+            "enum": ["MALE", "FEMALE"]
           },
           "goal": {
             "type": "string",
@@ -7717,11 +7252,7 @@
           },
           "modality": {
             "type": "string",
-            "enum": [
-              "PRESENCIAL",
-              "CONSULTORIA",
-              "HIBRIDO"
-            ]
+            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
           },
           "trainerId": {
             "type": "string",
@@ -7733,10 +7264,7 @@
             "pattern": "^\\d{6}$"
           }
         },
-        "required": [
-          "name",
-          "modality"
-        ]
+        "required": ["name", "modality"]
       },
       "ClientDto": {
         "type": "object",
@@ -7771,11 +7299,7 @@
           },
           "sex": {
             "type": "string",
-            "enum": [
-              "MALE",
-              "FEMALE",
-              null
-            ],
+            "enum": ["MALE", "FEMALE", null],
             "nullable": true
           },
           "goal": {
@@ -7784,25 +7308,15 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "ACTIVE",
-              "INACTIVE"
-            ]
+            "enum": ["ACTIVE", "INACTIVE"]
           },
           "paymentStatus": {
             "type": "string",
-            "enum": [
-              "CURRENT",
-              "OVERDUE"
-            ]
+            "enum": ["CURRENT", "OVERDUE"]
           },
           "modality": {
             "type": "string",
-            "enum": [
-              "PRESENCIAL",
-              "CONSULTORIA",
-              "HIBRIDO"
-            ]
+            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
           },
           "hasPin": {
             "type": "boolean"
@@ -7829,10 +7343,7 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "POSTURE_ASSESSMENT",
-              "SKINFOLD_ASSESSMENT"
-            ]
+            "required": ["POSTURE_ASSESSMENT", "SKINFOLD_ASSESSMENT"]
           },
           "activeLinkId": {
             "type": "string",
@@ -7907,25 +7418,15 @@
                 },
                 "status": {
                   "type": "string",
-                  "enum": [
-                    "ACTIVE",
-                    "INACTIVE"
-                  ]
+                  "enum": ["ACTIVE", "INACTIVE"]
                 },
                 "paymentStatus": {
                   "type": "string",
-                  "enum": [
-                    "CURRENT",
-                    "OVERDUE"
-                  ]
+                  "enum": ["CURRENT", "OVERDUE"]
                 },
                 "modality": {
                   "type": "string",
-                  "enum": [
-                    "PRESENCIAL",
-                    "CONSULTORIA",
-                    "HIBRIDO"
-                  ]
+                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                 },
                 "trainerId": {
                   "type": "string",
@@ -7969,10 +7470,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "UpdateClientDto": {
         "type": "object",
@@ -7995,11 +7493,7 @@
           },
           "sex": {
             "type": "string",
-            "enum": [
-              "MALE",
-              "FEMALE",
-              null
-            ],
+            "enum": ["MALE", "FEMALE", null],
             "nullable": true
           },
           "goal": {
@@ -8009,17 +7503,11 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "ACTIVE",
-              "INACTIVE"
-            ]
+            "enum": ["ACTIVE", "INACTIVE"]
           },
           "paymentStatus": {
             "type": "string",
-            "enum": [
-              "CURRENT",
-              "OVERDUE"
-            ]
+            "enum": ["CURRENT", "OVERDUE"]
           },
           "trainerId": {
             "type": "string",
@@ -8032,25 +7520,17 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "version"
-        ]
+        "required": ["version"]
       },
       "ChangeModalityDto": {
         "type": "object",
         "properties": {
           "modality": {
             "type": "string",
-            "enum": [
-              "PRESENCIAL",
-              "CONSULTORIA",
-              "HIBRIDO"
-            ]
+            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
           }
         },
-        "required": [
-          "modality"
-        ]
+        "required": ["modality"]
       },
       "ModalityChangeDto": {
         "type": "object",
@@ -8062,21 +7542,12 @@
           },
           "from": {
             "type": "string",
-            "enum": [
-              "PRESENCIAL",
-              "CONSULTORIA",
-              "HIBRIDO",
-              null
-            ],
+            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO", null],
             "nullable": true
           },
           "to": {
             "type": "string",
-            "enum": [
-              "PRESENCIAL",
-              "CONSULTORIA",
-              "HIBRIDO"
-            ]
+            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
           },
           "changedBy": {
             "type": "string",
@@ -8089,13 +7560,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
-        "required": [
-          "id",
-          "from",
-          "to",
-          "changedBy",
-          "changedAt"
-        ]
+        "required": ["id", "from", "to", "changedBy", "changedAt"]
       },
       "UpdateEntitlementsDto": {
         "type": "object",
@@ -8112,9 +7577,7 @@
             }
           }
         },
-        "required": [
-          "entitlements"
-        ]
+        "required": ["entitlements"]
       },
       "ClientExportDto": {
         "type": "object",
@@ -8157,11 +7620,7 @@
               },
               "sex": {
                 "type": "string",
-                "enum": [
-                  "MALE",
-                  "FEMALE",
-                  null
-                ],
+                "enum": ["MALE", "FEMALE", null],
                 "nullable": true
               },
               "goal": {
@@ -8170,25 +7629,15 @@
               },
               "status": {
                 "type": "string",
-                "enum": [
-                  "ACTIVE",
-                  "INACTIVE"
-                ]
+                "enum": ["ACTIVE", "INACTIVE"]
               },
               "paymentStatus": {
                 "type": "string",
-                "enum": [
-                  "CURRENT",
-                  "OVERDUE"
-                ]
+                "enum": ["CURRENT", "OVERDUE"]
               },
               "modality": {
                 "type": "string",
-                "enum": [
-                  "PRESENCIAL",
-                  "CONSULTORIA",
-                  "HIBRIDO"
-                ]
+                "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
               },
               "hasPin": {
                 "type": "boolean"
@@ -8215,10 +7664,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "POSTURE_ASSESSMENT",
-                  "SKINFOLD_ASSESSMENT"
-                ]
+                "required": ["POSTURE_ASSESSMENT", "SKINFOLD_ASSESSMENT"]
               },
               "activeLinkId": {
                 "type": "string",
@@ -8287,21 +7733,12 @@
                 },
                 "from": {
                   "type": "string",
-                  "enum": [
-                    "PRESENCIAL",
-                    "CONSULTORIA",
-                    "HIBRIDO",
-                    null
-                  ],
+                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO", null],
                   "nullable": true
                 },
                 "to": {
                   "type": "string",
-                  "enum": [
-                    "PRESENCIAL",
-                    "CONSULTORIA",
-                    "HIBRIDO"
-                  ]
+                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                 },
                 "changedBy": {
                   "type": "string",
@@ -8314,13 +7751,7 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                 }
               },
-              "required": [
-                "id",
-                "from",
-                "to",
-                "changedBy",
-                "changedAt"
-              ]
+              "required": ["id", "from", "to", "changedBy", "changedAt"]
             }
           },
           "consents": {
@@ -8351,13 +7782,7 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                 }
               },
-              "required": [
-                "id",
-                "linkId",
-                "termsVersion",
-                "healthDataConsent",
-                "acceptedAt"
-              ]
+              "required": ["id", "linkId", "termsVersion", "healthDataConsent", "acceptedAt"]
             }
           },
           "anamneses": {
@@ -8407,12 +7832,7 @@
                 },
                 "period": {
                   "type": "string",
-                  "enum": [
-                    "MONTHLY",
-                    "QUARTERLY",
-                    "SEMIANNUAL",
-                    "YEARLY"
-                  ]
+                  "enum": ["MONTHLY", "QUARTERLY", "SEMIANNUAL", "YEARLY"]
                 },
                 "startsOn": {
                   "type": "string",
@@ -8468,19 +7888,11 @@
         "properties": {
           "purpose": {
             "type": "string",
-            "enum": [
-              "POSTURE_PHOTO",
-              "EXERCISE_MEDIA"
-            ]
+            "enum": ["POSTURE_PHOTO", "EXERCISE_MEDIA"]
           },
           "contentType": {
             "type": "string",
-            "enum": [
-              "image/jpeg",
-              "image/png",
-              "image/webp",
-              "video/mp4"
-            ]
+            "enum": ["image/jpeg", "image/png", "image/webp", "video/mp4"]
           },
           "sizeBytes": {
             "type": "integer",
@@ -8488,11 +7900,7 @@
             "maximum": 26214400
           }
         },
-        "required": [
-          "purpose",
-          "contentType",
-          "sizeBytes"
-        ]
+        "required": ["purpose", "contentType", "sizeBytes"]
       },
       "UploadTargetDto": {
         "type": "object",
@@ -8515,12 +7923,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
-        "required": [
-          "key",
-          "uploadUrl",
-          "headers",
-          "expiresAt"
-        ]
+        "required": ["key", "uploadUrl", "headers", "expiresAt"]
       },
       "NoticeCountDto": {
         "type": "object",
@@ -8531,9 +7934,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "unread"
-        ]
+        "required": ["unread"]
       },
       "NoticePageDto": {
         "type": "object",
@@ -8640,10 +8041,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "PlatformStatsDto": {
         "type": "object",
@@ -8672,12 +8070,7 @@
                 "maximum": 9007199254740991
               }
             },
-            "required": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           },
           "users": {
             "type": "integer",
@@ -8695,12 +8088,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "tenantsByPlan",
-          "users",
-          "activeClients",
-          "sessionsLast24h"
-        ]
+        "required": ["tenantsByPlan", "users", "activeClients", "sessionsLast24h"]
       },
       "TenantPageDto": {
         "type": "object",
@@ -8720,12 +8108,7 @@
                 },
                 "plan": {
                   "type": "string",
-                  "enum": [
-                    "FREE",
-                    "START",
-                    "PRO",
-                    "STUDIO"
-                  ]
+                  "enum": ["FREE", "START", "PRO", "STUDIO"]
                 },
                 "activeClients": {
                   "type": "integer",
@@ -8750,14 +8133,7 @@
                   "nullable": true
                 }
               },
-              "required": [
-                "id",
-                "name",
-                "plan",
-                "activeClients",
-                "memberCount",
-                "createdAt"
-              ]
+              "required": ["id", "name", "plan", "activeClients", "memberCount", "createdAt"]
             }
           },
           "nextCursor": {
@@ -8765,10 +8141,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "AdminTenantDetailDto": {
         "type": "object",
@@ -8783,12 +8156,7 @@
           },
           "plan": {
             "type": "string",
-            "enum": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "enum": ["FREE", "START", "PRO", "STUDIO"]
           },
           "activeClients": {
             "type": "integer",
@@ -8848,14 +8216,7 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                 }
               },
-              "required": [
-                "userId",
-                "email",
-                "name",
-                "mfaEnabled",
-                "roleKeys",
-                "createdAt"
-              ]
+              "required": ["userId", "email", "name", "mfaEnabled", "roleKeys", "createdAt"]
             }
           }
         },
@@ -8875,12 +8236,7 @@
         "properties": {
           "plan": {
             "type": "string",
-            "enum": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "enum": ["FREE", "START", "PRO", "STUDIO"]
           },
           "reason": {
             "type": "string",
@@ -8888,10 +8244,7 @@
             "maxLength": 500
           }
         },
-        "required": [
-          "plan",
-          "reason"
-        ]
+        "required": ["plan", "reason"]
       },
       "TenantAccessDto": {
         "type": "object",
@@ -8902,9 +8255,7 @@
             "maxLength": 500
           }
         },
-        "required": [
-          "reason"
-        ]
+        "required": ["reason"]
       },
       "TenantAccessResponseDto": {
         "type": "object",
@@ -8936,14 +8287,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
-        "required": [
-          "accessToken",
-          "expiresIn",
-          "auditId",
-          "tenantId",
-          "tenantName",
-          "expiresAt"
-        ]
+        "required": ["accessToken", "expiresIn", "auditId", "tenantId", "tenantName", "expiresAt"]
       },
       "AdminUserPageDto": {
         "type": "object",
@@ -9003,11 +8347,7 @@
                         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                       }
                     },
-                    "required": [
-                      "id",
-                      "roleKey",
-                      "createdAt"
-                    ]
+                    "required": ["id", "roleKey", "createdAt"]
                   }
                 }
               },
@@ -9028,10 +8368,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "CreatePlatformUserDto": {
         "type": "object",
@@ -9054,18 +8391,10 @@
           },
           "roleKey": {
             "type": "string",
-            "enum": [
-              "PLATFORM_ADMIN",
-              "PLATFORM_SUPPORT"
-            ]
+            "enum": ["PLATFORM_ADMIN", "PLATFORM_SUPPORT"]
           }
         },
-        "required": [
-          "name",
-          "email",
-          "password",
-          "roleKey"
-        ]
+        "required": ["name", "email", "password", "roleKey"]
       },
       "AdminUserDetailDto": {
         "type": "object",
@@ -9120,11 +8449,7 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                 }
               },
-              "required": [
-                "id",
-                "roleKey",
-                "createdAt"
-              ]
+              "required": ["id", "roleKey", "createdAt"]
             }
           }
         },
@@ -9170,12 +8495,7 @@
                 "nullable": true
               }
             },
-            "required": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           },
           "termsVersion": {
             "type": "string",
@@ -9215,12 +8535,7 @@
                 "nullable": true
               }
             },
-            "required": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           },
           "whatsappByPlan": {
             "type": "object",
@@ -9238,12 +8553,7 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           },
           "whatsappPriceCents": {
             "type": "integer",
@@ -9252,10 +8562,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "planLimits",
-          "termsVersion"
-        ]
+        "required": ["planLimits", "termsVersion"]
       },
       "UpdatePlatformConfigDto": {
         "type": "object",
@@ -9288,12 +8595,7 @@
                 "nullable": true
               }
             },
-            "required": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           },
           "termsVersion": {
             "type": "string",
@@ -9327,12 +8629,7 @@
                 "nullable": true
               }
             },
-            "required": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           },
           "whatsappByPlan": {
             "type": "object",
@@ -9350,12 +8647,7 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           },
           "whatsappPriceCents": {
             "type": "integer",
@@ -9364,10 +8656,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "planLimits",
-          "termsVersion"
-        ]
+        "required": ["planLimits", "termsVersion"]
       },
       "ExercisePageDto": {
         "type": "object",
@@ -9407,32 +8696,17 @@
                 },
                 "level": {
                   "type": "string",
-                  "enum": [
-                    "BEGINNER",
-                    "INTERMEDIATE",
-                    "EXPERT",
-                    null
-                  ],
+                  "enum": ["BEGINNER", "INTERMEDIATE", "EXPERT", null],
                   "nullable": true
                 },
                 "force": {
                   "type": "string",
-                  "enum": [
-                    "PUSH",
-                    "PULL",
-                    "STATIC",
-                    "DYNAMIC",
-                    null
-                  ],
+                  "enum": ["PUSH", "PULL", "STATIC", "DYNAMIC", null],
                   "nullable": true
                 },
                 "mechanic": {
                   "type": "string",
-                  "enum": [
-                    "COMPOUND",
-                    "ISOLATION",
-                    null
-                  ],
+                  "enum": ["COMPOUND", "ISOLATION", null],
                   "nullable": true
                 },
                 "equipment": {
@@ -9606,10 +8880,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "SaveExerciseDto": {
         "type": "object",
@@ -9635,32 +8906,17 @@
           },
           "level": {
             "type": "string",
-            "enum": [
-              "BEGINNER",
-              "INTERMEDIATE",
-              "EXPERT",
-              null
-            ],
+            "enum": ["BEGINNER", "INTERMEDIATE", "EXPERT", null],
             "nullable": true
           },
           "force": {
             "type": "string",
-            "enum": [
-              "PUSH",
-              "PULL",
-              "STATIC",
-              "DYNAMIC",
-              null
-            ],
+            "enum": ["PUSH", "PULL", "STATIC", "DYNAMIC", null],
             "nullable": true
           },
           "mechanic": {
             "type": "string",
-            "enum": [
-              "COMPOUND",
-              "ISOLATION",
-              null
-            ],
+            "enum": ["COMPOUND", "ISOLATION", null],
             "nullable": true
           },
           "equipment": {
@@ -9795,9 +9051,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "name"
-        ]
+        "required": ["name"]
       },
       "ExerciseDto": {
         "type": "object",
@@ -9832,32 +9086,17 @@
           },
           "level": {
             "type": "string",
-            "enum": [
-              "BEGINNER",
-              "INTERMEDIATE",
-              "EXPERT",
-              null
-            ],
+            "enum": ["BEGINNER", "INTERMEDIATE", "EXPERT", null],
             "nullable": true
           },
           "force": {
             "type": "string",
-            "enum": [
-              "PUSH",
-              "PULL",
-              "STATIC",
-              "DYNAMIC",
-              null
-            ],
+            "enum": ["PUSH", "PULL", "STATIC", "DYNAMIC", null],
             "nullable": true
           },
           "mechanic": {
             "type": "string",
-            "enum": [
-              "COMPOUND",
-              "ISOLATION",
-              null
-            ],
+            "enum": ["COMPOUND", "ISOLATION", null],
             "nullable": true
           },
           "equipment": {
@@ -10052,12 +9291,7 @@
             }
           }
         },
-        "required": [
-          "total",
-          "imported",
-          "rejected",
-          "unmappedValues"
-        ]
+        "required": ["total", "imported", "rejected", "unmappedValues"]
       },
       "CreateExerciseMediaUploadDto": {
         "type": "object",
@@ -10085,16 +9319,10 @@
           },
           "rightsConfirmed": {
             "type": "boolean",
-            "enum": [
-              true
-            ]
+            "enum": [true]
           }
         },
-        "required": [
-          "contentType",
-          "sizeBytes",
-          "rightsConfirmed"
-        ]
+        "required": ["contentType", "sizeBytes", "rightsConfirmed"]
       },
       "CreateExerciseMediaUploadResponseDto": {
         "type": "object",
@@ -10119,12 +9347,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
-        "required": [
-          "mediaId",
-          "uploadUrl",
-          "headers",
-          "expiresAt"
-        ]
+        "required": ["mediaId", "uploadUrl", "headers", "expiresAt"]
       },
       "AddYoutubeMediaDto": {
         "type": "object",
@@ -10140,15 +9363,10 @@
           },
           "rightsConfirmed": {
             "type": "boolean",
-            "enum": [
-              true
-            ]
+            "enum": [true]
           }
         },
-        "required": [
-          "url",
-          "rightsConfirmed"
-        ]
+        "required": ["url", "rightsConfirmed"]
       },
       "ExerciseMediaDto": {
         "type": "object",
@@ -10165,10 +9383,7 @@
           },
           "owner": {
             "type": "string",
-            "enum": [
-              "PLATFORM",
-              "TENANT"
-            ]
+            "enum": ["PLATFORM", "TENANT"]
           },
           "tenantId": {
             "type": "string",
@@ -10178,20 +9393,11 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "IMAGE",
-              "VIDEO",
-              "YOUTUBE"
-            ]
+            "enum": ["IMAGE", "VIDEO", "YOUTUBE"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING",
-              "PROCESSING",
-              "READY",
-              "FAILED"
-            ]
+            "enum": ["PENDING", "PROCESSING", "READY", "FAILED"]
           },
           "position": {
             "type": "integer",
@@ -10224,12 +9430,7 @@
                     "maximum": 9007199254740991
                   }
                 },
-                "required": [
-                  "url",
-                  "width",
-                  "height",
-                  "bytes"
-                ]
+                "required": ["url", "width", "height", "bytes"]
               },
               "full": {
                 "type": "object",
@@ -10254,12 +9455,7 @@
                     "maximum": 9007199254740991
                   }
                 },
-                "required": [
-                  "url",
-                  "width",
-                  "height",
-                  "bytes"
-                ]
+                "required": ["url", "width", "height", "bytes"]
               },
               "video": {
                 "type": "object",
@@ -10284,12 +9480,7 @@
                     "maximum": 9007199254740991
                   }
                 },
-                "required": [
-                  "url",
-                  "width",
-                  "height",
-                  "bytes"
-                ]
+                "required": ["url", "width", "height", "bytes"]
               },
               "poster": {
                 "type": "object",
@@ -10314,12 +9505,7 @@
                     "maximum": 9007199254740991
                   }
                 },
-                "required": [
-                  "url",
-                  "width",
-                  "height",
-                  "bytes"
-                ]
+                "required": ["url", "width", "height", "bytes"]
               }
             },
             "nullable": true
@@ -10409,10 +9595,7 @@
                 },
                 "owner": {
                   "type": "string",
-                  "enum": [
-                    "PLATFORM",
-                    "TENANT"
-                  ]
+                  "enum": ["PLATFORM", "TENANT"]
                 },
                 "tenantId": {
                   "type": "string",
@@ -10422,20 +9605,11 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": [
-                    "IMAGE",
-                    "VIDEO",
-                    "YOUTUBE"
-                  ]
+                  "enum": ["IMAGE", "VIDEO", "YOUTUBE"]
                 },
                 "status": {
                   "type": "string",
-                  "enum": [
-                    "PENDING",
-                    "PROCESSING",
-                    "READY",
-                    "FAILED"
-                  ]
+                  "enum": ["PENDING", "PROCESSING", "READY", "FAILED"]
                 },
                 "position": {
                   "type": "integer",
@@ -10468,12 +9642,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": [
-                        "url",
-                        "width",
-                        "height",
-                        "bytes"
-                      ]
+                      "required": ["url", "width", "height", "bytes"]
                     },
                     "full": {
                       "type": "object",
@@ -10498,12 +9667,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": [
-                        "url",
-                        "width",
-                        "height",
-                        "bytes"
-                      ]
+                      "required": ["url", "width", "height", "bytes"]
                     },
                     "video": {
                       "type": "object",
@@ -10528,12 +9692,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": [
-                        "url",
-                        "width",
-                        "height",
-                        "bytes"
-                      ]
+                      "required": ["url", "width", "height", "bytes"]
                     },
                     "poster": {
                       "type": "object",
@@ -10558,12 +9717,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": [
-                        "url",
-                        "width",
-                        "height",
-                        "bytes"
-                      ]
+                      "required": ["url", "width", "height", "bytes"]
                     }
                   },
                   "nullable": true
@@ -10651,10 +9805,7 @@
                 },
                 "owner": {
                   "type": "string",
-                  "enum": [
-                    "PLATFORM",
-                    "TENANT"
-                  ]
+                  "enum": ["PLATFORM", "TENANT"]
                 },
                 "tenantId": {
                   "type": "string",
@@ -10664,20 +9815,11 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": [
-                    "IMAGE",
-                    "VIDEO",
-                    "YOUTUBE"
-                  ]
+                  "enum": ["IMAGE", "VIDEO", "YOUTUBE"]
                 },
                 "status": {
                   "type": "string",
-                  "enum": [
-                    "PENDING",
-                    "PROCESSING",
-                    "READY",
-                    "FAILED"
-                  ]
+                  "enum": ["PENDING", "PROCESSING", "READY", "FAILED"]
                 },
                 "position": {
                   "type": "integer",
@@ -10710,12 +9852,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": [
-                        "url",
-                        "width",
-                        "height",
-                        "bytes"
-                      ]
+                      "required": ["url", "width", "height", "bytes"]
                     },
                     "full": {
                       "type": "object",
@@ -10740,12 +9877,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": [
-                        "url",
-                        "width",
-                        "height",
-                        "bytes"
-                      ]
+                      "required": ["url", "width", "height", "bytes"]
                     },
                     "video": {
                       "type": "object",
@@ -10770,12 +9902,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": [
-                        "url",
-                        "width",
-                        "height",
-                        "bytes"
-                      ]
+                      "required": ["url", "width", "height", "bytes"]
                     },
                     "poster": {
                       "type": "object",
@@ -10800,12 +9927,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": [
-                        "url",
-                        "width",
-                        "height",
-                        "bytes"
-                      ]
+                      "required": ["url", "width", "height", "bytes"]
                     }
                   },
                   "nullable": true
@@ -10878,19 +10000,11 @@
           },
           "visibleOwner": {
             "type": "string",
-            "enum": [
-              "PLATFORM",
-              "TENANT",
-              null
-            ],
+            "enum": ["PLATFORM", "TENANT", null],
             "nullable": true
           }
         },
-        "required": [
-          "tenant",
-          "platform",
-          "visibleOwner"
-        ]
+        "required": ["tenant", "platform", "visibleOwner"]
       },
       "ReorderExerciseMediaDto": {
         "type": "object",
@@ -10906,9 +10020,7 @@
             }
           }
         },
-        "required": [
-          "ids"
-        ]
+        "required": ["ids"]
       },
       "AnamnesisTemplateDto": {
         "type": "object",
@@ -10962,11 +10074,7 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "enum": [
-                              "PRESENCIAL",
-                              "CONSULTORIA",
-                              "HIBRIDO"
-                            ]
+                            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                           }
                         },
                         "answer": {
@@ -10993,10 +10101,7 @@
                               }
                             }
                           },
-                          "required": [
-                            "questionId",
-                            "equals"
-                          ]
+                          "required": ["questionId", "equals"]
                         }
                       }
                     },
@@ -11051,10 +10156,7 @@
                                   "maxLength": 200
                                 }
                               },
-                              "required": [
-                                "value",
-                                "label"
-                              ]
+                              "required": ["value", "label"]
                             }
                           },
                           "showIf": {
@@ -11065,11 +10167,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "enum": [
-                                    "PRESENCIAL",
-                                    "CONSULTORIA",
-                                    "HIBRIDO"
-                                  ]
+                                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                                 }
                               },
                               "answer": {
@@ -11096,10 +10194,7 @@
                                     }
                                   }
                                 },
-                                "required": [
-                                  "questionId",
-                                  "equals"
-                                ]
+                                "required": ["questionId", "equals"]
                               }
                             }
                           },
@@ -11108,25 +10203,15 @@
                             "type": "boolean"
                           }
                         },
-                        "required": [
-                          "id",
-                          "label",
-                          "type"
-                        ]
+                        "required": ["id", "label", "type"]
                       }
                     }
                   },
-                  "required": [
-                    "id",
-                    "title",
-                    "questions"
-                  ]
+                  "required": ["id", "title", "questions"]
                 }
               }
             },
-            "required": [
-              "sections"
-            ]
+            "required": ["sections"]
           },
           "createdAt": {
             "type": "string",
@@ -11134,14 +10219,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
-        "required": [
-          "id",
-          "tenantId",
-          "name",
-          "version",
-          "schema",
-          "createdAt"
-        ]
+        "required": ["id", "tenantId", "name", "version", "schema", "createdAt"]
       },
       "SavePlatformTemplateDto": {
         "type": "object",
@@ -11181,11 +10259,7 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "enum": [
-                              "PRESENCIAL",
-                              "CONSULTORIA",
-                              "HIBRIDO"
-                            ]
+                            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                           }
                         },
                         "answer": {
@@ -11212,10 +10286,7 @@
                               }
                             }
                           },
-                          "required": [
-                            "questionId",
-                            "equals"
-                          ]
+                          "required": ["questionId", "equals"]
                         }
                       }
                     },
@@ -11270,10 +10341,7 @@
                                   "maxLength": 200
                                 }
                               },
-                              "required": [
-                                "value",
-                                "label"
-                              ]
+                              "required": ["value", "label"]
                             }
                           },
                           "showIf": {
@@ -11284,11 +10352,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "enum": [
-                                    "PRESENCIAL",
-                                    "CONSULTORIA",
-                                    "HIBRIDO"
-                                  ]
+                                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                                 }
                               },
                               "answer": {
@@ -11315,10 +10379,7 @@
                                     }
                                   }
                                 },
-                                "required": [
-                                  "questionId",
-                                  "equals"
-                                ]
+                                "required": ["questionId", "equals"]
                               }
                             }
                           },
@@ -11327,30 +10388,18 @@
                             "type": "boolean"
                           }
                         },
-                        "required": [
-                          "id",
-                          "label",
-                          "type"
-                        ]
+                        "required": ["id", "label", "type"]
                       }
                     }
                   },
-                  "required": [
-                    "id",
-                    "title",
-                    "questions"
-                  ]
+                  "required": ["id", "title", "questions"]
                 }
               }
             },
-            "required": [
-              "sections"
-            ]
+            "required": ["sections"]
           }
         },
-        "required": [
-          "schema"
-        ]
+        "required": ["schema"]
       },
       "AuditPageDto": {
         "type": "object",
@@ -11373,11 +10422,7 @@
                 },
                 "actorType": {
                   "type": "string",
-                  "enum": [
-                    "USER",
-                    "MAGIC_LINK",
-                    "SYSTEM"
-                  ]
+                  "enum": ["USER", "MAGIC_LINK", "SYSTEM"]
                 },
                 "actorId": {
                   "type": "string"
@@ -11421,10 +10466,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "AdminJobsOverviewDto": {
         "type": "object",
@@ -11440,12 +10482,7 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": [
-                    "PRIMARY",
-                    "TENANT",
-                    "DEAD_LETTER",
-                    "EVENT"
-                  ]
+                  "enum": ["PRIMARY", "TENANT", "DEAD_LETTER", "EVENT"]
                 },
                 "jobType": {
                   "type": "string"
@@ -11484,14 +10521,7 @@
                       "maximum": 9007199254740991
                     }
                   },
-                  "required": [
-                    "created",
-                    "retry",
-                    "active",
-                    "completed",
-                    "cancelled",
-                    "failed"
-                  ]
+                  "required": ["created", "retry", "active", "completed", "cancelled", "failed"]
                 },
                 "cron": {
                   "type": "string",
@@ -11523,13 +10553,7 @@
           },
           "runnerState": {
             "type": "string",
-            "enum": [
-              "disabled",
-              "starting",
-              "running",
-              "failed",
-              "stopped"
-            ]
+            "enum": ["disabled", "starting", "running", "failed", "stopped"]
           },
           "generatedAt": {
             "type": "string",
@@ -11537,11 +10561,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
-        "required": [
-          "queues",
-          "runnerState",
-          "generatedAt"
-        ]
+        "required": ["queues", "runnerState", "generatedAt"]
       },
       "AdminJobPageDto": {
         "type": "object",
@@ -11562,14 +10582,7 @@
                 },
                 "state": {
                   "type": "string",
-                  "enum": [
-                    "created",
-                    "retry",
-                    "active",
-                    "completed",
-                    "cancelled",
-                    "failed"
-                  ]
+                  "enum": ["created", "retry", "active", "completed", "cancelled", "failed"]
                 },
                 "singletonKey": {
                   "type": "string",
@@ -11628,10 +10641,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "RunPrimaryJobDto": {
         "type": "object",
@@ -11650,10 +10660,7 @@
             "maxLength": 500
           }
         },
-        "required": [
-          "jobType",
-          "reason"
-        ]
+        "required": ["jobType", "reason"]
       },
       "RunPrimaryJobResponseDto": {
         "type": "object",
@@ -11674,11 +10681,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
-        "required": [
-          "jobId",
-          "queue",
-          "auditId"
-        ]
+        "required": ["jobId", "queue", "auditId"]
       },
       "AdminJobDetailDto": {
         "type": "object",
@@ -11694,14 +10697,7 @@
           },
           "state": {
             "type": "string",
-            "enum": [
-              "created",
-              "retry",
-              "active",
-              "completed",
-              "cancelled",
-              "failed"
-            ]
+            "enum": ["created", "retry", "active", "completed", "cancelled", "failed"]
           },
           "singletonKey": {
             "type": "string",
@@ -11775,9 +10771,7 @@
             "maxLength": 500
           }
         },
-        "required": [
-          "reason"
-        ]
+        "required": ["reason"]
       },
       "AdminJobActionResponseDto": {
         "type": "object",
@@ -11796,14 +10790,7 @@
               },
               "state": {
                 "type": "string",
-                "enum": [
-                  "created",
-                  "retry",
-                  "active",
-                  "completed",
-                  "cancelled",
-                  "failed"
-                ]
+                "enum": ["created", "retry", "active", "completed", "cancelled", "failed"]
               },
               "singletonKey": {
                 "type": "string",
@@ -11862,10 +10849,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
-        "required": [
-          "job",
-          "auditId"
-        ]
+        "required": ["job", "auditId"]
       },
       "TenantStorageUsageDto": {
         "type": "object",
@@ -11882,19 +10866,10 @@
           },
           "plan": {
             "type": "string",
-            "enum": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "enum": ["FREE", "START", "PRO", "STUDIO"]
           }
         },
-        "required": [
-          "usedBytes",
-          "limitBytes",
-          "plan"
-        ]
+        "required": ["usedBytes", "limitBytes", "plan"]
       },
       "AnamnesisTemplateListDto": {
         "type": "object",
@@ -11953,11 +10928,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "enum": [
-                                    "PRESENCIAL",
-                                    "CONSULTORIA",
-                                    "HIBRIDO"
-                                  ]
+                                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                                 }
                               },
                               "answer": {
@@ -11984,10 +10955,7 @@
                                     }
                                   }
                                 },
-                                "required": [
-                                  "questionId",
-                                  "equals"
-                                ]
+                                "required": ["questionId", "equals"]
                               }
                             }
                           },
@@ -12042,10 +11010,7 @@
                                         "maxLength": 200
                                       }
                                     },
-                                    "required": [
-                                      "value",
-                                      "label"
-                                    ]
+                                    "required": ["value", "label"]
                                   }
                                 },
                                 "showIf": {
@@ -12056,11 +11021,7 @@
                                       "type": "array",
                                       "items": {
                                         "type": "string",
-                                        "enum": [
-                                          "PRESENCIAL",
-                                          "CONSULTORIA",
-                                          "HIBRIDO"
-                                        ]
+                                        "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                                       }
                                     },
                                     "answer": {
@@ -12087,10 +11048,7 @@
                                           }
                                         }
                                       },
-                                      "required": [
-                                        "questionId",
-                                        "equals"
-                                      ]
+                                      "required": ["questionId", "equals"]
                                     }
                                   }
                                 },
@@ -12099,25 +11057,15 @@
                                   "type": "boolean"
                                 }
                               },
-                              "required": [
-                                "id",
-                                "label",
-                                "type"
-                              ]
+                              "required": ["id", "label", "type"]
                             }
                           }
                         },
-                        "required": [
-                          "id",
-                          "title",
-                          "questions"
-                        ]
+                        "required": ["id", "title", "questions"]
                       }
                     }
                   },
-                  "required": [
-                    "sections"
-                  ]
+                  "required": ["sections"]
                 },
                 "createdAt": {
                   "type": "string",
@@ -12125,20 +11073,11 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                 }
               },
-              "required": [
-                "id",
-                "tenantId",
-                "name",
-                "version",
-                "schema",
-                "createdAt"
-              ]
+              "required": ["id", "tenantId", "name", "version", "schema", "createdAt"]
             }
           }
         },
-        "required": [
-          "items"
-        ]
+        "required": ["items"]
       },
       "SaveTemplateDto": {
         "type": "object",
@@ -12178,11 +11117,7 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "enum": [
-                              "PRESENCIAL",
-                              "CONSULTORIA",
-                              "HIBRIDO"
-                            ]
+                            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                           }
                         },
                         "answer": {
@@ -12209,10 +11144,7 @@
                               }
                             }
                           },
-                          "required": [
-                            "questionId",
-                            "equals"
-                          ]
+                          "required": ["questionId", "equals"]
                         }
                       }
                     },
@@ -12267,10 +11199,7 @@
                                   "maxLength": 200
                                 }
                               },
-                              "required": [
-                                "value",
-                                "label"
-                              ]
+                              "required": ["value", "label"]
                             }
                           },
                           "showIf": {
@@ -12281,11 +11210,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "enum": [
-                                    "PRESENCIAL",
-                                    "CONSULTORIA",
-                                    "HIBRIDO"
-                                  ]
+                                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                                 }
                               },
                               "answer": {
@@ -12312,10 +11237,7 @@
                                     }
                                   }
                                 },
-                                "required": [
-                                  "questionId",
-                                  "equals"
-                                ]
+                                "required": ["questionId", "equals"]
                               }
                             }
                           },
@@ -12324,25 +11246,15 @@
                             "type": "boolean"
                           }
                         },
-                        "required": [
-                          "id",
-                          "label",
-                          "type"
-                        ]
+                        "required": ["id", "label", "type"]
                       }
                     }
                   },
-                  "required": [
-                    "id",
-                    "title",
-                    "questions"
-                  ]
+                  "required": ["id", "title", "questions"]
                 }
               }
             },
-            "required": [
-              "sections"
-            ]
+            "required": ["sections"]
           },
           "previousTemplateId": {
             "type": "string",
@@ -12350,10 +11262,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
-        "required": [
-          "name",
-          "schema"
-        ]
+        "required": ["name", "schema"]
       },
       "RequestAnamnesisDto": {
         "type": "object",
@@ -12393,19 +11302,11 @@
               },
               "status": {
                 "type": "string",
-                "enum": [
-                  "PENDING",
-                  "SUBMITTED",
-                  "EXPIRED"
-                ]
+                "enum": ["PENDING", "SUBMITTED", "EXPIRED"]
               },
               "modalityAtRequest": {
                 "type": "string",
-                "enum": [
-                  "PRESENCIAL",
-                  "CONSULTORIA",
-                  "HIBRIDO"
-                ]
+                "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
               },
               "requestedAt": {
                 "type": "string",
@@ -12464,17 +11365,10 @@
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
               }
             },
-            "required": [
-              "id",
-              "url",
-              "expiresAt"
-            ]
+            "required": ["id", "url", "expiresAt"]
           }
         },
-        "required": [
-          "anamnesis",
-          "link"
-        ]
+        "required": ["anamnesis", "link"]
       },
       "AnamnesisPageDto": {
         "type": "object",
@@ -12506,19 +11400,11 @@
                 },
                 "status": {
                   "type": "string",
-                  "enum": [
-                    "PENDING",
-                    "SUBMITTED",
-                    "EXPIRED"
-                  ]
+                  "enum": ["PENDING", "SUBMITTED", "EXPIRED"]
                 },
                 "modalityAtRequest": {
                   "type": "string",
-                  "enum": [
-                    "PRESENCIAL",
-                    "CONSULTORIA",
-                    "HIBRIDO"
-                  ]
+                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                 },
                 "requestedAt": {
                   "type": "string",
@@ -12566,10 +11452,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "AnamnesisDetailDto": {
         "type": "object",
@@ -12596,19 +11479,11 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING",
-              "SUBMITTED",
-              "EXPIRED"
-            ]
+            "enum": ["PENDING", "SUBMITTED", "EXPIRED"]
           },
           "modalityAtRequest": {
             "type": "string",
-            "enum": [
-              "PRESENCIAL",
-              "CONSULTORIA",
-              "HIBRIDO"
-            ]
+            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
           },
           "requestedAt": {
             "type": "string",
@@ -12665,11 +11540,7 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "enum": [
-                              "PRESENCIAL",
-                              "CONSULTORIA",
-                              "HIBRIDO"
-                            ]
+                            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                           }
                         },
                         "answer": {
@@ -12696,10 +11567,7 @@
                               }
                             }
                           },
-                          "required": [
-                            "questionId",
-                            "equals"
-                          ]
+                          "required": ["questionId", "equals"]
                         }
                       }
                     },
@@ -12754,10 +11622,7 @@
                                   "maxLength": 200
                                 }
                               },
-                              "required": [
-                                "value",
-                                "label"
-                              ]
+                              "required": ["value", "label"]
                             }
                           },
                           "showIf": {
@@ -12768,11 +11633,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "enum": [
-                                    "PRESENCIAL",
-                                    "CONSULTORIA",
-                                    "HIBRIDO"
-                                  ]
+                                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                                 }
                               },
                               "answer": {
@@ -12799,10 +11660,7 @@
                                     }
                                   }
                                 },
-                                "required": [
-                                  "questionId",
-                                  "equals"
-                                ]
+                                "required": ["questionId", "equals"]
                               }
                             }
                           },
@@ -12811,25 +11669,15 @@
                             "type": "boolean"
                           }
                         },
-                        "required": [
-                          "id",
-                          "label",
-                          "type"
-                        ]
+                        "required": ["id", "label", "type"]
                       }
                     }
                   },
-                  "required": [
-                    "id",
-                    "title",
-                    "questions"
-                  ]
+                  "required": ["id", "title", "questions"]
                 }
               }
             },
-            "required": [
-              "sections"
-            ]
+            "required": ["sections"]
           },
           "answers": {
             "type": "object",
@@ -12888,11 +11736,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING",
-              "SUBMITTED",
-              "EXPIRED"
-            ]
+            "enum": ["PENDING", "SUBMITTED", "EXPIRED"]
           },
           "templateVersion": {
             "type": "integer",
@@ -12901,11 +11745,7 @@
           },
           "modality": {
             "type": "string",
-            "enum": [
-              "PRESENCIAL",
-              "CONSULTORIA",
-              "HIBRIDO"
-            ]
+            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
           },
           "expiresAt": {
             "type": "string",
@@ -12948,11 +11788,7 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "enum": [
-                              "PRESENCIAL",
-                              "CONSULTORIA",
-                              "HIBRIDO"
-                            ]
+                            "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                           }
                         },
                         "answer": {
@@ -12979,10 +11815,7 @@
                               }
                             }
                           },
-                          "required": [
-                            "questionId",
-                            "equals"
-                          ]
+                          "required": ["questionId", "equals"]
                         }
                       }
                     },
@@ -13037,10 +11870,7 @@
                                   "maxLength": 200
                                 }
                               },
-                              "required": [
-                                "value",
-                                "label"
-                              ]
+                              "required": ["value", "label"]
                             }
                           },
                           "showIf": {
@@ -13051,11 +11881,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "enum": [
-                                    "PRESENCIAL",
-                                    "CONSULTORIA",
-                                    "HIBRIDO"
-                                  ]
+                                  "enum": ["PRESENCIAL", "CONSULTORIA", "HIBRIDO"]
                                 }
                               },
                               "answer": {
@@ -13082,10 +11908,7 @@
                                     }
                                   }
                                 },
-                                "required": [
-                                  "questionId",
-                                  "equals"
-                                ]
+                                "required": ["questionId", "equals"]
                               }
                             }
                           },
@@ -13094,25 +11917,15 @@
                             "type": "boolean"
                           }
                         },
-                        "required": [
-                          "id",
-                          "label",
-                          "type"
-                        ]
+                        "required": ["id", "label", "type"]
                       }
                     }
                   },
-                  "required": [
-                    "id",
-                    "title",
-                    "questions"
-                  ]
+                  "required": ["id", "title", "questions"]
                 }
               }
             },
-            "required": [
-              "sections"
-            ]
+            "required": ["sections"]
           },
           "answers": {
             "type": "object",
@@ -13185,19 +11998,14 @@
             }
           }
         },
-        "required": [
-          "answers"
-        ]
+        "required": ["answers"]
       },
       "SkinfoldPreviewDto": {
         "type": "object",
         "properties": {
           "sex": {
             "type": "string",
-            "enum": [
-              "MALE",
-              "FEMALE"
-            ]
+            "enum": ["MALE", "FEMALE"]
           },
           "ageYears": {
             "type": "integer",
@@ -13284,22 +12092,14 @@
             ]
           }
         },
-        "required": [
-          "sex",
-          "ageYears",
-          "heightCm",
-          "weightKg",
-          "folds"
-        ]
+        "required": ["sex", "ageYears", "heightCm", "weightKg", "folds"]
       },
       "SkinfoldResultDto": {
         "type": "object",
         "properties": {
           "protocol": {
             "type": "string",
-            "enum": [
-              "JP7_SIRI"
-            ]
+            "enum": ["JP7_SIRI"]
           },
           "formulaVersion": {
             "type": "integer",
@@ -13483,12 +12283,7 @@
             "maxLength": 2000
           }
         },
-        "required": [
-          "performedAt",
-          "heightCm",
-          "weightKg",
-          "folds"
-        ]
+        "required": ["performedAt", "heightCm", "weightKg", "folds"]
       },
       "AssessmentDto": {
         "oneOf": [
@@ -13512,9 +12307,7 @@
               },
               "type": {
                 "type": "string",
-                "enum": [
-                  "SKINFOLD"
-                ]
+                "enum": ["SKINFOLD"]
               },
               "performedAt": {
                 "type": "string",
@@ -13532,10 +12325,7 @@
               },
               "sex": {
                 "type": "string",
-                "enum": [
-                  "MALE",
-                  "FEMALE"
-                ]
+                "enum": ["MALE", "FEMALE"]
               },
               "ageYears": {
                 "type": "integer",
@@ -13662,9 +12452,7 @@
                 "properties": {
                   "protocol": {
                     "type": "string",
-                    "enum": [
-                      "JP7_SIRI"
-                    ]
+                    "enum": ["JP7_SIRI"]
                   },
                   "formulaVersion": {
                     "type": "integer",
@@ -13743,9 +12531,7 @@
               },
               "type": {
                 "type": "string",
-                "enum": [
-                  "POSTURE"
-                ]
+                "enum": ["POSTURE"]
               },
               "performedAt": {
                 "type": "string",
@@ -13773,12 +12559,7 @@
                   "properties": {
                     "view": {
                       "type": "string",
-                      "enum": [
-                        "ANTERIOR",
-                        "POSTERIOR",
-                        "LATERAL_R",
-                        "LATERAL_L"
-                      ]
+                      "enum": ["ANTERIOR", "POSTERIOR", "LATERAL_R", "LATERAL_L"]
                     },
                     "deviation": {
                       "type": "string",
@@ -13807,22 +12588,14 @@
                     },
                     "severity": {
                       "type": "string",
-                      "enum": [
-                        "MILD",
-                        "MODERATE",
-                        "SEVERE"
-                      ]
+                      "enum": ["MILD", "MODERATE", "SEVERE"]
                     },
                     "note": {
                       "type": "string",
                       "maxLength": 500
                     }
                   },
-                  "required": [
-                    "view",
-                    "deviation",
-                    "severity"
-                  ]
+                  "required": ["view", "deviation", "severity"]
                 }
               },
               "photos": {
@@ -13837,10 +12610,7 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "key",
-                    "url"
-                  ]
+                  "required": ["key", "url"]
                 }
               },
               "photosUnavailable": {
@@ -13878,12 +12648,7 @@
               "properties": {
                 "view": {
                   "type": "string",
-                  "enum": [
-                    "ANTERIOR",
-                    "POSTERIOR",
-                    "LATERAL_R",
-                    "LATERAL_L"
-                  ]
+                  "enum": ["ANTERIOR", "POSTERIOR", "LATERAL_R", "LATERAL_L"]
                 },
                 "deviation": {
                   "type": "string",
@@ -13912,22 +12677,14 @@
                 },
                 "severity": {
                   "type": "string",
-                  "enum": [
-                    "MILD",
-                    "MODERATE",
-                    "SEVERE"
-                  ]
+                  "enum": ["MILD", "MODERATE", "SEVERE"]
                 },
                 "note": {
                   "type": "string",
                   "maxLength": 500
                 }
               },
-              "required": [
-                "view",
-                "deviation",
-                "severity"
-              ]
+              "required": ["view", "deviation", "severity"]
             }
           },
           "photoKeys": {
@@ -13944,10 +12701,7 @@
             "maxLength": 2000
           }
         },
-        "required": [
-          "performedAt",
-          "findings"
-        ]
+        "required": ["performedAt", "findings"]
       },
       "AssessmentPageDto": {
         "type": "object",
@@ -13976,9 +12730,7 @@
                     },
                     "type": {
                       "type": "string",
-                      "enum": [
-                        "SKINFOLD"
-                      ]
+                      "enum": ["SKINFOLD"]
                     },
                     "performedAt": {
                       "type": "string",
@@ -13996,10 +12748,7 @@
                     },
                     "sex": {
                       "type": "string",
-                      "enum": [
-                        "MALE",
-                        "FEMALE"
-                      ]
+                      "enum": ["MALE", "FEMALE"]
                     },
                     "ageYears": {
                       "type": "integer",
@@ -14126,9 +12875,7 @@
                       "properties": {
                         "protocol": {
                           "type": "string",
-                          "enum": [
-                            "JP7_SIRI"
-                          ]
+                          "enum": ["JP7_SIRI"]
                         },
                         "formulaVersion": {
                           "type": "integer",
@@ -14207,9 +12954,7 @@
                     },
                     "type": {
                       "type": "string",
-                      "enum": [
-                        "POSTURE"
-                      ]
+                      "enum": ["POSTURE"]
                     },
                     "performedAt": {
                       "type": "string",
@@ -14237,12 +12982,7 @@
                         "properties": {
                           "view": {
                             "type": "string",
-                            "enum": [
-                              "ANTERIOR",
-                              "POSTERIOR",
-                              "LATERAL_R",
-                              "LATERAL_L"
-                            ]
+                            "enum": ["ANTERIOR", "POSTERIOR", "LATERAL_R", "LATERAL_L"]
                           },
                           "deviation": {
                             "type": "string",
@@ -14271,22 +13011,14 @@
                           },
                           "severity": {
                             "type": "string",
-                            "enum": [
-                              "MILD",
-                              "MODERATE",
-                              "SEVERE"
-                            ]
+                            "enum": ["MILD", "MODERATE", "SEVERE"]
                           },
                           "note": {
                             "type": "string",
                             "maxLength": 500
                           }
                         },
-                        "required": [
-                          "view",
-                          "deviation",
-                          "severity"
-                        ]
+                        "required": ["view", "deviation", "severity"]
                       }
                     },
                     "photos": {
@@ -14301,10 +13033,7 @@
                             "type": "string"
                           }
                         },
-                        "required": [
-                          "key",
-                          "url"
-                        ]
+                        "required": ["key", "url"]
                       }
                     },
                     "photosUnavailable": {
@@ -14332,10 +13061,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "SkinfoldEvolutionDto": {
         "type": "object",
@@ -14421,9 +13147,7 @@
             }
           }
         },
-        "required": [
-          "points"
-        ]
+        "required": ["points"]
       },
       "LinkAssessmentsResponseDto": {
         "type": "object",
@@ -14452,9 +13176,7 @@
                     },
                     "type": {
                       "type": "string",
-                      "enum": [
-                        "SKINFOLD"
-                      ]
+                      "enum": ["SKINFOLD"]
                     },
                     "performedAt": {
                       "type": "string",
@@ -14472,10 +13194,7 @@
                     },
                     "sex": {
                       "type": "string",
-                      "enum": [
-                        "MALE",
-                        "FEMALE"
-                      ]
+                      "enum": ["MALE", "FEMALE"]
                     },
                     "ageYears": {
                       "type": "integer",
@@ -14602,9 +13321,7 @@
                       "properties": {
                         "protocol": {
                           "type": "string",
-                          "enum": [
-                            "JP7_SIRI"
-                          ]
+                          "enum": ["JP7_SIRI"]
                         },
                         "formulaVersion": {
                           "type": "integer",
@@ -14683,9 +13400,7 @@
                     },
                     "type": {
                       "type": "string",
-                      "enum": [
-                        "POSTURE"
-                      ]
+                      "enum": ["POSTURE"]
                     },
                     "performedAt": {
                       "type": "string",
@@ -14713,12 +13428,7 @@
                         "properties": {
                           "view": {
                             "type": "string",
-                            "enum": [
-                              "ANTERIOR",
-                              "POSTERIOR",
-                              "LATERAL_R",
-                              "LATERAL_L"
-                            ]
+                            "enum": ["ANTERIOR", "POSTERIOR", "LATERAL_R", "LATERAL_L"]
                           },
                           "deviation": {
                             "type": "string",
@@ -14747,22 +13457,14 @@
                           },
                           "severity": {
                             "type": "string",
-                            "enum": [
-                              "MILD",
-                              "MODERATE",
-                              "SEVERE"
-                            ]
+                            "enum": ["MILD", "MODERATE", "SEVERE"]
                           },
                           "note": {
                             "type": "string",
                             "maxLength": 500
                           }
                         },
-                        "required": [
-                          "view",
-                          "deviation",
-                          "severity"
-                        ]
+                        "required": ["view", "deviation", "severity"]
                       }
                     },
                     "photos": {
@@ -14777,10 +13479,7 @@
                             "type": "string"
                           }
                         },
-                        "required": [
-                          "key",
-                          "url"
-                        ]
+                        "required": ["key", "url"]
                       }
                     },
                     "photosUnavailable": {
@@ -14804,9 +13503,7 @@
             }
           }
         },
-        "required": [
-          "assessments"
-        ]
+        "required": ["assessments"]
       },
       "CreateSheetDto": {
         "type": "object",
@@ -14892,26 +13589,15 @@
                         "maxLength": 500
                       }
                     },
-                    "required": [
-                      "exerciseId",
-                      "order",
-                      "sets",
-                      "reps"
-                    ]
+                    "required": ["exerciseId", "order", "sets", "reps"]
                   }
                 }
               },
-              "required": [
-                "name",
-                "order",
-                "items"
-              ]
+              "required": ["name", "order", "items"]
             }
           }
         },
-        "required": [
-          "name"
-        ]
+        "required": ["name"]
       },
       "SheetDto": {
         "type": "object",
@@ -14940,11 +13626,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "DRAFT",
-              "ACTIVE",
-              "ARCHIVED"
-            ]
+            "enum": ["DRAFT", "ACTIVE", "ARCHIVED"]
           },
           "activatedAt": {
             "type": "string",
@@ -15044,12 +13726,7 @@
                   }
                 }
               },
-              "required": [
-                "id",
-                "name",
-                "order",
-                "items"
-              ]
+              "required": ["id", "name", "order", "items"]
             }
           },
           "version": {
@@ -15117,11 +13794,7 @@
                 },
                 "status": {
                   "type": "string",
-                  "enum": [
-                    "DRAFT",
-                    "ACTIVE",
-                    "ARCHIVED"
-                  ]
+                  "enum": ["DRAFT", "ACTIVE", "ARCHIVED"]
                 },
                 "activatedAt": {
                   "type": "string",
@@ -15191,10 +13864,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "SheetWithExercisesDto": {
         "type": "object",
@@ -15223,11 +13893,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "DRAFT",
-              "ACTIVE",
-              "ARCHIVED"
-            ]
+            "enum": ["DRAFT", "ACTIVE", "ARCHIVED"]
           },
           "activatedAt": {
             "type": "string",
@@ -15327,12 +13993,7 @@
                   }
                 }
               },
-              "required": [
-                "id",
-                "name",
-                "order",
-                "items"
-              ]
+              "required": ["id", "name", "order", "items"]
             }
           },
           "version": {
@@ -15430,11 +14091,7 @@
                       },
                       "kind": {
                         "type": "string",
-                        "enum": [
-                          "IMAGE",
-                          "VIDEO",
-                          "YOUTUBE"
-                        ]
+                        "enum": ["IMAGE", "VIDEO", "YOUTUBE"]
                       },
                       "position": {
                         "type": "integer",
@@ -15467,12 +14124,7 @@
                                 "maximum": 9007199254740991
                               }
                             },
-                            "required": [
-                              "url",
-                              "width",
-                              "height",
-                              "bytes"
-                            ]
+                            "required": ["url", "width", "height", "bytes"]
                           },
                           "full": {
                             "type": "object",
@@ -15497,12 +14149,7 @@
                                 "maximum": 9007199254740991
                               }
                             },
-                            "required": [
-                              "url",
-                              "width",
-                              "height",
-                              "bytes"
-                            ]
+                            "required": ["url", "width", "height", "bytes"]
                           },
                           "video": {
                             "type": "object",
@@ -15527,12 +14174,7 @@
                                 "maximum": 9007199254740991
                               }
                             },
-                            "required": [
-                              "url",
-                              "width",
-                              "height",
-                              "bytes"
-                            ]
+                            "required": ["url", "width", "height", "bytes"]
                           },
                           "poster": {
                             "type": "object",
@@ -15557,12 +14199,7 @@
                                 "maximum": 9007199254740991
                               }
                             },
-                            "required": [
-                              "url",
-                              "width",
-                              "height",
-                              "bytes"
-                            ]
+                            "required": ["url", "width", "height", "bytes"]
                           }
                         },
                         "nullable": true
@@ -15600,14 +14237,7 @@
                   }
                 }
               },
-              "required": [
-                "id",
-                "name",
-                "equipment",
-                "primaryMuscles",
-                "instructions",
-                "mediaUrl"
-              ]
+              "required": ["id", "name", "equipment", "primaryMuscles", "instructions", "mediaUrl"]
             }
           }
         },
@@ -15713,20 +14343,11 @@
                         "maxLength": 500
                       }
                     },
-                    "required": [
-                      "exerciseId",
-                      "order",
-                      "sets",
-                      "reps"
-                    ]
+                    "required": ["exerciseId", "order", "sets", "reps"]
                   }
                 }
               },
-              "required": [
-                "name",
-                "order",
-                "items"
-              ]
+              "required": ["name", "order", "items"]
             }
           },
           "version": {
@@ -15735,10 +14356,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "name",
-          "version"
-        ]
+        "required": ["name", "version"]
       },
       "LinkSheetResponseDto": {
         "type": "object",
@@ -15770,11 +14388,7 @@
               },
               "status": {
                 "type": "string",
-                "enum": [
-                  "DRAFT",
-                  "ACTIVE",
-                  "ARCHIVED"
-                ]
+                "enum": ["DRAFT", "ACTIVE", "ARCHIVED"]
               },
               "activatedAt": {
                 "type": "string",
@@ -15874,12 +14488,7 @@
                       }
                     }
                   },
-                  "required": [
-                    "id",
-                    "name",
-                    "order",
-                    "items"
-                  ]
+                  "required": ["id", "name", "order", "items"]
                 }
               },
               "version": {
@@ -15977,11 +14586,7 @@
                           },
                           "kind": {
                             "type": "string",
-                            "enum": [
-                              "IMAGE",
-                              "VIDEO",
-                              "YOUTUBE"
-                            ]
+                            "enum": ["IMAGE", "VIDEO", "YOUTUBE"]
                           },
                           "position": {
                             "type": "integer",
@@ -16014,12 +14619,7 @@
                                     "maximum": 9007199254740991
                                   }
                                 },
-                                "required": [
-                                  "url",
-                                  "width",
-                                  "height",
-                                  "bytes"
-                                ]
+                                "required": ["url", "width", "height", "bytes"]
                               },
                               "full": {
                                 "type": "object",
@@ -16044,12 +14644,7 @@
                                     "maximum": 9007199254740991
                                   }
                                 },
-                                "required": [
-                                  "url",
-                                  "width",
-                                  "height",
-                                  "bytes"
-                                ]
+                                "required": ["url", "width", "height", "bytes"]
                               },
                               "video": {
                                 "type": "object",
@@ -16074,12 +14669,7 @@
                                     "maximum": 9007199254740991
                                   }
                                 },
-                                "required": [
-                                  "url",
-                                  "width",
-                                  "height",
-                                  "bytes"
-                                ]
+                                "required": ["url", "width", "height", "bytes"]
                               },
                               "poster": {
                                 "type": "object",
@@ -16104,12 +14694,7 @@
                                     "maximum": 9007199254740991
                                   }
                                 },
-                                "required": [
-                                  "url",
-                                  "width",
-                                  "height",
-                                  "bytes"
-                                ]
+                                "required": ["url", "width", "height", "bytes"]
                               }
                             },
                             "nullable": true
@@ -16216,14 +14801,7 @@
                 "maximum": 9007199254740991
               }
             },
-            "required": [
-              "id",
-              "workoutId",
-              "workoutName",
-              "startedAt",
-              "finishedAt",
-              "setCount"
-            ],
+            "required": ["id", "workoutId", "workoutName", "startedAt", "finishedAt", "setCount"],
             "nullable": true
           },
           "recentSessions": {
@@ -16261,14 +14839,7 @@
                   "maximum": 9007199254740991
                 }
               },
-              "required": [
-                "id",
-                "workoutId",
-                "workoutName",
-                "startedAt",
-                "finishedAt",
-                "setCount"
-              ]
+              "required": ["id", "workoutId", "workoutName", "startedAt", "finishedAt", "setCount"]
             }
           },
           "entitlements": {
@@ -16281,19 +14852,10 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "POSTURE_ASSESSMENT",
-              "SKINFOLD_ASSESSMENT"
-            ]
+            "required": ["POSTURE_ASSESSMENT", "SKINFOLD_ASSESSMENT"]
           }
         },
-        "required": [
-          "sheet",
-          "nextWorkoutId",
-          "openSession",
-          "recentSessions",
-          "entitlements"
-        ]
+        "required": ["sheet", "nextWorkoutId", "openSession", "recentSessions", "entitlements"]
       },
       "StartSessionDto": {
         "type": "object",
@@ -16320,10 +14882,7 @@
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "IN_PERSON",
-              "SELF_GUIDED"
-            ]
+            "enum": ["IN_PERSON", "SELF_GUIDED"]
           },
           "sets": {
             "default": [],
@@ -16367,12 +14926,7 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                 }
               },
-              "required": [
-                "id",
-                "exerciseId",
-                "setNumber",
-                "loggedAt"
-              ]
+              "required": ["id", "exerciseId", "setNumber", "loggedAt"]
             }
           },
           "finishedAt": {
@@ -16386,12 +14940,7 @@
             "maximum": 10
           }
         },
-        "required": [
-          "id",
-          "sheetId",
-          "workoutId",
-          "startedAt"
-        ]
+        "required": ["id", "sheetId", "workoutId", "startedAt"]
       },
       "TrainingSessionDto": {
         "type": "object",
@@ -16438,17 +14987,11 @@
           },
           "recordedBy": {
             "type": "string",
-            "enum": [
-              "CLIENT_LINK",
-              "TRAINER"
-            ]
+            "enum": ["CLIENT_LINK", "TRAINER"]
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "IN_PERSON",
-              "SELF_GUIDED"
-            ]
+            "enum": ["IN_PERSON", "SELF_GUIDED"]
           },
           "sets": {
             "type": "array",
@@ -16566,18 +15109,11 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                 }
               },
-              "required": [
-                "id",
-                "exerciseId",
-                "setNumber",
-                "loggedAt"
-              ]
+              "required": ["id", "exerciseId", "setNumber", "loggedAt"]
             }
           }
         },
-        "required": [
-          "sets"
-        ]
+        "required": ["sets"]
       },
       "FinishSessionDto": {
         "type": "object",
@@ -16593,9 +15129,7 @@
             "maximum": 10
           }
         },
-        "required": [
-          "finishedAt"
-        ]
+        "required": ["finishedAt"]
       },
       "SessionPageDto": {
         "type": "object",
@@ -16647,17 +15181,11 @@
                 },
                 "recordedBy": {
                   "type": "string",
-                  "enum": [
-                    "CLIENT_LINK",
-                    "TRAINER"
-                  ]
+                  "enum": ["CLIENT_LINK", "TRAINER"]
                 },
                 "mode": {
                   "type": "string",
-                  "enum": [
-                    "IN_PERSON",
-                    "SELF_GUIDED"
-                  ]
+                  "enum": ["IN_PERSON", "SELF_GUIDED"]
                 },
                 "sets": {
                   "type": "array",
@@ -16736,10 +15264,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "ProgressResponseDto": {
         "type": "object",
@@ -16782,21 +15307,11 @@
                   "maximum": 9007199254740991
                 }
               },
-              "required": [
-                "sessionId",
-                "date",
-                "maxLoadKg",
-                "totalVolumeKg",
-                "totalReps",
-                "sets"
-              ]
+              "required": ["sessionId", "date", "maxLoadKg", "totalVolumeKg", "totalReps", "sets"]
             }
           }
         },
-        "required": [
-          "exerciseId",
-          "points"
-        ]
+        "required": ["exerciseId", "points"]
       },
       "TrainerDashboardDto": {
         "type": "object",
@@ -16852,11 +15367,7 @@
                   "nullable": true
                 }
               },
-              "required": [
-                "clientId",
-                "name",
-                "lastSessionAt"
-              ]
+              "required": ["clientId", "name", "lastSessionAt"]
             }
           }
         },
@@ -16880,12 +15391,7 @@
               "properties": {
                 "plan": {
                   "type": "string",
-                  "enum": [
-                    "FREE",
-                    "START",
-                    "PRO",
-                    "STUDIO"
-                  ]
+                  "enum": ["FREE", "START", "PRO", "STUDIO"]
                 },
                 "clientLimit": {
                   "type": "integer",
@@ -16903,21 +15409,12 @@
                   "type": "boolean"
                 }
               },
-              "required": [
-                "plan",
-                "clientLimit",
-                "priceCents"
-              ]
+              "required": ["plan", "clientLimit", "priceCents"]
             }
           },
           "currentPlan": {
             "type": "string",
-            "enum": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "enum": ["FREE", "START", "PRO", "STUDIO"]
           },
           "whatsappPriceCents": {
             "type": "integer",
@@ -16929,10 +15426,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "plans",
-          "currentPlan"
-        ]
+        "required": ["plans", "currentPlan"]
       },
       "ServicePlanPageDto": {
         "type": "object",
@@ -16966,12 +15460,7 @@
                 },
                 "period": {
                   "type": "string",
-                  "enum": [
-                    "MONTHLY",
-                    "QUARTERLY",
-                    "SEMIANNUAL",
-                    "YEARLY"
-                  ]
+                  "enum": ["MONTHLY", "QUARTERLY", "SEMIANNUAL", "YEARLY"]
                 },
                 "active": {
                   "type": "boolean"
@@ -17017,10 +15506,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "CreateServicePlanDto": {
         "type": "object",
@@ -17042,19 +15528,10 @@
           },
           "period": {
             "type": "string",
-            "enum": [
-              "MONTHLY",
-              "QUARTERLY",
-              "SEMIANNUAL",
-              "YEARLY"
-            ]
+            "enum": ["MONTHLY", "QUARTERLY", "SEMIANNUAL", "YEARLY"]
           }
         },
-        "required": [
-          "name",
-          "priceCents",
-          "period"
-        ]
+        "required": ["name", "priceCents", "period"]
       },
       "ServicePlanDto": {
         "type": "object",
@@ -17083,12 +15560,7 @@
           },
           "period": {
             "type": "string",
-            "enum": [
-              "MONTHLY",
-              "QUARTERLY",
-              "SEMIANNUAL",
-              "YEARLY"
-            ]
+            "enum": ["MONTHLY", "QUARTERLY", "SEMIANNUAL", "YEARLY"]
           },
           "active": {
             "type": "boolean"
@@ -17148,12 +15620,7 @@
           },
           "period": {
             "type": "string",
-            "enum": [
-              "MONTHLY",
-              "QUARTERLY",
-              "SEMIANNUAL",
-              "YEARLY"
-            ]
+            "enum": ["MONTHLY", "QUARTERLY", "SEMIANNUAL", "YEARLY"]
           },
           "active": {
             "type": "boolean"
@@ -17164,9 +15631,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "version"
-        ]
+        "required": ["version"]
       },
       "ClientServicePlanHistoryDto": {
         "type": "object",
@@ -17199,12 +15664,7 @@
               },
               "period": {
                 "type": "string",
-                "enum": [
-                  "MONTHLY",
-                  "QUARTERLY",
-                  "SEMIANNUAL",
-                  "YEARLY"
-                ]
+                "enum": ["MONTHLY", "QUARTERLY", "SEMIANNUAL", "YEARLY"]
               },
               "startsOn": {
                 "type": "string",
@@ -17273,12 +15733,7 @@
                 },
                 "period": {
                   "type": "string",
-                  "enum": [
-                    "MONTHLY",
-                    "QUARTERLY",
-                    "SEMIANNUAL",
-                    "YEARLY"
-                  ]
+                  "enum": ["MONTHLY", "QUARTERLY", "SEMIANNUAL", "YEARLY"]
                 },
                 "startsOn": {
                   "type": "string",
@@ -17318,10 +15773,7 @@
             }
           }
         },
-        "required": [
-          "current",
-          "history"
-        ]
+        "required": ["current", "history"]
       },
       "AssignClientServicePlanDto": {
         "type": "object",
@@ -17337,9 +15789,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
           }
         },
-        "required": [
-          "planId"
-        ]
+        "required": ["planId"]
       },
       "WhatsappPlatformConfigDto": {
         "type": "object",
@@ -17360,12 +15810,7 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           },
           "whatsappPriceCents": {
             "type": "integer",
@@ -17374,10 +15819,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "whatsappByPlan",
-          "whatsappPriceCents"
-        ]
+        "required": ["whatsappByPlan", "whatsappPriceCents"]
       },
       "UpdateWhatsappPlatformConfigDto": {
         "type": "object",
@@ -17398,12 +15840,7 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "required": ["FREE", "START", "PRO", "STUDIO"]
           },
           "whatsappPriceCents": {
             "type": "integer",
@@ -17412,9 +15849,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "whatsappByPlan"
-        ]
+        "required": ["whatsappByPlan"]
       },
       "AdminTenantWhatsappConfigDto": {
         "type": "object",
@@ -17426,12 +15861,7 @@
           },
           "plan": {
             "type": "string",
-            "enum": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "enum": ["FREE", "START", "PRO", "STUDIO"]
           },
           "planIncluded": {
             "type": "boolean"
@@ -17451,14 +15881,7 @@
           },
           "instanceStatus": {
             "type": "string",
-            "enum": [
-              "created",
-              "connecting",
-              "connected",
-              "disconnected",
-              "banned",
-              null
-            ],
+            "enum": ["created", "connecting", "connected", "disconnected", "banned", null],
             "nullable": true
           },
           "phoneMasked": {
@@ -17497,10 +15920,7 @@
             "maxLength": 500
           }
         },
-        "required": [
-          "enabled",
-          "reason"
-        ]
+        "required": ["enabled", "reason"]
       },
       "TenantWhatsappStatusDto": {
         "type": "object",
@@ -17510,12 +15930,7 @@
           },
           "plan": {
             "type": "string",
-            "enum": [
-              "FREE",
-              "START",
-              "PRO",
-              "STUDIO"
-            ]
+            "enum": ["FREE", "START", "PRO", "STUDIO"]
           },
           "planIncluded": {
             "type": "boolean"
@@ -17541,14 +15956,7 @@
           },
           "instanceStatus": {
             "type": "string",
-            "enum": [
-              "created",
-              "connecting",
-              "connected",
-              "disconnected",
-              "banned",
-              null
-            ],
+            "enum": ["created", "connecting", "connected", "disconnected", "banned", null],
             "nullable": true
           },
           "phoneMasked": {
@@ -17573,19 +15981,14 @@
         "properties": {
           "method": {
             "type": "string",
-            "enum": [
-              "qrcode",
-              "pairing_code"
-            ]
+            "enum": ["qrcode", "pairing_code"]
           },
           "phone": {
             "type": "string",
             "pattern": "^[1-9]\\d{9,14}$"
           }
         },
-        "required": [
-          "method"
-        ]
+        "required": ["method"]
       },
       "WhatsappConnectionResponseDto": {
         "type": "object",
@@ -17597,13 +16000,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "created",
-              "connecting",
-              "connected",
-              "disconnected",
-              "banned"
-            ]
+            "enum": ["created", "connecting", "connected", "disconnected", "banned"]
           },
           "qrCode": {
             "type": "string",
@@ -17614,12 +16011,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "instanceId",
-          "status",
-          "qrCode",
-          "pairingCode"
-        ]
+        "required": ["instanceId", "status", "qrCode", "pairingCode"]
       },
       "SendClientWhatsappMessageDto": {
         "type": "object",
@@ -17627,12 +16019,7 @@
           "kind": {
             "default": "CUSTOM",
             "type": "string",
-            "enum": [
-              "WORKOUT_REMINDER",
-              "MAGIC_LINK",
-              "EVALUATION_REMINDER",
-              "CUSTOM"
-            ]
+            "enum": ["WORKOUT_REMINDER", "MAGIC_LINK", "EVALUATION_REMINDER", "CUSTOM"]
           },
           "text": {
             "type": "string",
@@ -17658,13 +16045,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "queued",
-              "sent",
-              "delivered",
-              "read",
-              "failed"
-            ]
+            "enum": ["queued", "sent", "delivered", "read", "failed"]
           },
           "to": {
             "type": "string",
@@ -17677,25 +16058,13 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "WORKOUT_REMINDER",
-              "MAGIC_LINK",
-              "EVALUATION_REMINDER",
-              "CUSTOM"
-            ]
+            "enum": ["WORKOUT_REMINDER", "MAGIC_LINK", "EVALUATION_REMINDER", "CUSTOM"]
           },
           "text": {
             "type": "string"
           }
         },
-        "required": [
-          "messageId",
-          "status",
-          "to",
-          "clientId",
-          "kind",
-          "text"
-        ]
+        "required": ["messageId", "status", "to", "clientId", "kind", "text"]
       }
     }
   }

@@ -48,7 +48,9 @@ function PlanCard({ entry, current }: { entry: PlanEntry; current: boolean }) {
           <dd className="text-base font-semibold text-text">{formatPrice(entry.priceCents)}</dd>
         </div>
         <div className="col-span-2 flex flex-col">
-          <dt className="text-xs font-medium text-text-muted">{t('platformPlans.whatsappLabel')}</dt>
+          <dt className="text-xs font-medium text-text-muted">
+            {t('platformPlans.whatsappLabel')}
+          </dt>
           <dd className="text-sm font-semibold text-text">
             {whatsappIncluded
               ? t('platformPlans.whatsappIncluded')

@@ -171,6 +171,7 @@ describe('auth flows', () => {
     const setup = await request(app.http)
       .post('/v1/auth/mfa/setup')
       .set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ password: session.password })
       .expect(200);
     expect(setup.body.otpauthUrl).toMatch(/^otpauth:\/\/totp\//);
     const secret: string = setup.body.secret;
@@ -213,6 +214,26 @@ describe('auth flows', () => {
       .get('/v1/auth/me')
       .set('Authorization', `Bearer ${login.body.mfaToken}`)
       .expect(401);
+  });
+
+  it('MFA setup with a full session needs the current password', async () => {
+    const session = await registerTrainer(app.http, 'mfa-pwd');
+    // A stolen access token alone cannot set up MFA.
+    await request(app.http)
+      .post('/v1/auth/mfa/setup')
+      .set('Authorization', `Bearer ${session.accessToken}`)
+      .expect(400);
+    const wrong = await request(app.http)
+      .post('/v1/auth/mfa/setup')
+      .set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ password: 'WrongPassword!' })
+      .expect(401);
+    expect(wrong.body.code).toBe('CREDENTIALS_INVALID');
+    await request(app.http)
+      .post('/v1/auth/mfa/setup')
+      .set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ password: session.password })
+      .expect(200);
   });
 
   it('platform admin without MFA gets 403 MFA_REQUIRED and can only run the setup', async () => {

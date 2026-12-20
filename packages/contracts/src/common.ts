@@ -48,6 +48,7 @@ export const ErrorCode = z.enum([
   'MFA_REQUIRED',
   'MFA_INVALID',
   'CREDENTIALS_INVALID',
+  'CURRENT_PASSWORD_REQUIRED',
   /** Additive (wave 1): the user account is locked after 10 wrong passwords (429, `Retry-After`). */
   'ACCOUNT_LOCKED',
   'PIN_INVALID',

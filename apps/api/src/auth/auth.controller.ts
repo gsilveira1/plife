@@ -39,6 +39,7 @@ import {
   ConfirmRegistrationDto,
   LoginDto,
   MfaEnableDto,
+  MfaSetupDto,
   MfaVerifyDto,
   PasswordResetConfirmDto,
   PasswordResetRequestDto,
@@ -149,8 +150,11 @@ export class AuthController {
   @Post('mfa/setup')
   @HttpCode(200)
   @ApiOkResponse({ type: MfaSetupResponseDto })
-  mfaSetup(@Req() request: RequestWithPrincipal): Promise<MfaSetupResponse> {
-    return this.auth.mfaSetup(userOf(request));
+  mfaSetup(
+    @Req() request: RequestWithPrincipal,
+    @Body() body: MfaSetupDto,
+  ): Promise<MfaSetupResponse> {
+    return this.auth.mfaSetup(userOf(request), body.password);
   }
 
   @Authenticated({ allowMfaSetupToken: true })

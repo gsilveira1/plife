@@ -272,6 +272,16 @@
       "post": {
         "operationId": "AuthController_mfaSetup",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaSetupDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -7182,6 +7192,17 @@
           "mfaToken",
           "code"
         ]
+      },
+      "MfaSetupDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "default": {}
       },
       "MfaSetupResponseDto": {
         "type": "object",

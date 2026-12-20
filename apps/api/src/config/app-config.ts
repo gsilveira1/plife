@@ -156,6 +156,8 @@ const EnvSchema = z
      */
     THROTTLE_MEDIA_UPLOAD_LIMIT: z.coerce.number().int().min(1).default(30),
     MFA_ISSUER: z.string().default('PersonalLife'),
+    /** Serves the Swagger UI at `/docs`. Off by default, so a deploy without this variable exposes no API map. */
+    API_DOCS_ENABLED: bool.default(false),
     /** Public base URL of this API. The local media storage builds its signed URLs from it. Default: `http://localhost:<PORT>`. */
     PUBLIC_API_URL: z.url().optional(),
     /**

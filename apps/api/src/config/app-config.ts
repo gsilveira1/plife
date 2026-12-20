@@ -1,4 +1,4 @@
-import { BotCenterWebhookSecret, REPDB_EXERCISES_URL } from '@personallife/contracts';
+import { REPDB_EXERCISES_URL } from '@personallife/contracts';
 import { z } from 'zod';
 
 /**
@@ -156,6 +156,8 @@ const EnvSchema = z
      */
     THROTTLE_MEDIA_UPLOAD_LIMIT: z.coerce.number().int().min(1).default(30),
     MFA_ISSUER: z.string().default('PersonalLife'),
+    /** Serves the Swagger UI at `/docs`. Off by default, so a deploy without this variable exposes no API map. */
+    API_DOCS_ENABLED: bool.default(false),
     /** Public base URL of this API. The local media storage builds its signed URLs from it. Default: `http://localhost:<PORT>`. */
     PUBLIC_API_URL: z.url().optional(),
     /**
@@ -257,16 +259,29 @@ const EnvSchema = z
     JOBS_CRON_MEDIA_PURGE_DELETED: cron.default('0 5 * * *'),
     /** LGPD retention of a soft-deleted client before the anonymization (section 9). Default: 30 days. */
     CLIENT_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).optional(),
-    /** BotCenter WhatsApp hub base URL (for example `http://localhost:13000` in development). */
-    BOTCENTER_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
-    /** BotCenter API key (`bc_live_<prefix>_<secret>`). */
-    BOTCENTER_API_KEY: z.string().min(1).optional(),
-    /** BotCenter HMAC-SHA256 secret (`whsec_...`) returned by `POST /v1/webhooks`. */
-    BOTCENTER_WEBHOOK_SECRET: BotCenterWebhookSecret.optional(),
-    /** BotCenter HMAC-SHA256 signing secret (`whsec_...`) returned by `PUT /v1/bots/:id`. */
-    BOTCENTER_BOT_SIGNING_SECRET: BotCenterWebhookSecret.optional(),
+    /**
+     * Evolution API (WhatsApp numbers of the tenants). Without `EVOLUTION_API_URL`, the connect and the send
+     * routes answer 503 `WHATSAPP_UNAVAILABLE`. Production uses the private network address.
+     */
+    EVOLUTION_API_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /** `AUTHENTICATION_API_KEY` of the Evolution API. It creates and deletes the instances. */
+    EVOLUTION_API_KEY: z.string().min(16).optional(),
+    /** The Evolution API sends this value in the header `X-Webhook-Secret` of each webhook. */
+    EVOLUTION_WEBHOOK_SECRET: z.string().min(32).optional(),
+    /** The webhook address that the Evolution API can reach. Default: `PUBLIC_API_URL` + the route. */
+    EVOLUTION_WEBHOOK_URL: z.url({ protocol: /^https?$/ }).optional(),
   })
   .superRefine((env, ctx) => {
+    if (env.EVOLUTION_API_URL) {
+      for (const name of ['EVOLUTION_API_KEY', 'EVOLUTION_WEBHOOK_SECRET'] as const) {
+        if (!env[name])
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message: `${name} is required when EVOLUTION_API_URL is set`,
+          });
+      }
+    }
     if (env.MAIL_TRANSPORT === 'smtp' && !env.MAIL_SMTP_URL) {
       ctx.addIssue({
         code: 'custom',

@@ -40,7 +40,11 @@ describe('rate limit of the sensitive public routes', () => {
     const session = await registerTrainer(app.http, 'throttle-mfa');
     const auth = { Authorization: `Bearer ${session.accessToken}` };
     for (let i = 0; i < 3; i += 1) {
-      await request(app.http).post('/v1/auth/mfa/setup').set(auth).expect(200);
+      await request(app.http)
+        .post('/v1/auth/mfa/setup')
+        .set(auth)
+        .send({ password: session.password })
+        .expect(200);
     }
     const setupLimited = await request(app.http).post('/v1/auth/mfa/setup').set(auth).expect(429);
     expect(setupLimited.body.code).toBe('RATE_LIMITED');

@@ -1,17 +1,16 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import type { TenantWhatsappStatus } from '@personallife/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TenantWhatsappStatus, WhatsappConnectionDto } from '@personallife/contracts';
 import { HttpError } from '../../services/http.ts';
 import { expectNoA11yViolations } from '../../test/axe.ts';
+import { fakeHttp, makeContainer, renderRoutes, trainerUser } from '../exercises/test-utils.tsx';
 import {
-  fakeHttp,
-  makeContainer,
-  renderRoutes,
-  TENANT_ID,
-  trainerUser,
-} from '../exercises/test-utils.tsx';
-import { WHATSAPP_CONNECT_PATH, WHATSAPP_BOT_PATH, WHATSAPP_STATUS_PATH } from './api.ts';
+  WHATSAPP_CONNECT_PATH,
+  WHATSAPP_CONNECTION_INTERVAL_MS,
+  WHATSAPP_CONNECTION_PATH,
+  WHATSAPP_STATUS_PATH,
+} from './api.ts';
 import { WHATSAPP_SETTINGS_ROUTE, whatsappRoutes } from './routes.tsx';
 
 const DISABLED_STATUS: TenantWhatsappStatus = {
@@ -20,13 +19,10 @@ const DISABLED_STATUS: TenantWhatsappStatus = {
   planIncluded: false,
   override: null,
   priceCents: 4990,
-  botcenterConfigured: true,
+  configured: true,
   instanceId: null,
-  externalRef: `tenant_${TENANT_ID}`,
   instanceStatus: null,
   phoneMasked: null,
-  botPublished: false,
-  rateLimitPerMinute: 20,
 };
 
 const ENABLED_STATUS: TenantWhatsappStatus = {
@@ -35,16 +31,51 @@ const ENABLED_STATUS: TenantWhatsappStatus = {
   planIncluded: true,
   override: null,
   priceCents: 4990,
-  botcenterConfigured: true,
+  configured: true,
   instanceId: '01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7',
-  externalRef: `tenant_${TENANT_ID}`,
   instanceStatus: 'connected',
   phoneMasked: '5511*****4321',
-  botPublished: false,
-  rateLimitPerMinute: 20,
 };
 
+const CONNECT = { name: 'Conectar WhatsApp' };
+const QR = { name: 'QR Code para conexão do WhatsApp' };
+const PHONE_LABEL = 'Telefone com DDI (ex.: 5511987654321)';
+
+function connection(patch: Partial<WhatsappConnectionDto> = {}): WhatsappConnectionDto {
+  return {
+    instanceId: '01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7',
+    status: 'connecting',
+    qrCode: null,
+    pairingCode: null,
+    ...patch,
+  };
+}
+
 const permissions = [...trainerUser.permissions, 'tenant:read' as const, 'tenant:manage' as const];
+
+/** Renders the page of a tenant with the add-on and no number yet. The setters change the next answers. */
+function renderPage(patch: Partial<TenantWhatsappStatus> = {}) {
+  const http = fakeHttp();
+  let status = { ...ENABLED_STATUS, instanceStatus: null, phoneMasked: null, ...patch };
+  let live: WhatsappConnectionDto | Error = connection();
+  http.get.mockImplementation((path: string) => {
+    if (path === WHATSAPP_STATUS_PATH) return Promise.resolve(status);
+    return live instanceof Error ? Promise.reject(live) : Promise.resolve(live);
+  });
+  const container = makeContainer(http, permissions);
+  const { container: el } = renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
+  return {
+    http,
+    container,
+    el,
+    setStatus: (next: Partial<TenantWhatsappStatus>) => {
+      status = { ...status, ...next } as typeof status;
+    },
+    setConnection: (next: WhatsappConnectionDto | Error) => {
+      live = next;
+    },
+  };
+}
 
 describe('WhatsappSettingsPage', () => {
   it('shows the paid-feature upgrade banner and link to /app/account/plans when enabled is false', async () => {
@@ -54,12 +85,12 @@ describe('WhatsappSettingsPage', () => {
     const { container: el } = renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
 
     expect(await screen.findByText('Inativo (recurso pago)')).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'WhatsApp (BotCenter)' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'WhatsApp' })).toBeVisible();
     expect(screen.getByText('START')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Recurso pago para tenants' })).toBeVisible();
     const plansLink = screen.getByRole('link', { name: 'Consultar planos da plataforma' });
     expect(plansLink).toHaveAttribute('href', '/app/account/plans');
-    expect(screen.queryByRole('button', { name: 'Conectar instância do WhatsApp' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Conectar WhatsApp' })).toBeNull();
     expect(http.get).toHaveBeenCalledWith(WHATSAPP_STATUS_PATH, expect.anything());
     await expectNoA11yViolations(el);
   });
@@ -80,245 +111,185 @@ describe('WhatsappSettingsPage', () => {
     expect(screen.getByText('PRO')).toBeVisible();
     expect(screen.getByText('Bloqueado pelo administrador')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Recurso pago para tenants' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Conectar instância do WhatsApp' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Conectar WhatsApp' })).toBeNull();
   });
 
-  it('connects the WhatsApp instance (qrcode & pairing_code) and validates phone input when enabled is true', async () => {
+  it('shows the connected number without the connect form, a toast, or a bot section', async () => {
+    const { http, container, el, setConnection } = renderPage({
+      instanceStatus: 'connected',
+      phoneMasked: '5511*****4321',
+    });
+    setConnection(connection({ status: 'connected' }));
+
+    expect(await screen.findByText('5511*****4321')).toBeVisible();
+    await waitFor(() =>
+      expect(http.get).toHaveBeenCalledWith(WHATSAPP_CONNECTION_PATH, expect.anything()),
+    );
+    expect(screen.getByText('Conectada')).toBeVisible();
+    expect(screen.queryByRole('button', CONNECT)).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText(/assistente/i)).toBeNull();
+    expect(container.uiStore.getState().toasts).toHaveLength(0);
+    await expectNoA11yViolations(el);
+  });
+
+  it('offers the form when the live state shows that a stored connected number is down', async () => {
+    const { setConnection } = renderPage({ instanceStatus: 'connected' });
+    setConnection(connection({ status: 'disconnected' }));
+    expect(await screen.findByRole('button', CONNECT)).toBeEnabled();
+  });
+
+  it('shows the QR code of a pairing in progress after a reload', async () => {
+    const { http, setConnection } = renderPage({ instanceStatus: 'connecting' });
+    setConnection(connection({ qrCode: '2@waiting' }));
+    expect(await screen.findByRole('img', QR)).toBeVisible();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('does not read the live connection without tenant:manage', async () => {
     const http = fakeHttp();
     http.get.mockResolvedValue(ENABLED_STATUS);
-    http.post.mockImplementation((path: string, body?: unknown) => {
-      if (path === WHATSAPP_CONNECT_PATH) {
-        const reqBody = body as { method?: string; phone?: string } | undefined;
-        return Promise.resolve({
-          instanceId: ENABLED_STATUS.instanceId,
-          status: 'connecting',
-          eventsUrl:
-            'http://localhost:13000/v1/instances/01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7/events',
-          pairingCode: reqBody?.method === 'pairing_code' ? '1234-5678' : null,
-        });
-      }
-      return Promise.resolve({});
-    });
+    const container = makeContainer(
+      http,
+      permissions.filter((permission) => permission !== 'tenant:manage'),
+    );
+    renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
+    expect(await screen.findByText('5511*****4321')).toBeVisible();
+    expect(http.get).not.toHaveBeenCalledWith(WHATSAPP_CONNECTION_PATH, expect.anything());
+  });
 
-    const container = makeContainer(http, permissions);
-    const { container: el } = renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
+  it('hides the form and explains why when the environment has no WhatsApp settings', async () => {
+    renderPage({ configured: false });
+    expect(
+      await screen.findByText('A conexão com o WhatsApp ainda não está disponível neste ambiente.'),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', CONNECT)).toBeNull();
+  });
 
-    expect(await screen.findByText('Ativo na sua conta')).toBeVisible();
-    expect(screen.getByText('01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7')).toBeVisible();
-    expect(screen.getByText('5511*****4321')).toBeVisible();
-    await expectNoA11yViolations(el);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar instância do WhatsApp' }));
+  it('shows a translated toast when the connect request fails', async () => {
+    const { http, container } = renderPage();
+    http.post.mockRejectedValue(
+      new HttpError({
+        status: 503,
+        code: 'WHATSAPP_UNAVAILABLE',
+        title: 'Service Unavailable',
+        type: 'about:blank',
+      }),
+    );
+    await userEvent.click(await screen.findByRole('button', CONNECT));
     await waitFor(() =>
-      expect(http.post).toHaveBeenCalledWith(
-        WHATSAPP_CONNECT_PATH,
-        { method: 'qrcode', phone: undefined },
-        expect.anything(),
+      expect(container.uiStore.getState().toasts.at(-1)?.message).toBe(
+        'O serviço de WhatsApp está indisponível no momento.',
       ),
     );
-    expect(
-      await screen.findByText(
-        'http://localhost:13000/v1/instances/01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7/events',
-      ),
-    ).toBeVisible();
+    expect(screen.queryByRole('img')).toBeNull();
+  });
 
-    // Switch to pairing_code and verify phone validation before submitting valid phone
+  it('asks for the phone only for the pairing code, validates it, and shows the code', async () => {
+    const { http, el } = renderPage();
+    http.post.mockResolvedValue(connection({ pairingCode: '1234-5678' }));
+
+    await screen.findByRole('button', CONNECT);
+    expect(screen.queryByLabelText(PHONE_LABEL)).toBeNull();
     await userEvent.selectOptions(screen.getByLabelText('Método de conexão'), 'pairing_code');
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar instância do WhatsApp' }));
+    await userEvent.click(screen.getByRole('button', CONNECT));
     expect(
       await screen.findByText('Informe o telefone com DDI (10 a 15 dígitos, ex.: 5511987654321).'),
     ).toBeVisible();
+    expect(http.post).not.toHaveBeenCalled();
 
-    await userEvent.type(
-      screen.getByLabelText('Telefone com DDI (ex.: 5511987654321)'),
-      '5511987654321',
+    await userEvent.type(screen.getByLabelText(PHONE_LABEL), '5511987654321');
+    await userEvent.click(screen.getByRole('button', CONNECT));
+    expect(await screen.findByText('1234-5678')).toBeVisible();
+    expect(http.post).toHaveBeenCalledWith(
+      WHATSAPP_CONNECT_PATH,
+      { method: 'pairing_code', phone: '5511987654321' },
+      expect.anything(),
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar instância do WhatsApp' }));
-    await waitFor(() =>
+    expect(screen.getByRole('status')).toHaveTextContent('Conectar com número de telefone');
+    await expectNoA11yViolations(el);
+  });
+
+  describe('polling of the connection', () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+
+    const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(WHATSAPP_CONNECTION_INTERVAL_MS));
+    const polls = (http: ReturnType<typeof fakeHttp>) =>
+      http.get.mock.calls.filter(([path]) => path === WHATSAPP_CONNECTION_PATH).length;
+    const qrPath = () => screen.getByRole('img', QR).querySelector('path')?.getAttribute('d');
+
+    it('refreshes the QR code, then shows the connected state, one toast, and stops', async () => {
+      const { http, container, setStatus, setConnection } = renderPage();
+      // The fake clock also removes the toasts, so the test collects each toast that appears.
+      const toastIds = new Set<string | number>();
+      container.uiStore.subscribe(({ toasts }) => toasts.forEach((x) => toastIds.add(x.id)));
+      http.post.mockResolvedValue(connection({ qrCode: '2@first' }));
+      setConnection(connection({ qrCode: '2@second' }));
+
+      await user().click(await screen.findByRole('button', CONNECT));
       expect(http.post).toHaveBeenCalledWith(
         WHATSAPP_CONNECT_PATH,
-        { method: 'pairing_code', phone: '5511987654321' },
+        { method: 'qrcode' },
         expect.anything(),
-      ),
-    );
-    expect(await screen.findByText('1234-5678')).toBeVisible();
-  });
+      );
+      await screen.findByRole('img', QR);
+      const first = qrPath();
+      await tick();
+      await waitFor(() => expect(qrPath()).not.toBe(first));
 
-  it('surfaces translated error toasts for 409 WHATSAPP_INSTANCE_NOT_READY and 503 WHATSAPP_UNAVAILABLE', async () => {
-    const http = fakeHttp();
-    http.get.mockResolvedValue(ENABLED_STATUS);
-    http.post.mockImplementation((path: string) => {
-      if (path === WHATSAPP_CONNECT_PATH) {
-        return Promise.reject(
-          new HttpError({
-            status: 503,
-            code: 'WHATSAPP_UNAVAILABLE',
-            title: 'Service Unavailable',
-            type: 'https://api.personallife.app/errors/WHATSAPP_UNAVAILABLE',
-          }),
-        );
-      }
-      return Promise.resolve({});
-    });
-    http.put.mockRejectedValue(
-      new HttpError({
-        status: 409,
-        code: 'WHATSAPP_INSTANCE_NOT_READY',
-        title: 'Conflict',
-        type: 'https://api.personallife.app/errors/WHATSAPP_INSTANCE_NOT_READY',
-      }),
-    );
-
-    const container = makeContainer(http, permissions);
-    renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
-
-    expect(await screen.findByText('Ativo na sua conta')).toBeVisible();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar instância do WhatsApp' }));
-    await waitFor(() =>
-      expect(container.uiStore.getState().toasts.at(-1)?.message).toBe(
-        'O serviço de WhatsApp (BotCenter) está indisponível no momento.',
-      ),
-    );
-
-    await userEvent.click(screen.getByRole('switch', { name: 'Assistente conversacional ativo' }));
-    await waitFor(() =>
-      expect(container.uiStore.getState().toasts.at(-1)?.message).toBe(
-        'Conecte sua instância do WhatsApp antes de realizar esta ação.',
-      ),
-    );
-    expect(screen.getByRole('switch', { name: 'Assistente conversacional ativo' })).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
-  });
-
-  describe('bot toggle', () => {
-    const SWITCH = { name: 'Assistente conversacional ativo' };
-
-    it('reflects botPublished and activates the bot with PUT /v1/whatsapp/bot { enabled: true }', async () => {
-      const http = fakeHttp();
-      http.get.mockResolvedValue(ENABLED_STATUS);
-      http.put.mockResolvedValue({
-        botId: `personallife-assistant-${TENANT_ID}`,
-        instanceId: ENABLED_STATUS.instanceId,
-        enabled: true,
-      });
-      const container = makeContainer(http, permissions);
-      const { container: el } = renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
-
-      const toggle = await screen.findByRole('switch', SWITCH);
-      expect(toggle).toHaveAttribute('aria-checked', 'false');
-      expect(toggle).toBeEnabled();
-      expect(screen.queryByRole('button', { name: /Publicar assistente/ })).toBeNull();
-      await expectNoA11yViolations(el);
-
-      http.get.mockResolvedValue({ ...ENABLED_STATUS, botPublished: true });
-      await userEvent.click(toggle);
+      setStatus({ instanceStatus: 'connected', phoneMasked: '5511*****4321' });
+      setConnection(connection({ status: 'connected' }));
+      await tick();
       await waitFor(() =>
-        expect(http.put).toHaveBeenCalledWith(
-          WHATSAPP_BOT_PATH,
-          { enabled: true },
-          expect.anything(),
-        ),
+        expect(screen.getByRole('status')).toHaveTextContent('WhatsApp conectado com sucesso!'),
       );
+      expect(await screen.findByText('5511*****4321')).toBeVisible();
+      expect(screen.queryByRole('img', QR)).toBeNull();
+      expect(screen.queryByRole('button', CONNECT)).toBeNull();
+
+      const count = polls(http);
+      await tick();
+      await tick();
+      expect(polls(http)).toBe(count);
+      expect(toastIds.size).toBe(1);
+    });
+
+    it.each([
+      ['banned', 'O número pode estar bloqueado'],
+      ['disconnected', 'A sessão de conexão expirou'],
+    ] as const)('stops on %s, explains it, and offers the form again', async (status, text) => {
+      const { http, setConnection } = renderPage();
+      http.post.mockResolvedValue(connection({ qrCode: '2@first' }));
+      setConnection(connection({ status }));
+
+      await user().click(await screen.findByRole('button', CONNECT));
+      await tick();
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(text));
+      expect(screen.queryByRole('img', QR)).toBeNull();
+      expect(screen.getByRole('button', CONNECT)).toBeEnabled();
+      const count = polls(http);
+      await tick();
+      expect(polls(http)).toBe(count);
+    });
+
+    it('stops on an error and continues after a retry', async () => {
+      const { http, setConnection } = renderPage();
+      http.post.mockResolvedValue(connection({ qrCode: '2@first' }));
+      setConnection(new Error('offline'));
+
+      await user().click(await screen.findByRole('button', CONNECT));
+      await tick();
+      expect(await screen.findByText('Não foi possível ler o estado da conexão.')).toBeVisible();
+      const count = polls(http);
+      await tick();
+      expect(polls(http)).toBe(count);
+
+      setConnection(connection({ status: 'connected' }));
+      await user().click(screen.getByRole('button', { name: 'Tentar novamente' }));
       await waitFor(() =>
-        expect(screen.getByRole('switch', SWITCH)).toHaveAttribute('aria-checked', 'true'),
-      );
-      expect(container.uiStore.getState().toasts.at(-1)?.message).toBe(
-        'Assistente ativado no BotCenter!',
-      );
-      expect(http.post).not.toHaveBeenCalled();
-    });
-
-    it('deactivates an active bot with { enabled: false }', async () => {
-      const http = fakeHttp();
-      http.get.mockResolvedValue({ ...ENABLED_STATUS, botPublished: true });
-      http.put.mockResolvedValue({
-        botId: `personallife-assistant-${TENANT_ID}`,
-        instanceId: ENABLED_STATUS.instanceId,
-        enabled: false,
-      });
-      const container = makeContainer(http, permissions);
-      renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
-
-      const toggle = await screen.findByRole('switch', SWITCH);
-      expect(toggle).toHaveAttribute('aria-checked', 'true');
-      http.get.mockResolvedValue({ ...ENABLED_STATUS, botPublished: false });
-      await userEvent.click(toggle);
-      await waitFor(() =>
-        expect(http.put).toHaveBeenCalledWith(
-          WHATSAPP_BOT_PATH,
-          { enabled: false },
-          expect.anything(),
-        ),
-      );
-      await waitFor(() =>
-        expect(container.uiStore.getState().toasts.at(-1)?.message).toBe(
-          'Assistente desativado no BotCenter.',
-        ),
-      );
-    });
-
-    it('is disabled and busy while the request is in flight', async () => {
-      const http = fakeHttp();
-      http.get.mockResolvedValue(ENABLED_STATUS);
-      let resolve!: (value: unknown) => void;
-      http.put.mockReturnValue(new Promise((r) => (resolve = r)));
-      const container = makeContainer(http, permissions);
-      renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
-
-      await userEvent.click(await screen.findByRole('switch', SWITCH));
-      await waitFor(() => expect(screen.getByRole('switch', SWITCH)).toBeDisabled());
-      expect(screen.getByRole('switch', SWITCH)).toHaveAttribute('aria-busy', 'true');
-      resolve({ botId: 'b', instanceId: ENABLED_STATUS.instanceId, enabled: true });
-      await waitFor(() => expect(screen.getByRole('switch', SWITCH)).toBeEnabled());
-    });
-
-    it('is disabled and explains why when there is no instance yet', async () => {
-      const http = fakeHttp();
-      http.get.mockResolvedValue({ ...ENABLED_STATUS, instanceId: null, instanceStatus: null });
-      const container = makeContainer(http, permissions);
-      const { container: el } = renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
-
-      const toggle = await screen.findByRole('switch', SWITCH);
-      expect(toggle).toBeDisabled();
-      expect(toggle).toHaveAccessibleDescription(
-        'Conecte sua instância do WhatsApp antes de ativar o assistente.',
-      );
-      await expectNoA11yViolations(el);
-    });
-
-    it('is not rendered when the add-on is disabled', async () => {
-      const http = fakeHttp();
-      http.get.mockResolvedValue(DISABLED_STATUS);
-      const container = makeContainer(http, permissions);
-      renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
-
-      expect(await screen.findByText('Inativo (recurso pago)')).toBeVisible();
-      expect(screen.queryByRole('switch')).toBeNull();
-    });
-
-    it('shows a translated error toast when the API refuses the toggle', async () => {
-      const http = fakeHttp();
-      http.get.mockResolvedValue(ENABLED_STATUS);
-      http.put.mockRejectedValue(
-        new HttpError({
-          status: 403,
-          code: 'WHATSAPP_FEATURE_DISABLED',
-          title: 'Forbidden',
-          type: 'about:blank',
-        }),
-      );
-      const container = makeContainer(http, permissions);
-      renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
-
-      await userEvent.click(await screen.findByRole('switch', SWITCH));
-      await waitFor(() =>
-        expect(container.uiStore.getState().toasts.at(-1)).toMatchObject({
-          kind: 'error',
-          message: expect.stringContaining('recurso pago de WhatsApp (BotCenter) não está ativo'),
-        }),
+        expect(screen.getByRole('status')).toHaveTextContent('WhatsApp conectado com sucesso!'),
       );
     });
   });
@@ -332,92 +303,5 @@ describe('WhatsappSettingsPage', () => {
     expect(container.uiStore.getState().toasts[0]?.message).toBe(
       'Sua conta não tem acesso a esta área.',
     );
-  });
-
-  it('streams connect events via SSE and renders the live WhatsApp QR Code image, pairing code, and connected state', async () => {
-    class FakeEventSource {
-      static instances: FakeEventSource[] = [];
-      listeners: Record<string, ((event: MessageEvent<string>) => void)[]> = {};
-      url: string;
-      closed = false;
-
-      constructor(url: string) {
-        this.url = url;
-        FakeEventSource.instances.push(this);
-      }
-
-      addEventListener(type: string, listener: (event: MessageEvent<string>) => void) {
-        if (!this.listeners[type]) this.listeners[type] = [];
-        this.listeners[type]!.push(listener);
-      }
-
-      emit(type: string, data: unknown) {
-        const raw = typeof data === 'string' ? data : JSON.stringify(data);
-        const event = { data: raw } as MessageEvent<string>;
-        this.listeners[type]?.forEach((l) => l(event));
-      }
-
-      close() {
-        this.closed = true;
-      }
-    }
-
-    const originalEventSource = globalThis.EventSource;
-    globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
-
-    try {
-      const http = fakeHttp();
-      http.get.mockResolvedValue(ENABLED_STATUS);
-      http.post.mockResolvedValue({
-        instanceId: ENABLED_STATUS.instanceId,
-        status: 'connecting',
-        eventsUrl:
-          'http://localhost:13000/v1/instances/01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7/events',
-        pairingCode: null,
-      });
-
-      const container = makeContainer(http, permissions);
-      renderRoutes(container, whatsappRoutes, WHATSAPP_SETTINGS_ROUTE);
-
-      expect(await screen.findByText('Ativo na sua conta')).toBeVisible();
-
-      await userEvent.click(screen.getByRole('button', { name: 'Conectar instância do WhatsApp' }));
-
-      // Wait for SSE connection to be created
-      await waitFor(() => expect(FakeEventSource.instances.length).toBe(1));
-      const sse = FakeEventSource.instances[0]!;
-      expect(sse.url).toBe(
-        'http://localhost:13000/v1/instances/01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7/events',
-      );
-
-      // Emit QR Code event
-      sse.emit('qrcode', {
-        type: 'qrcode',
-        png_base64:
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-        code: '2@raw-whatsapp-qr-code',
-      });
-
-      // Assert QR Code image is rendered and visible
-      const qrImg = await screen.findByTestId('whatsapp-qrcode-img');
-      expect(qrImg).toBeVisible();
-      expect(qrImg).toHaveAttribute(
-        'src',
-        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-      );
-
-      // Emit connected status event
-      sse.emit('status', {
-        type: 'status',
-        status: 'connected',
-      });
-
-      expect(
-        (await screen.findAllByText('WhatsApp conectado com sucesso!')).length,
-      ).toBeGreaterThanOrEqual(1);
-      expect(sse.closed).toBe(true);
-    } finally {
-      globalThis.EventSource = originalEventSource;
-    }
   });
 });

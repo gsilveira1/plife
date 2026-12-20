@@ -49,6 +49,7 @@ describe('auth hardening (review findings S4 and S8)', () => {
     const setup = await request(app.http)
       .post('/v1/auth/mfa/setup')
       .set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ password: session.password })
       .expect(200);
     const secret: string = setup.body.secret;
     await request(app.http)
@@ -182,6 +183,7 @@ describe('auth hardening (review findings S4 and S8)', () => {
     const setup = await request(app.http)
       .post('/v1/auth/mfa/setup')
       .set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ password: session.password })
       .expect(200);
     const code = await codeNow(setup.body.secret);
     await request(app.http)
@@ -203,6 +205,7 @@ describe('auth hardening (review findings S4 and S8)', () => {
     const setup = await request(app.http)
       .post('/v1/auth/mfa/setup')
       .set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ password: session.password })
       .expect(200);
     for (let i = 0; i < 4; i += 1) {
       await request(app.http)

@@ -5,7 +5,7 @@ import { PinInput } from '../../../components/PinInput.tsx';
 import { t, tError } from '../../../i18n/index.ts';
 import type { Container } from '../../../services/container.ts';
 import { isHttpError } from '../../../services/http.ts';
-import { SendViaBotCenter } from '../../whatsapp/SendViaBotCenter.tsx';
+import { SendViaWhatsapp } from '../../whatsapp/SendViaWhatsapp.tsx';
 import { formatDateTime } from '../labels.ts';
 import { useCreateLink, useSetPin } from '../queries.ts';
 import { useFormSubmit } from '../useFormSubmit.ts';
@@ -173,12 +173,12 @@ export function LinkPinTab({ container, client, now = () => Date.now() }: LinkPi
         </form>
       </section>
 
-      <SendViaBotCenter
+      <SendViaWhatsapp
         container={container}
         clientId={client.id}
         url={url ?? undefined}
-        heading={t('clients.link.botcenterTitle')}
-        description={t('clients.link.botcenterSubtitle')}
+        heading={t('clients.link.whatsappTitle')}
+        description={t('clients.link.whatsappSubtitle')}
       />
     </div>
   );

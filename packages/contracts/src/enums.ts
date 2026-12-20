@@ -13,7 +13,7 @@ export type ClientStatus = z.infer<typeof ClientStatus>;
 
 /**
  * Payment standing of a client (set by the tenant). `OVERDUE` clients (inadimplentes) never receive
- * WhatsApp messages (tenant sends or BotCenter bot). Keep identical to the Prisma enum.
+ * WhatsApp messages from the tenant. Keep identical to the Prisma enum.
  */
 export const ClientPaymentStatus = z.enum(['CURRENT', 'OVERDUE']);
 export type ClientPaymentStatus = z.infer<typeof ClientPaymentStatus>;
@@ -236,7 +236,7 @@ export const DEFAULT_PLAN_PRICES: Record<Plan, number | null> = {
 };
 
 /**
- * Default WhatsApp (BotCenter) inclusion per platform plan.
+ * Default WhatsApp inclusion per platform plan.
  * Platform admins can change this at runtime (`whatsappByPlan`) or override per tenant.
  */
 export const DEFAULT_WHATSAPP_BY_PLAN: Record<Plan, boolean> = {

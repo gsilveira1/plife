@@ -15,7 +15,7 @@ export const clients = {
     paymentStatus_CURRENT: 'Em dia',
     paymentStatus_OVERDUE: 'Inadimplente',
     paymentStatusOverdueHint:
-      'Cliente com pagamento pendente. Envios de WhatsApp e interações com o assistente ficam bloqueados.',
+      'Cliente com pagamento pendente. Envios de WhatsApp ficam bloqueados.',
     modalityPRESENCIAL: 'Presencial',
     modalityCONSULTORIA: 'Consultoria',
     modalityHIBRIDO: 'Híbrido',
@@ -51,8 +51,7 @@ export const clients = {
       sexUnset: 'Não informado',
       goal: 'Objetivo',
       paymentStatus: 'Situação financeira',
-      paymentStatusHint:
-        'Clientes inadimplentes ficam com envios de WhatsApp e interações do assistente bloqueados.',
+      paymentStatusHint: 'Clientes inadimplentes ficam com envios de WhatsApp bloqueados.',
       modality: 'Modalidade',
       modalityHint: 'Como você acompanha os treinos deste cliente.',
       pin: 'PIN inicial (6 dígitos)',
@@ -156,21 +155,9 @@ export const clients = {
       pinSaving: 'Salvando…',
       pinSaved: 'PIN salvo. Informe o novo PIN ao cliente por outro canal.',
       pinHint: 'Redefinir o PIN encerra as sessões abertas do cliente e zera o bloqueio.',
-      botcenterTitle: 'WhatsApp Oficial (BotCenter)',
-      botcenterSubtitle:
-        'Envie mensagens ativas diretamente pela instância conectada da sua conta (recurso pago).',
-      botcenterKindLabel: 'Tipo de mensagem',
-      botcenterKindWORKOUT_REMINDER: 'Lembrete de treino',
-      botcenterKindMAGIC_LINK: 'Link de acesso ao portal',
-      botcenterKindEVALUATION_REMINDER: 'Lembrete de avaliação',
-      botcenterKindCUSTOM: 'Mensagem personalizada',
-      botcenterTextLabel: 'Texto da mensagem (opcional para modelos)',
-      botcenterTextPlaceholder:
-        'Digite a mensagem ou deixe em branco para usar o modelo automático',
-      botcenterTextRequired: 'Digite o texto da mensagem personalizada.',
-      botcenterSendAction: 'Enviar pelo BotCenter',
-      botcenterSending: 'Enviando…',
-      botcenterSent: 'Mensagem enviada pelo WhatsApp (BotCenter)!',
+      whatsappTitle: 'Mensagem pelo WhatsApp',
+      whatsappSubtitle:
+        'Envie mensagens pelo número de WhatsApp conectado à sua conta (recurso pago).',
     },
     lgpd: {
       title: 'Direitos do titular (LGPD)',

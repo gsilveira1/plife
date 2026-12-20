@@ -258,6 +258,16 @@
       "post": {
         "operationId": "AuthController_mfaSetup",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaSetupDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -1421,6 +1431,173 @@
         ],
         "summary": "Issues a pre-signed PUT URL for one file. The browser uploads directly to the object storage.",
         "tags": ["media"]
+      }
+    },
+    "/v1/notices/count": {
+      "get": {
+        "operationId": "NoticesController_count",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeCountDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The number of notices of the caller that are not read and not resolved.",
+        "tags": ["notices"]
+      }
+    },
+    "/v1/notices": {
+      "get": {
+        "operationId": "NoticesController_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "tab",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "unread",
+              "type": "string",
+              "enum": ["unread", "all"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticePageDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lists the notices of the caller, newest event first (cursor pagination). `tab=unread` (default) excludes the read and the resolved notices.",
+        "tags": ["notices"]
+      }
+    },
+    "/v1/notices/read-all": {
+      "post": {
+        "operationId": "NoticesController_markAllRead",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Marks all the notices of the caller as read.",
+        "tags": ["notices"]
+      }
+    },
+    "/v1/notices/{id}/read": {
+      "post": {
+        "operationId": "NoticesController_markRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Marks one notice of the caller as read. 404 when the caller has no notice with this id.",
+        "tags": ["notices"]
       }
     },
     "/v1/admin/stats": {
@@ -5944,421 +6121,6 @@
         "tags": ["service-plans"]
       }
     },
-    "/v1/notices/count": {
-      "get": {
-        "operationId": "NoticesController_count",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NoticeCountDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (RFC 9457 Problem Details)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "The number of notices of the caller that are not read and not resolved.",
-        "tags": ["notices"]
-      }
-    },
-    "/v1/notices": {
-      "get": {
-        "operationId": "NoticesController_list",
-        "parameters": [
-          {
-            "name": "cursor",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minLength": 1,
-              "maxLength": 512,
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "integer"
-            }
-          },
-          {
-            "name": "tab",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": "unread",
-              "type": "string",
-              "enum": ["unread", "all"]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NoticePageDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (RFC 9457 Problem Details)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Lists the notices of the caller, newest event first (cursor pagination). `tab=unread` (default) excludes the read and the resolved notices.",
-        "tags": ["notices"]
-      }
-    },
-    "/v1/notices/read-all": {
-      "post": {
-        "operationId": "NoticesController_markAllRead",
-        "parameters": [],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "default": {
-            "description": "Error (RFC 9457 Problem Details)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Marks all the notices of the caller as read.",
-        "tags": ["notices"]
-      }
-    },
-    "/v1/notices/{id}/read": {
-      "post": {
-        "operationId": "NoticesController_markRead",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "default": {
-            "description": "Error (RFC 9457 Problem Details)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Marks one notice of the caller as read. 404 when the caller has no notice with this id.",
-        "tags": ["notices"]
-      }
-    },
-    "/webhooks/botcenter": {
-      "post": {
-        "description": "Verifies the HMAC-SHA256 signature (`Webhook-Signature`, `Webhook-Timestamp`, `Webhook-Id`) with `BOTCENTER_WEBHOOK_SECRET` and processes `message.received`, `message.status`, `conversation.transitioned`, and `instance.status` events idempotently.",
-        "operationId": "BotCenterWebhooksController_receiveEvent[0]",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BotCenterWebhookEventDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BotCenterWebhookAckDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Receive BotCenter asynchronous webhook events",
-        "tags": ["webhooks"]
-      }
-    },
-    "/v1/webhooks/botcenter": {
-      "post": {
-        "description": "Verifies the HMAC-SHA256 signature (`Webhook-Signature`, `Webhook-Timestamp`, `Webhook-Id`) with `BOTCENTER_WEBHOOK_SECRET` and processes `message.received`, `message.status`, `conversation.transitioned`, and `instance.status` events idempotently.",
-        "operationId": "BotCenterWebhooksController_receiveEvent[1]",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BotCenterWebhookEventDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BotCenterWebhookAckDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Receive BotCenter asynchronous webhook events",
-        "tags": ["webhooks"]
-      }
-    },
-    "/webhooks/botcenter/workout-request": {
-      "post": {
-        "description": "Verifies the HMAC-SHA256 signature with `BOTCENTER_BOT_SIGNING_SECRET` and records a student workout request.",
-        "operationId": "BotCenterWebhooksController_receiveWorkoutRequest[0]",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BotCenterBotCallbackDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BotCenterBotCallbackAckDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Receive BotCenter workout-request callback from the WhatsApp bot",
-        "tags": ["webhooks"]
-      }
-    },
-    "/v1/webhooks/botcenter/workout-request": {
-      "post": {
-        "description": "Verifies the HMAC-SHA256 signature with `BOTCENTER_BOT_SIGNING_SECRET` and records a student workout request.",
-        "operationId": "BotCenterWebhooksController_receiveWorkoutRequest[1]",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BotCenterBotCallbackDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BotCenterBotCallbackAckDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Receive BotCenter workout-request callback from the WhatsApp bot",
-        "tags": ["webhooks"]
-      }
-    },
-    "/webhooks/botcenter/schedule-evaluation": {
-      "post": {
-        "description": "Verifies the HMAC-SHA256 signature with `BOTCENTER_BOT_SIGNING_SECRET` and records a student evaluation request.",
-        "operationId": "BotCenterWebhooksController_receiveScheduleEvaluation[0]",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BotCenterBotCallbackDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BotCenterBotCallbackAckDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Receive BotCenter schedule-evaluation callback from the WhatsApp bot",
-        "tags": ["webhooks"]
-      }
-    },
-    "/v1/webhooks/botcenter/schedule-evaluation": {
-      "post": {
-        "description": "Verifies the HMAC-SHA256 signature with `BOTCENTER_BOT_SIGNING_SECRET` and records a student evaluation request.",
-        "operationId": "BotCenterWebhooksController_receiveScheduleEvaluation[1]",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BotCenterBotCallbackDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BotCenterBotCallbackAckDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Receive BotCenter schedule-evaluation callback from the WhatsApp bot",
-        "tags": ["webhooks"]
-      }
-    },
-    "/webhooks/botcenter/eligibility": {
-      "post": {
-        "description": "Verifies the HMAC-SHA256 signature with `BOTCENTER_BOT_SIGNING_SECRET` and checks whether the contact belongs to an active, non-overdue client of the tenant.",
-        "operationId": "BotCenterWebhooksController_receiveEligibility[0]",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BotCenterEligibilityDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BotCenterEligibilityResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Evaluate BotCenter contact eligibility for the bot state machine",
-        "tags": ["webhooks"]
-      }
-    },
-    "/v1/webhooks/botcenter/eligibility": {
-      "post": {
-        "description": "Verifies the HMAC-SHA256 signature with `BOTCENTER_BOT_SIGNING_SECRET` and checks whether the contact belongs to an active, non-overdue client of the tenant.",
-        "operationId": "BotCenterWebhooksController_receiveEligibility[1]",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BotCenterEligibilityDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BotCenterEligibilityResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Evaluate BotCenter contact eligibility for the bot state machine",
-        "tags": ["webhooks"]
-      }
-    },
     "/v1/admin/whatsapp/config": {
       "get": {
         "operationId": "AdminWhatsappController_getConfig",
@@ -6390,7 +6152,7 @@
             "bearer": []
           }
         ],
-        "summary": "Reads platform-level WhatsApp BotCenter plan inclusion and add-on price.",
+        "summary": "Reads platform-level WhatsApp plan inclusion and add-on price.",
         "tags": ["admin"]
       },
       "put": {
@@ -6433,7 +6195,7 @@
             "bearer": []
           }
         ],
-        "summary": "Updates platform-level WhatsApp BotCenter plan inclusion and add-on price. Audit `admin.whatsapp.config.change`.",
+        "summary": "Updates platform-level WhatsApp plan inclusion and add-on price. Audit `admin.whatsapp.config.change`.",
         "tags": ["admin"]
       }
     },
@@ -6477,7 +6239,7 @@
             "bearer": []
           }
         ],
-        "summary": "Reads a tenant WhatsApp BotCenter entitlement override and instance status.",
+        "summary": "Reads a tenant WhatsApp entitlement override and instance status.",
         "tags": ["admin"]
       },
       "put": {
@@ -6529,13 +6291,13 @@
             "bearer": []
           }
         ],
-        "summary": "Updates a tenant WhatsApp BotCenter entitlement override (`enabled: true | false | null`). Audit `admin.tenant.whatsapp`.",
+        "summary": "Updates a tenant WhatsApp entitlement override (`enabled: true | false | null`). Audit `admin.tenant.whatsapp`.",
         "tags": ["admin"]
       }
     },
     "/v1/whatsapp/status": {
       "get": {
-        "operationId": "BotCenterWhatsappController_getStatus",
+        "operationId": "WhatsappController_getStatus",
         "parameters": [],
         "responses": {
           "200": {
@@ -6564,13 +6326,13 @@
             "bearer": []
           }
         ],
-        "summary": "Reads the current tenant WhatsApp BotCenter entitlement, instance status, and rate limit.",
+        "summary": "Reads the WhatsApp entitlement and the number of the current tenant.",
         "tags": ["whatsapp"]
       }
     },
     "/v1/whatsapp/instance/connect": {
       "post": {
-        "operationId": "BotCenterWhatsappController_connectInstance",
+        "operationId": "WhatsappController_connectInstance",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -6588,7 +6350,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConnectWhatsappInstanceResponseDto"
+                  "$ref": "#/components/schemas/WhatsappConnectionResponseDto"
                 }
               }
             }
@@ -6609,13 +6371,13 @@
             "bearer": []
           }
         ],
-        "summary": "Provisions and initiates QR code or pairing code connection for the tenant WhatsApp instance in BotCenter.",
+        "summary": "Starts the pairing of the WhatsApp number of the tenant (QR code or pairing code).",
         "tags": ["whatsapp"]
       }
     },
-    "/v1/whatsapp/bot/publish": {
-      "post": {
-        "operationId": "BotCenterWhatsappController_publishBot",
+    "/v1/whatsapp/instance/connection": {
+      "get": {
+        "operationId": "WhatsappController_getConnection",
         "parameters": [],
         "responses": {
           "200": {
@@ -6623,7 +6385,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublishWhatsappBotResponseDto"
+                  "$ref": "#/components/schemas/WhatsappConnectionResponseDto"
                 }
               }
             }
@@ -6644,58 +6406,13 @@
             "bearer": []
           }
         ],
-        "summary": "Publishes the PersonalLife conversational state machine (`personallife-assistant`) to BotCenter for the tenant instance.",
-        "tags": ["whatsapp"]
-      }
-    },
-    "/v1/whatsapp/bot": {
-      "put": {
-        "operationId": "BotCenterWhatsappController_setBot",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetWhatsappBotDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SetWhatsappBotResponseDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (RFC 9457 Problem Details)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Activates or deactivates the PersonalLife conversational state machine for this tenant in BotCenter.",
+        "summary": "Reads the live connection of the number, with the current QR code or pairing code.",
         "tags": ["whatsapp"]
       }
     },
     "/v1/clients/{id}/whatsapp/messages": {
       "post": {
-        "operationId": "BotCenterWhatsappController_sendClientMessage",
+        "operationId": "WhatsappController_sendClientMessage",
         "parameters": [
           {
             "name": "id",
@@ -6743,7 +6460,7 @@
             "bearer": []
           }
         ],
-        "summary": "Sends a WhatsApp message (workout reminder, magic link, evaluation reminder, or custom text) to a client via BotCenter.",
+        "summary": "Sends a WhatsApp message (workout reminder, magic link, evaluation reminder, or custom text) to a client from the number of the tenant.",
         "tags": ["whatsapp"]
       }
     }
@@ -7093,6 +6810,17 @@
           }
         },
         "required": ["mfaToken", "code"]
+      },
+      "MfaSetupDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "default": {}
       },
       "MfaSetupResponseDto": {
         "type": "object",
@@ -7476,9 +7204,12 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "urgentNoticeEmail": {
+            "type": "boolean"
           }
         },
-        "required": ["id", "email", "name", "mfaEnabled", "createdAt"]
+        "required": ["id", "email", "name", "mfaEnabled", "createdAt", "urgentNoticeEmail"]
       },
       "UpdateProfileDto": {
         "type": "object",
@@ -7487,6 +7218,9 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 120
+          },
+          "urgentNoticeEmail": {
+            "type": "boolean"
           }
         },
         "required": ["name"]
@@ -8190,6 +7924,124 @@
           }
         },
         "required": ["key", "uploadUrl", "headers", "expiresAt"]
+      },
+      "NoticeCountDto": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["unread"]
+      },
+      "NoticePageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "ANAMNESIS_SUBMITTED",
+                    "MEDICAL_CLEARANCE",
+                    "ANAMNESIS_EXPIRED",
+                    "MESSAGE_FAILED",
+                    "CLIENT_REPLIED",
+                    "CLIENT_OPTED_OUT",
+                    "OWN_NUMBER_DOWN",
+                    "QUOTA_80",
+                    "QUOTA_100"
+                  ]
+                },
+                "subjectKey": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "nullable": true
+                },
+                "anamnesisId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "nullable": true
+                },
+                "senderId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "nullable": true
+                },
+                "clientName": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "occurrences": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "readAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "nullable": true
+                },
+                "resolvedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "urgent": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "subjectKey",
+                "clientId",
+                "anamnesisId",
+                "senderId",
+                "clientName",
+                "occurrences",
+                "readAt",
+                "resolvedAt",
+                "createdAt",
+                "updatedAt",
+                "urgent"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["items", "nextCursor"]
       },
       "PlatformStatsDto": {
         "type": "object",
@@ -15939,313 +15791,6 @@
         },
         "required": ["planId"]
       },
-      "NoticeCountDto": {
-        "type": "object",
-        "properties": {
-          "unread": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": ["unread"]
-      },
-      "NoticePageDto": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "ANAMNESIS_SUBMITTED",
-                    "MEDICAL_CLEARANCE",
-                    "ANAMNESIS_EXPIRED",
-                    "MESSAGE_FAILED",
-                    "CLIENT_REPLIED",
-                    "CLIENT_OPTED_OUT",
-                    "OWN_NUMBER_DOWN",
-                    "QUOTA_80",
-                    "QUOTA_100"
-                  ]
-                },
-                "subjectKey": {
-                  "type": "string"
-                },
-                "clientId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                  "nullable": true
-                },
-                "anamnesisId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                  "nullable": true
-                },
-                "senderId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                  "nullable": true
-                },
-                "clientName": {
-                  "type": "string",
-                  "nullable": true
-                },
-                "occurrences": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 9007199254740991
-                },
-                "readAt": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
-                  "nullable": true
-                },
-                "resolvedAt": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
-                  "nullable": true
-                },
-                "createdAt": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                },
-                "updatedAt": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                },
-                "urgent": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "id",
-                "type",
-                "subjectKey",
-                "clientId",
-                "anamnesisId",
-                "senderId",
-                "clientName",
-                "occurrences",
-                "readAt",
-                "resolvedAt",
-                "createdAt",
-                "updatedAt",
-                "urgent"
-              ]
-            }
-          },
-          "nextCursor": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": ["items", "nextCursor"]
-      },
-      "BotCenterWebhookEventDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "message.received",
-              "message.status",
-              "conversation.transitioned",
-              "instance.status"
-            ]
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-          },
-          "data": {
-            "type": "object",
-            "additionalProperties": {}
-          }
-        },
-        "required": ["id", "type", "created_at", "data"]
-      },
-      "BotCenterWebhookAckDto": {
-        "type": "object",
-        "properties": {
-          "received": {
-            "type": "boolean",
-            "enum": [true]
-          },
-          "eventId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "message.received",
-              "message.status",
-              "conversation.transitioned",
-              "instance.status"
-            ]
-          },
-          "deduplicated": {
-            "type": "boolean"
-          },
-          "handoff": {
-            "type": "boolean"
-          }
-        },
-        "required": ["received", "eventId", "type", "deduplicated"]
-      },
-      "BotCenterBotCallbackDto": {
-        "type": "object",
-        "properties": {
-          "conversation_id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "instance_id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "external_ref": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "contact": {
-            "type": "string",
-            "pattern": "^[1-9]\\d{9,14}$"
-          },
-          "bot_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 63
-          },
-          "bot_version": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
-          },
-          "state": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "variables": {
-            "default": {},
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "conversation_id",
-          "instance_id",
-          "external_ref",
-          "contact",
-          "bot_id",
-          "bot_version",
-          "state"
-        ]
-      },
-      "BotCenterBotCallbackAckDto": {
-        "type": "object",
-        "properties": {
-          "received": {
-            "type": "boolean",
-            "enum": [true]
-          },
-          "action": {
-            "type": "string",
-            "enum": ["workout-request", "schedule-evaluation"]
-          },
-          "conversationId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "deduplicated": {
-            "type": "boolean"
-          },
-          "ignored": {
-            "type": "string",
-            "enum": ["BOT_DISABLED", "NOT_IN_PORTFOLIO", "CLIENT_INACTIVE", "CLIENT_OVERDUE"]
-          }
-        },
-        "required": ["received", "action", "conversationId", "deduplicated"]
-      },
-      "BotCenterEligibilityDto": {
-        "type": "object",
-        "properties": {
-          "conversation_id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "instance_id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "external_ref": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "contact": {
-            "type": "string",
-            "pattern": "^[1-9]\\d{9,14}$"
-          },
-          "state": {
-            "type": "string"
-          },
-          "variables": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "message": {}
-        },
-        "required": ["conversation_id", "instance_id", "external_ref", "contact"]
-      },
-      "BotCenterEligibilityResponseDto": {
-        "type": "object",
-        "properties": {
-          "eligible": {
-            "type": "boolean"
-          },
-          "reason": {
-            "type": "string",
-            "enum": ["BOT_DISABLED", "NOT_IN_PORTFOLIO", "CLIENT_INACTIVE", "CLIENT_OVERDUE", null],
-            "nullable": true
-          }
-        },
-        "required": ["eligible", "reason"]
-      },
       "WhatsappPlatformConfigDto": {
         "type": "object",
         "properties": {
@@ -16334,9 +15879,6 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "nullable": true
           },
-          "externalRef": {
-            "type": "string"
-          },
           "instanceStatus": {
             "type": "string",
             "enum": ["created", "connecting", "connected", "disconnected", "banned", null],
@@ -16345,9 +15887,6 @@
           "phoneMasked": {
             "type": "string",
             "nullable": true
-          },
-          "botPublished": {
-            "type": "boolean"
           },
           "updatedAt": {
             "type": "string",
@@ -16363,10 +15902,8 @@
           "override",
           "enabled",
           "instanceId",
-          "externalRef",
           "instanceStatus",
           "phoneMasked",
-          "botPublished",
           "updatedAt"
         ]
       },
@@ -16408,7 +15945,7 @@
             "maximum": 10000000,
             "nullable": true
           },
-          "botcenterConfigured": {
+          "configured": {
             "type": "boolean"
           },
           "instanceId": {
@@ -16416,9 +15953,6 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "nullable": true
-          },
-          "externalRef": {
-            "type": "string"
           },
           "instanceStatus": {
             "type": "string",
@@ -16428,14 +15962,6 @@
           "phoneMasked": {
             "type": "string",
             "nullable": true
-          },
-          "botPublished": {
-            "type": "boolean"
-          },
-          "rateLimitPerMinute": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -16444,20 +15970,16 @@
           "planIncluded",
           "override",
           "priceCents",
-          "botcenterConfigured",
+          "configured",
           "instanceId",
-          "externalRef",
           "instanceStatus",
-          "phoneMasked",
-          "botPublished",
-          "rateLimitPerMinute"
+          "phoneMasked"
         ]
       },
       "ConnectWhatsappInstanceDto": {
         "type": "object",
         "properties": {
           "method": {
-            "default": "qrcode",
             "type": "string",
             "enum": ["qrcode", "pairing_code"]
           },
@@ -16465,9 +15987,10 @@
             "type": "string",
             "pattern": "^[1-9]\\d{9,14}$"
           }
-        }
+        },
+        "required": ["method"]
       },
-      "ConnectWhatsappInstanceResponseDto": {
+      "WhatsappConnectionResponseDto": {
         "type": "object",
         "properties": {
           "instanceId": {
@@ -16479,7 +16002,7 @@
             "type": "string",
             "enum": ["created", "connecting", "connected", "disconnected", "banned"]
           },
-          "eventsUrl": {
+          "qrCode": {
             "type": "string",
             "nullable": true
           },
@@ -16488,50 +16011,7 @@
             "nullable": true
           }
         },
-        "required": ["instanceId", "status", "eventsUrl", "pairingCode"]
-      },
-      "PublishWhatsappBotResponseDto": {
-        "type": "object",
-        "properties": {
-          "botId": {
-            "type": "string"
-          },
-          "instanceId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "published": {
-            "type": "boolean"
-          }
-        },
-        "required": ["botId", "instanceId", "published"]
-      },
-      "SetWhatsappBotDto": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          }
-        },
-        "required": ["enabled"]
-      },
-      "SetWhatsappBotResponseDto": {
-        "type": "object",
-        "properties": {
-          "botId": {
-            "type": "string"
-          },
-          "instanceId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "enabled": {
-            "type": "boolean"
-          }
-        },
-        "required": ["botId", "instanceId", "enabled"]
+        "required": ["instanceId", "status", "qrCode", "pairingCode"]
       },
       "SendClientWhatsappMessageDto": {
         "type": "object",
@@ -16561,8 +16041,7 @@
         "properties": {
           "messageId": {
             "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            "minLength": 1
           },
           "status": {
             "type": "string",

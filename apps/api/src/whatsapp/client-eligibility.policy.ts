@@ -16,7 +16,7 @@ export type EligibilityDecision =
   { eligible: true } | { eligible: false; reason: WhatsappBlockReason };
 
 /**
- * The single WhatsApp recipient policy (tenant sends and BotCenter bot contacts). Pure: it receives
+ * The single WhatsApp recipient policy of the module. Pure: it receives
  * every non-deleted client of the tenant that owns the recipient phone and decides.
  *
  * - no matching client → `NOT_IN_PORTFOLIO`;

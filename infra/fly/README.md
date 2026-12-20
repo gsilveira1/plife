@@ -4,15 +4,16 @@ This folder has the Fly.io configuration of section 12 of the architecture. Run 
 
 ## 1. Topology (section 12.1)
 
-| App                      | Config                                            | Image                            | Network      | Purpose                                                                                 |
-| ------------------------ | ------------------------------------------------- | -------------------------------- | ------------ | --------------------------------------------------------------------------------------- |
-| `personallife-api`       | `fly.api.toml`                                    | `infra/docker/api.Dockerfile`    | Public HTTPS | NestJS API. Two machines in `gru`. One machine is always on.                            |
-| `personallife-web`       | `fly.web.toml`                                    | `infra/docker/web.Dockerfile`    | Public HTTPS | Static Astro build behind nginx. Proxies `/api/` to the API.                            |
-| `personallife-pgbouncer` | `fly.pgbouncer.toml`                              | `edoburu/pgbouncer`              | Private only | Connection pool in transaction mode.                                                    |
-| `personallife-db`        | `fly.db.toml`                                     | `infra/fly/db/Dockerfile`        | Private only | PostgreSQL 16 with a volume, WAL-G, supercronic and `postgres_exporter`.                |
-| `personallife-collector` | `fly.collector.toml`                              | `infra/fly/collector/Dockerfile` | Private only | OpenTelemetry Collector. Exports to Grafana Cloud.                                      |
-| `personallife-mailpit`   | `fly.mailpit.toml`                                | `infra/fly/mailpit/Dockerfile`   | Private only | Receives the auth e-mails of the API (section 16.4). The operator reads them in the UI. |
-| `personallife-pr-<n>-*`  | `fly.db-preview.toml` and the api and web configs | same images                      | Public HTTPS | Preview of a pull request. `infra/scripts/preview.sh` creates and destroys them.        |
+| App                      | Config                                            | Image                                    | Network      | Purpose                                                                                 |
+| ------------------------ | ------------------------------------------------- | ---------------------------------------- | ------------ | --------------------------------------------------------------------------------------- |
+| `personallife-api`       | `fly.api.toml`                                    | `infra/docker/api.Dockerfile`            | Public HTTPS | NestJS API. Two machines in `gru`. One machine is always on.                            |
+| `personallife-web`       | `fly.web.toml`                                    | `infra/docker/web.Dockerfile`            | Public HTTPS | Static Astro build behind nginx. Proxies `/api/` to the API.                            |
+| `personallife-pgbouncer` | `fly.pgbouncer.toml`                              | `edoburu/pgbouncer`                      | Private only | Connection pool in transaction mode.                                                    |
+| `personallife-db`        | `fly.db.toml`                                     | `infra/fly/db/Dockerfile`                | Private only | PostgreSQL 16 with a volume, WAL-G, supercronic and `postgres_exporter`.                |
+| `personallife-collector` | `fly.collector.toml`                              | `infra/fly/collector/Dockerfile`         | Private only | OpenTelemetry Collector. Exports to Grafana Cloud.                                      |
+| `personallife-mailpit`   | `fly.mailpit.toml`                                | `infra/fly/mailpit/Dockerfile`           | Private only | Receives the auth e-mails of the API (section 16.4). The operator reads them in the UI. |
+| `personallife-evolution` | `fly.evolution.toml`                              | image `evoapicloud/evolution-api:v2.3.7` | Private only | The WhatsApp numbers of the tenants (section 10).                                       |
+| `personallife-pr-<n>-*`  | `fly.db-preview.toml` and the api and web configs | same images                              | Public HTTPS | Preview of a pull request. `infra/scripts/preview.sh` creates and destroys them.        |
 
 `personallife-api` has two process groups (section 15.3): `app` (`node dist/main.js`, the HTTP service) and `worker` (`node dist/worker.js`, the media worker with sharp and ffmpeg, no HTTP service). The image installs ffmpeg. Scale the worker with `flyctl scale count worker=<n> --app personallife-api`.
 
@@ -334,3 +335,20 @@ WARNING: with `MP_SMTP_RELAY_ALL=true`, Mailpit sends every new message to real 
 3. Make sure that the provider accepts the sender of `MAIL_FROM` (`nao-responda@personallife.com.br`): add the SPF, DKIM, and DMARC records of the provider to the DNS of `personallife.com.br`.
 4. Deploy Mailpit again (step 4 above). The log shows `[relay] auto-relaying all new messages`.
 5. Send a password reset to an address of the team, and make sure that the e-mail arrives.
+
+## 10. Evolution API: the WhatsApp numbers of the tenants (map #1, issue #9)
+
+The Evolution API keeps the WhatsApp Web session of each tenant number. It is a private app: only the API calls it. The API works without it, and then the WhatsApp routes answer 503.
+
+WARNING: the database `evolution` holds the session keys of the numbers. A person with these keys can use the WhatsApp of the trainer. Give access to this database only to the operator.
+
+1. Create the app: `flyctl apps create personallife-evolution --org <org>`.
+2. Create the role and the database in `personallife-db`, as the superuser: `CREATE ROLE evolution LOGIN PASSWORD '<random password>';` and then `CREATE DATABASE evolution OWNER evolution;`.
+3. Set the secrets of the app: `flyctl secrets set --app personallife-evolution AUTHENTICATION_API_KEY='<random key>' DATABASE_CONNECTION_URI='postgresql://evolution:<password>@personallife-db.internal:5432/evolution?schema=public'`.
+4. Deploy: `flyctl deploy . --config infra/fly/fly.evolution.toml --ha=false`.
+5. Make sure that the app has no public IP: `flyctl ips list --app personallife-evolution` must show no address.
+6. Set the secrets of the API: `flyctl secrets set --app personallife-api EVOLUTION_API_URL='http://personallife-evolution.internal:8080' EVOLUTION_API_KEY='<the same key>' EVOLUTION_WEBHOOK_SECRET='<openssl rand -hex 32>' EVOLUTION_WEBHOOK_URL='http://app.process.personallife-api.internal:3000/v1/webhooks/evolution'`.
+
+CAUTION: each instance keeps the webhook secret and address of its creation. After a change of `EVOLUTION_WEBHOOK_SECRET` or `EVOLUTION_WEBHOOK_URL`, the webhooks of the old instances fail. The API still reads the live state before each send, and each send and each visit to the WhatsApp page corrects the stored status.
+
+The backup of section 4 copies only the database `personallife`. After a loss of the database `evolution`, each trainer must pair the number again.

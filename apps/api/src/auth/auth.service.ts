@@ -335,15 +335,27 @@ export class AuthService {
     return this.issueSession(user, response);
   }
 
-  async mfaSetup(principal: UserPrincipal): Promise<MfaSetupResponse> {
+  /**
+   * A full session must send the current password again, so a stolen access token alone cannot set up MFA
+   * on an account that has none. A setup token already proved the password at the login.
+   */
+  async mfaSetup(principal: UserPrincipal, password?: string): Promise<MfaSetupResponse> {
     const user = await this.requireUser(principal.userId);
     if (user.mfaEnabled) throw new ConflictError('MFA is already enabled');
+    if (principal.mfaPurpose !== 'setup') await this.requireCurrentPassword(user, password);
     const secret = this.mfa.newSecret();
     await this.prisma.base.user.update({
       where: { id: user.id },
       data: { mfaSecretCiphertext: toBytes(this.mfa.encryptSecret(user.id, secret)) },
     });
     return { otpauthUrl: this.mfa.otpauthUrl(user.email, secret), secret };
+  }
+
+  private async requireCurrentPassword(user: User, password: string | undefined): Promise<void> {
+    if (!password)
+      throw new DomainError('CURRENT_PASSWORD_REQUIRED', 400, 'The current password is required');
+    if (!(await this.passwords.verify(user.passwordHash, password)))
+      throw new UnauthenticatedError('Current password is wrong', 'CREDENTIALS_INVALID');
   }
 
   /** Confirms the TOTP code, enables MFA, and returns a full session (completes a pending platform login). */

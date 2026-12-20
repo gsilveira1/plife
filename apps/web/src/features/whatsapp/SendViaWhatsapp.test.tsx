@@ -6,7 +6,7 @@ import { HttpError } from '../../services/http.ts';
 import { expectNoA11yViolations } from '../../test/axe.ts';
 import { CLIENT_ID, fakeContainer, renderWithQuery } from '../clients/testing.tsx';
 import { WHATSAPP_STATUS_PATH, clientWhatsappMessagesPath } from './api.ts';
-import { SendViaBotCenter } from './SendViaBotCenter.tsx';
+import { SendViaWhatsapp } from './SendViaWhatsapp.tsx';
 
 const ENABLED: TenantWhatsappStatus = {
   enabled: true,
@@ -14,13 +14,10 @@ const ENABLED: TenantWhatsappStatus = {
   planIncluded: true,
   override: null,
   priceCents: 4990,
-  botcenterConfigured: true,
+  configured: true,
   instanceId: '01a198f8-c9fb-75ad-8d2c-36ab0d7dd6c7',
-  externalRef: 'tenant_x',
   instanceStatus: 'connected',
   phoneMasked: '5511*****4321',
-  botPublished: true,
-  rateLimitPerMinute: 20,
 };
 
 const SENT = {
@@ -58,12 +55,12 @@ beforeEach(() => {
   setup = fakeContainer();
 });
 
-describe('SendViaBotCenter', () => {
+describe('SendViaWhatsapp', () => {
   it('renders nothing while the status loads', () => {
     mockStatus(new Promise<never>(() => undefined));
     const { container } = renderWithQuery(
       setup.container,
-      <SendViaBotCenter container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
+      <SendViaWhatsapp container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
     );
     expect(container).toBeEmptyDOMElement();
   });
@@ -72,7 +69,7 @@ describe('SendViaBotCenter', () => {
     mockStatus({ enabled: false });
     const { container } = renderWithQuery(
       setup.container,
-      <SendViaBotCenter container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
+      <SendViaWhatsapp container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
     );
     await waitFor(() => expect(setup.http.get).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
@@ -83,7 +80,7 @@ describe('SendViaBotCenter', () => {
     setup.http.get.mockRejectedValue(new Error('boom'));
     const { container } = renderWithQuery(
       setup.container,
-      <SendViaBotCenter container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
+      <SendViaWhatsapp container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
     );
     await waitFor(() => expect(setup.http.get).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
@@ -97,7 +94,7 @@ describe('SendViaBotCenter', () => {
     const url = 'http://localhost:4321/l/abc';
     const { container } = renderWithQuery(
       setup.container,
-      <SendViaBotCenter
+      <SendViaWhatsapp
         container={setup.container}
         clientId={CLIENT_ID}
         kind="MAGIC_LINK"
@@ -105,7 +102,7 @@ describe('SendViaBotCenter', () => {
         onSent={onSent}
       />,
     );
-    const button = await screen.findByRole('button', { name: 'Enviar pelo BotCenter' });
+    const button = await screen.findByRole('button', { name: 'Enviar pelo WhatsApp' });
     expect(screen.queryByLabelText('Tipo de mensagem')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
     await expectNoA11yViolations(container);
@@ -119,7 +116,7 @@ describe('SendViaBotCenter', () => {
     );
     await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
     expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toBe(
-      'Mensagem enviada pelo WhatsApp (BotCenter)!',
+      'Mensagem enviada pelo WhatsApp!',
     );
   });
 
@@ -128,23 +125,21 @@ describe('SendViaBotCenter', () => {
     setup.http.post.mockResolvedValue(SENT);
     renderWithQuery(
       setup.container,
-      <SendViaBotCenter
+      <SendViaWhatsapp
         container={setup.container}
         clientId={CLIENT_ID}
-        heading="WhatsApp Oficial (BotCenter)"
+        heading="Mensagem pelo WhatsApp"
       />,
     );
-    expect(
-      await screen.findByRole('heading', { name: 'WhatsApp Oficial (BotCenter)' }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Mensagem pelo WhatsApp' })).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText('Tipo de mensagem'), 'CUSTOM');
-    await userEvent.click(screen.getByRole('button', { name: 'Enviar pelo BotCenter' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar pelo WhatsApp' }));
     expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toBe(
       'Digite o texto da mensagem personalizada.',
     );
     expect(setup.http.post).not.toHaveBeenCalled();
     await userEvent.type(screen.getByLabelText(/Texto da mensagem/), '  Oi, tudo bem?  ');
-    await userEvent.click(screen.getByRole('button', { name: 'Enviar pelo BotCenter' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar pelo WhatsApp' }));
     await waitFor(() =>
       expect(setup.http.post).toHaveBeenCalledWith(
         clientWhatsappMessagesPath(CLIENT_ID),
@@ -159,7 +154,7 @@ describe('SendViaBotCenter', () => {
     mockStatus({});
     renderWithQuery(
       setup.container,
-      <SendViaBotCenter container={setup.container} clientId={CLIENT_ID} defaultText="Olá Ana" />,
+      <SendViaWhatsapp container={setup.container} clientId={CLIENT_ID} defaultText="Olá Ana" />,
     );
     expect(await screen.findByLabelText(/Texto da mensagem/)).toHaveValue('Olá Ana');
   });
@@ -174,14 +169,14 @@ describe('SendViaBotCenter', () => {
     const onSent = vi.fn();
     renderWithQuery(
       setup.container,
-      <SendViaBotCenter
+      <SendViaWhatsapp
         container={setup.container}
         clientId={CLIENT_ID}
         kind="MAGIC_LINK"
         onSent={onSent}
       />,
     );
-    await userEvent.click(await screen.findByRole('button', { name: 'Enviar pelo BotCenter' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Enviar pelo WhatsApp' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(fragment);
     expect(setup.container.uiStore.getState().toasts.at(-1)).toMatchObject({
@@ -198,9 +193,9 @@ describe('SendViaBotCenter', () => {
       .mockRejectedValueOnce(blocked('SOMETHING_NEW'));
     renderWithQuery(
       setup.container,
-      <SendViaBotCenter container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
+      <SendViaWhatsapp container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
     );
-    const button = await screen.findByRole('button', { name: 'Enviar pelo BotCenter' });
+    const button = await screen.findByRole('button', { name: 'Enviar pelo WhatsApp' });
     await userEvent.click(button);
     expect(await screen.findByRole('alert')).toHaveTextContent('inadimplente');
     await userEvent.click(button);
@@ -225,9 +220,9 @@ describe('SendViaBotCenter', () => {
       .mockRejectedValueOnce(new Error('network'));
     renderWithQuery(
       setup.container,
-      <SendViaBotCenter container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
+      <SendViaWhatsapp container={setup.container} clientId={CLIENT_ID} kind="MAGIC_LINK" />,
     );
-    const button = await screen.findByRole('button', { name: 'Enviar pelo BotCenter' });
+    const button = await screen.findByRole('button', { name: 'Enviar pelo WhatsApp' });
     await userEvent.click(button);
     await screen.findByRole('alert');
     await userEvent.click(button);
@@ -235,7 +230,7 @@ describe('SendViaBotCenter', () => {
     await userEvent.click(button);
     await waitFor(() =>
       expect(setup.container.uiStore.getState().toasts.at(-1)?.message).toContain(
-        'recurso pago de WhatsApp (BotCenter) não está ativo',
+        'recurso pago de WhatsApp não está ativo',
       ),
     );
     await userEvent.click(button);

@@ -3,11 +3,12 @@ import type { WhatsappMessageKind } from '@personallife/contracts';
 import { Button } from '../../components/Button.tsx';
 import { t } from '../../i18n/index.ts';
 import type { Container } from '../../services/container.ts';
+import { isHttpError } from '../../services/http.ts';
 import { Select, TextArea } from '../admin/fields.tsx';
 import { isRecipientBlocked, whatsappErrorMessage } from './errors.ts';
-import { useSendClientWhatsappMessage, useWhatsappStatus } from './api.ts';
+import { useSendClientWhatsappMessage, useWhatsappStatus, whatsappKeys } from './api.ts';
 
-export interface SendViaBotCenterProps {
+export interface SendViaWhatsappProps {
   container: Container;
   clientId: string;
   /**
@@ -34,11 +35,11 @@ const KINDS: readonly WhatsappMessageKind[] = [
 ];
 
 /**
- * "Send via BotCenter": sends a WhatsApp message to a client through the tenant's connected instance.
+ * "Send via WhatsApp": sends a WhatsApp message to a client through the tenant's connected instance.
  * Renders nothing unless the paid add-on is enabled (hidden, not disabled), and translates the 422
  * `WHATSAPP_RECIPIENT_BLOCKED` reason (not in portfolio / inactive / overdue).
  */
-export function SendViaBotCenter({
+export function SendViaWhatsapp({
   container,
   clientId,
   kind,
@@ -48,7 +49,7 @@ export function SendViaBotCenter({
   description,
   blockButton = false,
   onSent,
-}: SendViaBotCenterProps) {
+}: SendViaWhatsappProps) {
   const status = useWhatsappStatus(container);
   const send = useSendClientWhatsappMessage(container, clientId);
   const [pickedKind, setPickedKind] = useState<WhatsappMessageKind>('WORKOUT_REMINDER');
@@ -78,6 +79,10 @@ export function SendViaBotCenter({
     } catch (error) {
       const message = whatsappErrorMessage(error);
       if (isRecipientBlocked(error)) setBlockedMessage(message);
+      if (isHttpError(error) && error.code === 'WHATSAPP_INSTANCE_NOT_READY') {
+        // The API found a number that is down: the stored status of the page is old.
+        void container.queryClient.invalidateQueries({ queryKey: whatsappKeys.status });
+      }
       toast(message, 'error');
     }
   }

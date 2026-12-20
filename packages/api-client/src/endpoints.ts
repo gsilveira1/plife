@@ -227,7 +227,7 @@ const runPrimaryJob = route('admin', 'POST', '/v1/admin/jobs/run', 'contracts');
 const getJob = route('admin', 'GET', '/v1/admin/jobs/:queue/:id', 'contracts');
 const retryJob = route('admin', 'POST', '/v1/admin/jobs/:queue/:id/retry', 'contracts');
 const cancelJob = route('admin', 'POST', '/v1/admin/jobs/:queue/:id/cancel', 'contracts');
-// Additive (BotCenter WhatsApp): platform and per-tenant WhatsApp governance + tenant instance & messaging.
+// Additive (WhatsApp): platform and per-tenant WhatsApp governance + tenant instance & messaging.
 const adminWhatsappConfig = route('admin', 'GET', '/v1/admin/whatsapp/config', 'contracts');
 const updateAdminWhatsappConfig = route('admin', 'PUT', '/v1/admin/whatsapp/config', 'contracts');
 const adminTenantWhatsapp = route('admin', 'GET', '/v1/admin/tenants/:id/whatsapp', 'contracts');
@@ -244,8 +244,12 @@ const connectWhatsappInstance = route(
   '/v1/whatsapp/instance/connect',
   'contracts',
 );
-const publishWhatsappBot = route('whatsapp', 'POST', '/v1/whatsapp/bot/publish', 'contracts');
-const setWhatsappBot = route('whatsapp', 'PUT', '/v1/whatsapp/bot', 'contracts');
+const whatsappConnection = route(
+  'whatsapp',
+  'GET',
+  '/v1/whatsapp/instance/connection',
+  'contracts',
+);
 const sendClientWhatsappMessage = route(
   'whatsapp',
   'POST',
@@ -572,15 +576,13 @@ export function createApi(http: HttpClient) {
     },
     whatsapp: {
       status: () => http.request('GET', whatsappStatus.fill(), { schema: c.TenantWhatsappStatus }),
-      connectInstance: (body: In<typeof c.ConnectWhatsappInstanceRequest> = {}) =>
+      connectInstance: (body: In<typeof c.ConnectWhatsappInstanceRequest>) =>
         http.request('POST', connectWhatsappInstance.fill(), {
           body,
-          schema: c.ConnectWhatsappInstanceResponse,
+          schema: c.WhatsappConnectionDto,
         }),
-      publishBot: () =>
-        http.request('POST', publishWhatsappBot.fill(), { schema: c.PublishWhatsappBotResponse }),
-      setBot: (body: In<typeof c.SetWhatsappBotRequest>) =>
-        http.request('PUT', setWhatsappBot.fill(), { body, schema: c.SetWhatsappBotResponse }),
+      connection: () =>
+        http.request('GET', whatsappConnection.fill(), { schema: c.WhatsappConnectionDto }),
       sendClientMessage: (clientId: string, body: In<typeof c.SendClientWhatsappMessageRequest>) =>
         http.request('POST', sendClientWhatsappMessage.fill({ id: clientId }), {
           body,

@@ -1,0 +1,58 @@
+# Evolution API on Fly.io (map #1, issue #9): the WhatsApp Web sessions of the tenant numbers.
+#
+# Private network only: no [http_service] and no [[services]], so the app gets no public IP.
+#   API      http://personallife-evolution.internal:8080, with the header `apikey`.
+#   Webhook  the instance calls http://app.process.personallife-api.internal:3000/v1/webhooks/evolution
+#            with the header `X-Webhook-Secret`.
+#
+# CAUTION: keep the version. From 2.4 the server deletes the session after a usual network failure
+# (code 408, issue #19), and each trainer must pair again.
+#
+# Create the app, the database, and the secrets first (infra/fly/README.md, section 10). Deploy from the
+# repository root:
+#   flyctl deploy . --config infra/fly/fly.evolution.toml --ha=false
+#
+# Secrets (flyctl secrets set -a personallife-evolution ...):
+#   AUTHENTICATION_API_KEY   The global key. The same value is in EVOLUTION_API_KEY of the API.
+#   DATABASE_CONNECTION_URI  postgresql://evolution:<pw>@personallife-db.internal:5432/evolution?schema=public
+
+app = "personallife-evolution"
+primary_region = "gru"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
+[build]
+  image = "evoapicloud/evolution-api:v2.3.7"
+
+[env]
+  SERVER_URL = "http://personallife-evolution.internal:8080"
+  DATABASE_PROVIDER = "postgresql"
+  # LGPD: the database keeps the session of the number and no conversation data.
+  DATABASE_SAVE_DATA_INSTANCE = "true"
+  DATABASE_SAVE_DATA_NEW_MESSAGE = "false"
+  DATABASE_SAVE_MESSAGE_UPDATE = "false"
+  DATABASE_SAVE_DATA_CONTACTS = "false"
+  DATABASE_SAVE_DATA_CHATS = "false"
+  DATABASE_SAVE_DATA_LABELS = "false"
+  DATABASE_SAVE_DATA_HISTORIC = "false"
+  DATABASE_SAVE_IS_ON_WHATSAPP = "false"
+  TELEMETRY_ENABLED = "false"
+  DEL_INSTANCE = "false"
+  SERVER_DISABLE_MANAGER = "true"
+  SERVER_DISABLE_DOCS = "true"
+  CACHE_REDIS_ENABLED = "false"
+  CACHE_LOCAL_ENABLED = "true"
+  LOG_LEVEL = "ERROR,WARN,INFO"
+
+[checks]
+  [checks.http]
+    type = "tcp"
+    port = 8080
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "60s"
+
+# One machine only: two machines with the same sessions disconnect each other (code 440).
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

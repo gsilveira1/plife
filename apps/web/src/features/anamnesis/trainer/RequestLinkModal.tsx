@@ -3,7 +3,7 @@ import { Button } from '../../../components/Button.tsx';
 import { Modal } from '../../../components/Modal.tsx';
 import { t } from '../../../i18n/index.ts';
 import type { Container } from '../../../services/container.ts';
-import { SendViaBotCenter } from '../../whatsapp/SendViaBotCenter.tsx';
+import { SendViaWhatsapp } from '../../whatsapp/SendViaWhatsapp.tsx';
 
 export interface RequestLinkModalProps {
   container: Container;
@@ -70,7 +70,7 @@ export function RequestLinkModal({ container, url, clientId, onClose }: RequestL
           </a>
         )}
         {url && clientId && (
-          <SendViaBotCenter
+          <SendViaWhatsapp
             container={container}
             clientId={clientId}
             kind="MAGIC_LINK"

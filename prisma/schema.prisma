@@ -243,6 +243,7 @@ model Tenant {
   clientPlans    ClientServicePlan[]
   notices        Notice[]
   noticeMailLogs NoticeMailLog[]
+  whatsappSender WhatsappSender?
   assessments    Assessment[]
   sessions       TrainingSession[]
   consents       Consent[]
@@ -432,7 +433,7 @@ model Client {
   sex                  Sex?
   goal                 String?
   status               ClientStatus   @default(ACTIVE)
-  /// Payment standing (inadimplência), edited by the tenant; OVERDUE blocks WhatsApp (BotCenter) delivery.
+  /// Payment standing (inadimplência), edited by the tenant; OVERDUE blocks the WhatsApp delivery.
   paymentStatus        ClientPaymentStatus @default(CURRENT)
   /// argon2id hash of the six-digit PIN (RN14).
   pinHash              String?
@@ -784,7 +785,7 @@ model Notice {
   client      Client?    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   anamnesisId String?    @db.Uuid
   anamnesis   Anamnesis? @relation(fields: [anamnesisId], references: [id], onDelete: Cascade)
-  /// No foreign key: the WhatsApp sender table does not exist yet (part B of the notices plan).
+  /// The `WhatsappSender`. No foreign key yet: part B of the notices plan adds the writers of this column.
   senderId    String?    @db.Uuid
   /// The number of events in the open notice. The migration adds a CHECK (>= 1).
   occurrences Int        @default(1)
@@ -798,6 +799,40 @@ model Notice {
   /// The LGPD purge of one client (notices plan, step 3).
   @@index([tenantId, clientId])
   @@map("notices")
+}
+
+/// State of the WhatsApp number of a tenant. Keep identical to `WhatsappInstanceStatus` in contracts.
+enum WhatsappInstanceStatus {
+  created
+  connecting
+  connected
+  disconnected
+  banned
+}
+
+/// The WhatsApp number that a tenant sends from (map #1, issue #9). One number for each tenant for now.
+/// The session of the number lives in the Evolution API, under the opaque name `instanceName`.
+model WhatsappSender {
+  id               String                 @id @default(uuid()) @db.Uuid
+  tenantId         String                 @unique @db.Uuid
+  tenant           Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// The instance in the Evolution API. A new pairing makes a new name, so a late webhook has no effect.
+  instanceName     String                 @unique @db.Uuid
+  /// The token of the instance, encrypted with the tenant data key.
+  tokenCiphertext  Bytes
+  keyVersion       Int
+  status           WhatsappInstanceStatus @default(created)
+  phoneMasked      String?
+  /// The disconnect code of WhatsApp (401, 402, 403, 406) of the last final disconnect.
+  lastStatusReason Int?
+  /// The start of the current pairing. Null: the number is not paired.
+  connectedAt      DateTime?
+  /// The first moment out of `connected`. Null while the number is connected.
+  disconnectedAt   DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  @@map("whatsapp_senders")
 }
 
 /// Notices plan, step 6: one row for each urgent notice e-mail. The job `notices.mail` sends at most one

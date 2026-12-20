@@ -15,5 +15,5 @@ export * from './admin-jobs.js';
 export * from './service-plans.js';
 export * from './exercise-mapping.js';
 export * from './repdb-mapping.js';
-export * from './botcenter.js';
+export * from './whatsapp.js';
 export * from './notices.js';

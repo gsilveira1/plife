@@ -89,7 +89,7 @@ export function configureApp(app: NestExpressApplication): AppConfig {
   app.useGlobalFilters(new ProblemDetailsFilter(config.isProduction));
   app.enableShutdownHooks();
 
-  if (!config.isProduction) {
+  if (config.API_DOCS_ENABLED && !config.isProduction) {
     SwaggerModule.setup('docs', app, buildOpenApi(app), { jsonDocumentUrl: 'docs-json' });
   }
   return config;

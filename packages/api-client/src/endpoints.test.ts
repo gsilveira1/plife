@@ -6,7 +6,7 @@ import {
   LinkSheetResponse,
   NoticeCountDto,
   NoticeListDto,
-  SetWhatsappBotResponse,
+  WhatsappConnectionDto,
   Sheet,
   TenantStorageUsage,
   TokenResponse,
@@ -88,7 +88,7 @@ describe('ENDPOINT_CATALOGUE', () => {
 });
 
 describe('createApi', () => {
-  it('exposes the fifteen groups (patch 2: platform, servicePlans; BotCenter: whatsapp; notices)', () => {
+  it('exposes the fifteen groups (patch 2: platform, servicePlans; whatsapp; notices)', () => {
     const { http } = fakeHttp();
     const api = createApi(http);
     expect(Object.keys(api).sort()).toEqual(
@@ -138,16 +138,15 @@ describe('createApi', () => {
     expect(ENDPOINT_CATALOGUE.filter((e) => e.group === 'notices')).toHaveLength(4);
   });
 
-  it('whatsapp.setBot sends PUT /v1/whatsapp/bot with the enabled flag and validates the response', async () => {
+  it('whatsapp.connection reads the live connection and validates the response', async () => {
     const { http, request } = fakeHttp();
-    await createApi(http).whatsapp.setBot({ enabled: false });
-    expect(request).toHaveBeenCalledWith('PUT', '/v1/whatsapp/bot', {
-      body: { enabled: false },
-      schema: SetWhatsappBotResponse,
+    await createApi(http).whatsapp.connection();
+    expect(request).toHaveBeenCalledWith('GET', '/v1/whatsapp/instance/connection', {
+      schema: WhatsappConnectionDto,
     });
-    expect(ENDPOINT_CATALOGUE.map((e) => `${e.method} ${e.path}`)).toContain(
-      'PUT /v1/whatsapp/bot',
-    );
+    const routes = ENDPOINT_CATALOGUE.map((e) => `${e.method} ${e.path}`);
+    expect(routes).toContain('GET /v1/whatsapp/instance/connection');
+    expect(routes).not.toContain('PUT /v1/whatsapp/bot');
   });
 
   it('auth.login posts the credentials and validates with LoginResponse', async () => {

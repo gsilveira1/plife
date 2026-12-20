@@ -53,8 +53,7 @@ export function adminApi(http: HttpClient) {
     config: () => http.get('/v1/admin/config', { schema: PlatformConfig }),
     saveConfig: (body: UpdatePlatformConfigRequest) =>
       http.put('/v1/admin/config', body, { schema: PlatformConfig }),
-    whatsappConfig: () =>
-      http.get('/v1/admin/whatsapp/config', { schema: WhatsappPlatformConfig }),
+    whatsappConfig: () => http.get('/v1/admin/whatsapp/config', { schema: WhatsappPlatformConfig }),
     saveWhatsappConfig: (body: UpdateWhatsappPlatformConfigRequest) =>
       http.put('/v1/admin/whatsapp/config', body, { schema: WhatsappPlatformConfig }),
     library: (params: {

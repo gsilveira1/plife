@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import type { PlatformConfig, WhatsappByPlan, WhatsappPlatformConfig } from '@personallife/contracts';
+import type {
+  PlatformConfig,
+  WhatsappByPlan,
+  WhatsappPlatformConfig,
+} from '@personallife/contracts';
 import {
   DEFAULT_WHATSAPP_BY_PLAN,
   Plan,
